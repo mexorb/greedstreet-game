@@ -923,9 +923,9 @@ export function Game() {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-[210px_minmax(0,1fr)_228px] xl:grid-cols-[248px_minmax(0,1fr)_264px] gap-2.5 items-start">
-          {/* LEFT SIDE: GREEDSTREET Badge + ALL Players + Live Feed */}
-          <aside className="order-2 lg:order-1 space-y-2.5">
-            <div className="flex items-center justify-between">
+          {/* LEFT SIDE: GREEDSTREET Badge + ALL Players + Live Feed (unwrapped via contents on < lg so Live Feed sits below Owned Cards on mobile) */}
+          <aside className="contents lg:block lg:space-y-2.5 lg:order-1">
+            <div className="order-1 lg:order-none flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => setShowSettings(true)}
@@ -979,13 +979,13 @@ export function Game() {
             </div>
 
             {/* ALL Players on Left Side */}
-            <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
+            <div className="order-3 lg:order-none grid grid-cols-2 lg:grid-cols-1 gap-2">
               {gameState.players.map((p, idx) => renderPlayerCard(p, idx))}
             </div>
 
-            {/* Live Activity Feed (Profile-Aware: Monopoly Luxe vs Retro Tabletop) */}
+            {/* Live Activity Feed (Profile-Aware; below Owned Cards on mobile) */}
             <div
-              className={`backdrop-blur-2xl rounded-2xl p-2.5 transition-all ${uiProfile === 'monopoly-modern'
+              className={`order-5 lg:order-none pb-16 lg:pb-2.5 mb-0 backdrop-blur-2xl rounded-2xl p-2.5 transition-all ${uiProfile === 'monopoly-modern'
                 ? 'bg-white/18 border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_10px_28px_rgba(15,23,42,0.22)]'
                 : 'bg-gradient-to-br from-indigo-950/70 to-slate-900/80 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_24px_rgba(0,0,0,0.35)]'
                 }`}
@@ -1040,8 +1040,8 @@ export function Game() {
             </div>
           </aside>
 
-          {/* CENTER: Straight-On 2.5D Square Board (First on mobile for instant playability!) */}
-          <div className="order-1 lg:order-2 min-w-0 flex justify-center relative">
+          {/* CENTER: Straight-On 2.5D Square Board (Right below mobile header for instant playability!) */}
+          <div className="order-2 lg:order-2 min-w-0 flex justify-center relative">
             {/* Spectating AI Match Banner when all humans are bankrupt */}
             {!gameState.players.some((p) => !p.isAI && !p.isBankrupt) &&
               gameState.phase !== 'gameOver' && (
@@ -1132,7 +1132,7 @@ export function Game() {
           </div>
 
           {/* RIGHT SIDE: Top Utility Controls + Colored Table Actions + Full-Color OWNED CARDS */}
-          <aside className="order-3 space-y-2.5 pb-16 lg:pb-0">
+          <aside className="order-4 lg:order-3 space-y-2.5">
             {/* Desktop Top-Right Glass Controls (Single-Line OG RULES) */}
             <div className="hidden lg:flex items-center justify-end gap-1 flex-nowrap whitespace-nowrap">
               <button
