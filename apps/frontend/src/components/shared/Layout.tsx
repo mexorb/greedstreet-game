@@ -4,7 +4,6 @@ import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { Home, PlusCircle, Gamepad2, Settings, User, LogOut, X } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { useAuth } from '../../hooks/useAuth';
-import { Button } from '@monopoly/ui-components';
 import clsx from 'clsx';
 
 export function Layout({ children }: { children?: React.ReactNode }) {
@@ -110,10 +109,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                 <span>Sign In</span>
               </button>
             )}
-
-            <Button variant="primary" size="sm" asChild className="whitespace-nowrap shrink-0">
-              <NavLink to="/play">Play Now</NavLink>
-            </Button>
           </div>
         </div>
       </header>

@@ -922,9 +922,9 @@ export function Game() {
           </motion.div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)_264px] gap-2.5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[210px_minmax(0,1fr)_228px] xl:grid-cols-[248px_minmax(0,1fr)_264px] gap-2.5 items-start">
           {/* LEFT SIDE: GREEDSTREET Badge + ALL Players + Live Feed */}
-          <aside className="space-y-2.5">
+          <aside className="order-2 lg:order-1 space-y-2.5">
             <div className="flex items-center justify-between">
               <button
                 type="button"
@@ -1040,8 +1040,8 @@ export function Game() {
             </div>
           </aside>
 
-          {/* CENTER: Straight-On 2.5D Square Board */}
-          <div className="min-w-0 flex justify-center relative">
+          {/* CENTER: Straight-On 2.5D Square Board (First on mobile for instant playability!) */}
+          <div className="order-1 lg:order-2 min-w-0 flex justify-center relative">
             {/* Spectating AI Match Banner when all humans are bankrupt */}
             {!gameState.players.some((p) => !p.isAI && !p.isBankrupt) &&
               gameState.phase !== 'gameOver' && (
@@ -1132,7 +1132,7 @@ export function Game() {
           </div>
 
           {/* RIGHT SIDE: Top Utility Controls + Colored Table Actions + Full-Color OWNED CARDS */}
-          <aside className="space-y-2.5">
+          <aside className="order-3 space-y-2.5 pb-16 lg:pb-0">
             {/* Desktop Top-Right Glass Controls (Single-Line OG RULES) */}
             <div className="hidden lg:flex items-center justify-end gap-1 flex-nowrap whitespace-nowrap">
               <button
@@ -1406,8 +1406,8 @@ export function Game() {
         </div>
       </main>
 
-      {/* Mobile Bottom Colored Table Actions (< lg, No Cards button) */}
-      <div className="fixed bottom-2 inset-x-2 z-30 lg:hidden">
+      {/* Mobile Bottom Colored Table Actions (< lg, safe-area aware) */}
+      <div className="fixed bottom-2 inset-x-2 z-30 lg:hidden pb-[env(safe-area-inset-bottom)]">
         <div className="backdrop-blur-2xl bg-white/15 border border-white/30 rounded-full px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_10px_28px_rgba(0,0,0,0.4)] flex items-center justify-center gap-2.5">
           <button
             type="button"

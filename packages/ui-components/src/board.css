@@ -2,7 +2,7 @@
 
 .monopoly-board-frame {
   width: 100%;
-  max-width: min(860px, calc(100vh - 20px));
+  max-width: min(860px, 100%, calc(100dvh - 24px));
   margin: 0 auto;
   padding: 10px;
   background: linear-gradient(145deg, #1b2d24 0%, #0f1c16 100%);
@@ -1345,4 +1345,83 @@
 
 .theme-obsidian-gold .tile-corner-place-art {
   color: #facc15;
+}
+
+/* ============================================
+   Smartphone & Multi-Aspect-Ratio Adaptation
+   ============================================ */
+@media (max-width: 640px) {
+  .monopoly-board-frame {
+    padding: 5px;
+    border-radius: 14px;
+  }
+
+  .monopoly-center {
+    padding: 6px;
+  }
+
+  .center-deck {
+    width: clamp(46px, 13vw, 70px);
+    height: clamp(32px, 8.5vw, 48px);
+    padding: 2px;
+    border-width: 1.5px;
+    border-radius: 7px;
+  }
+
+  .center-brand-wrap {
+    gap: 4px;
+  }
+
+  .center-brand-text {
+    font-size: clamp(1.05rem, 5.2vw, 1.55rem);
+    -webkit-text-stroke: 1.3px #1e293b;
+  }
+
+  .center-dice-action-btn {
+    padding: 5px 12px;
+    font-size: 0.72rem;
+  }
+
+  .tile-name {
+    font-size: clamp(0.32rem, 1.35vw, 0.46rem);
+  }
+
+  .tile-price {
+    font-size: clamp(0.34rem, 1.4vw, 0.48rem);
+  }
+
+  .tile-corner-place-art {
+    width: 13px;
+    height: 15px;
+    opacity: 0.14;
+  }
+
+  .board-pawn-marker {
+    width: clamp(14px, 3.6vw, 20px);
+    height: clamp(14px, 3.6vw, 20px);
+  }
+
+  .board-rent-popup {
+    padding: 3px 7px;
+    border-radius: 9px;
+  }
+
+  .board-rent-popup-tag {
+    font-size: 0.56rem;
+  }
+
+  .board-rent-popup-detail {
+    font-size: 0.52rem;
+  }
+}
+
+@media (max-height: 620px) and (orientation: landscape) {
+  .monopoly-board-frame {
+    max-width: min(860px, calc(100dvh - 16px));
+    padding: 6px;
+  }
+
+  .center-brand-text {
+    font-size: clamp(1rem, 3.2vw, 1.7rem);
+  }
 }
