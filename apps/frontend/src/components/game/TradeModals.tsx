@@ -97,7 +97,9 @@ export const ProposeTradeModal: React.FC<ProposeTradeModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="bg-white/10 backdrop-blur-xl border border-white/20 p-3.5 rounded-2xl space-y-2.5">
               <div className="flex items-center justify-between">
-                <h4 className="font-extrabold text-sm text-emerald-300">You Offer</h4>
+                <h4 className="font-['Lilita_One',sans-serif] tracking-wide text-base text-emerald-300">
+                  You Offer
+                </h4>
                 <span className="text-[11px] text-slate-300">Max {formatMoney(currentPlayer.money)}</span>
               </div>
               <Input
@@ -115,19 +117,23 @@ export const ProposeTradeModal: React.FC<ProposeTradeModalProps> = ({
                   myProps.map((prop) => {
                     const selected = offerProps.includes(prop.id);
                     const barColor = prop.group ? groupColors[prop.group] : '#475569';
+                    const isLight = prop.group === PropertyGroup.YELLOW || prop.group === PropertyGroup.LIGHT_BLUE;
                     return (
                       <button
                         key={prop.id}
                         type="button"
                         onClick={() => onToggleOfferProp(prop.id)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 transition-all ${
+                        style={{ backgroundColor: barColor }}
+                        className={`relative overflow-hidden px-3 py-1 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border flex items-center gap-1.5 transition-all shadow-sm ${
+                          isLight ? 'text-slate-950' : 'text-white'
+                        } ${
                           selected
-                            ? 'bg-emerald-500/35 border-emerald-300 text-white'
-                            : 'bg-white/10 border-white/20 text-slate-200'
+                            ? 'ring-2 ring-emerald-300 border-white scale-105 shadow-md'
+                            : 'border-white/40 opacity-85 hover:opacity-100'
                         }`}
                       >
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: barColor }} />
-                        {prop.name}
+                        <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
+                        <span className="relative z-10">{prop.name}</span>
                       </button>
                     );
                   })
@@ -137,7 +143,9 @@ export const ProposeTradeModal: React.FC<ProposeTradeModalProps> = ({
 
             <div className="bg-white/10 backdrop-blur-xl border border-white/20 p-3.5 rounded-2xl space-y-2.5">
               <div className="flex items-center justify-between">
-                <h4 className="font-extrabold text-sm text-amber-300">You Request</h4>
+                <h4 className="font-['Lilita_One',sans-serif] tracking-wide text-base text-amber-300">
+                  You Request
+                </h4>
                 <span className="text-[11px] text-slate-300">Max {formatMoney(target?.money ?? 0)}</span>
               </div>
               <Input
@@ -155,19 +163,23 @@ export const ProposeTradeModal: React.FC<ProposeTradeModalProps> = ({
                   theirProps.map((prop) => {
                     const selected = requestProps.includes(prop.id);
                     const barColor = prop.group ? groupColors[prop.group] : '#475569';
+                    const isLight = prop.group === PropertyGroup.YELLOW || prop.group === PropertyGroup.LIGHT_BLUE;
                     return (
                       <button
                         key={prop.id}
                         type="button"
                         onClick={() => onToggleRequestProp(prop.id)}
-                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 transition-all ${
+                        style={{ backgroundColor: barColor }}
+                        className={`relative overflow-hidden px-3 py-1 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border flex items-center gap-1.5 transition-all shadow-sm ${
+                          isLight ? 'text-slate-950' : 'text-white'
+                        } ${
                           selected
-                            ? 'bg-amber-500/35 border-amber-300 text-white'
-                            : 'bg-white/10 border-white/20 text-slate-200'
+                            ? 'ring-2 ring-amber-300 border-white scale-105 shadow-md'
+                            : 'border-white/40 opacity-85 hover:opacity-100'
                         }`}
                       >
-                        <span className="w-2 h-2 rounded-full" style={{ backgroundColor: barColor }} />
-                        {prop.name}
+                        <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
+                        <span className="relative z-10">{prop.name}</span>
                       </button>
                     );
                   })

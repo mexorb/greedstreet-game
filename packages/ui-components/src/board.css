@@ -4,15 +4,13 @@
   width: 100%;
   max-width: min(860px, calc(100vh - 20px));
   margin: 0 auto;
-  padding: 9px;
-  background: linear-gradient(135deg, #38bdf8 0%, #2563eb 50%, #0ea5e9 100%);
-  border: 3px solid #0f172a;
+  padding: 10px;
+  background: linear-gradient(145deg, #1b2d24 0%, #0f1c16 100%);
+  border: 2px solid #2e4a3b;
   border-radius: 18px;
   box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.55),
-    0 8px 0 #075985,
-    0 12px 0 #0f172a,
-    0 26px 55px rgba(0, 0, 0, 0.65);
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .monopoly-board-grid {
@@ -22,11 +20,11 @@
   grid-template-rows: 1.55fr repeat(9, minmax(0, 1fr)) 1.55fr;
   aspect-ratio: 1 / 1;
   width: 100%;
-  background: #172030;
-  border: 2.5px solid #0f172a;
-  border-radius: 12px;
+  background: #1b2c23;
+  border: 2.5px solid #17241d;
+  border-radius: 8px;
   overflow: hidden;
-  gap: 1.5px;
+  gap: 1px;
 }
 
 .monopoly-grid-cell {
@@ -458,12 +456,15 @@
 .monopoly-tile.edge-bottom {
   flex-direction: column;
 }
+
 .monopoly-tile.edge-top {
   flex-direction: column-reverse;
 }
+
 .monopoly-tile.edge-left {
   flex-direction: row-reverse;
 }
+
 .monopoly-tile.edge-right {
   flex-direction: row;
 }
@@ -495,6 +496,7 @@
   width: 100%;
   border-bottom: 1.5px solid #0f172a;
 }
+
 .edge-top .tile-color-bar {
   border-bottom: none;
   border-top: 1.5px solid #0f172a;
@@ -506,9 +508,11 @@
   height: 100%;
   flex-direction: column;
 }
+
 .edge-left .tile-color-bar {
   border-left: 1.5px solid #0f172a;
 }
+
 .edge-right .tile-color-bar {
   border-right: 1.5px solid #0f172a;
 }
@@ -568,10 +572,12 @@
 }
 
 .tile-name {
+  flex-shrink: 0;
+  max-width: 100%;
   font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: clamp(0.4rem, 0.72vw, 0.58rem);
+  font-size: clamp(0.38rem, 0.68vw, 0.54rem);
   font-weight: 800;
-  line-height: 1.08;
+  line-height: 1.05;
   letter-spacing: -0.01em;
   color: #0f172a;
   display: -webkit-box;
@@ -582,6 +588,7 @@
 }
 
 .tile-price {
+  flex-shrink: 0;
   font-family: 'Fredoka', sans-serif;
   font-size: clamp(0.42rem, 0.72vw, 0.58rem);
   font-weight: 700;
@@ -589,6 +596,7 @@
 }
 
 .tile-tax-amount {
+  flex-shrink: 0;
   font-family: 'Plus Jakarta Sans', sans-serif;
   font-size: clamp(0.38rem, 0.62vw, 0.5rem);
   font-weight: 800;
@@ -597,27 +605,33 @@
 }
 
 .tile-icon-wrap {
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: auto 0;
 }
 
 .space-icon-railroad {
   color: #0f172a;
 }
+
 .space-icon-electric {
   color: #eab308;
 }
+
 .space-icon-water {
   color: #0284c7;
 }
+
 .space-icon-chance {
   color: #ea580c;
 }
+
 .space-icon-chest {
   color: #2563eb;
 }
+
 .space-icon-tax {
   color: #475569;
 }
@@ -700,13 +714,11 @@
 .jail-bars-overlay {
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(
-    90deg,
-    transparent,
-    transparent 6px,
-    rgba(15, 23, 42, 0.35) 6px,
-    rgba(15, 23, 42, 0.35) 8px
-  );
+  background: repeating-linear-gradient(90deg,
+      transparent,
+      transparent 6px,
+      rgba(15, 23, 42, 0.35) 6px,
+      rgba(15, 23, 42, 0.35) 8px);
 }
 
 .jail-visiting {
@@ -834,9 +846,12 @@
 }
 
 @keyframes tokenBlinkPulse {
-  0%, 100% {
+
+  0%,
+  100% {
     filter: brightness(1);
   }
+
   50% {
     filter: brightness(1.25);
   }
@@ -1058,4 +1073,276 @@
   background: transparent;
   color: #94a3b8;
   border: 1px solid #334155;
+}
+
+/* ============================================
+   Board Themes (Glass + Vertical Animated)
+   ============================================ */
+
+@keyframes boardVerticalSweep {
+  0% {
+    background-position: 50% 0%;
+  }
+
+  50% {
+    background-position: 50% 100%;
+  }
+
+  100% {
+    background-position: 50% 0%;
+  }
+}
+
+/* 2. iPhone Frost Glass */
+.monopoly-board-frame.theme-frost-glass {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.42) 0%, rgba(186, 230, 253, 0.35) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+
+.theme-frost-glass .monopoly-board-grid {
+  background: rgba(148, 163, 184, 0.32);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.theme-frost-glass .monopoly-center {
+  background: radial-gradient(circle at center, rgba(240, 249, 255, 0.85) 0%, rgba(224, 242, 254, 0.78) 65%, rgba(186, 230, 253, 0.82) 100%);
+}
+
+.theme-frost-glass .monopoly-tile {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(10px);
+}
+
+.theme-frost-glass .monopoly-tile.is-corner {
+  background: rgba(240, 249, 255, 0.88);
+}
+
+/* 3. Midnight Neon Glass */
+.monopoly-board-frame.theme-midnight-glass {
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.92) 0%, rgba(30, 27, 75, 0.92) 100%);
+  border: 2px solid rgba(56, 189, 248, 0.48);
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.7), inset 0 1px 0 rgba(56, 189, 248, 0.35);
+}
+
+.theme-midnight-glass .monopoly-board-grid {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.theme-midnight-glass .monopoly-center {
+  background: radial-gradient(circle at center, #1e293b 0%, #0f172a 70%, #090d16 100%);
+}
+
+.theme-midnight-glass .monopoly-tile {
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+}
+
+.theme-midnight-glass .monopoly-tile.is-corner {
+  background: rgba(30, 41, 59, 0.92);
+  color: #f8fafc;
+}
+
+.theme-midnight-glass .tile-name,
+.theme-midnight-glass .corner-sub,
+.theme-midnight-glass .jail-side-label,
+.theme-midnight-glass .jail-visiting {
+  color: #f8fafc;
+}
+
+.theme-midnight-glass .tile-price {
+  color: #7dd3fc;
+}
+
+.theme-midnight-glass .tile-landmark {
+  color: #cbd5e1;
+}
+
+/* 5. Royal Emerald Velvet */
+.monopoly-board-frame.theme-royal-emerald {
+  background: linear-gradient(145deg, #064e3b 0%, #022c22 100%);
+  border: 2px solid #facc15;
+}
+
+.theme-royal-emerald .monopoly-board-grid {
+  background: #064e3b;
+  border-color: #eab308;
+}
+
+.theme-royal-emerald .monopoly-center {
+  background: radial-gradient(circle at center, #047857 0%, #065f46 65%, #022c22 100%);
+}
+
+.theme-royal-emerald .monopoly-tile {
+  background: #fefce8;
+}
+
+.theme-royal-emerald .monopoly-tile.is-corner {
+  background: #fef08a;
+}
+
+/* 6. Sunset Aurora Vertical (Vertical Animated Shimmer on Board Cards) */
+.monopoly-board-frame.theme-sunset-vertical {
+  background: linear-gradient(180deg, #7c2d12 0%, #9f1239 50%, #78350f 100%);
+  border: 2px solid rgba(253, 186, 116, 0.65);
+}
+
+.theme-sunset-vertical .monopoly-center {
+  background: linear-gradient(180deg, #fff7ed 0%, #ffe4e6 50%, #fef3c7 100%);
+  background-size: 100% 220%;
+  animation: boardVerticalSweep 12s ease-in-out infinite;
+}
+
+.theme-sunset-vertical .monopoly-tile {
+  background: linear-gradient(180deg,
+      rgba(255, 251, 235, 0.98) 0%,
+      rgba(255, 228, 230, 0.94) 50%,
+      rgba(254, 243, 199, 0.97) 100%);
+  background-size: 100% 240%;
+  animation: boardVerticalSweep 8s ease-in-out infinite;
+}
+
+/* 7. Mint Frost Glass */
+.monopoly-board-frame.theme-mint-glass {
+  background: linear-gradient(145deg, rgba(167, 243, 208, 0.45) 0%, rgba(16, 185, 129, 0.35) 100%);
+  border: 2px solid rgba(209, 250, 229, 0.72);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+
+.theme-mint-glass .monopoly-board-grid {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: rgba(209, 250, 229, 0.6);
+}
+
+.theme-mint-glass .monopoly-center {
+  background: radial-gradient(circle at center, rgba(236, 253, 245, 0.88) 0%, rgba(209, 250, 229, 0.8) 65%, rgba(167, 243, 208, 0.84) 100%);
+}
+
+.theme-mint-glass .monopoly-tile {
+  background: rgba(236, 253, 245, 0.82);
+  backdrop-filter: blur(10px);
+}
+
+.theme-mint-glass .monopoly-tile.is-corner {
+  background: rgba(209, 250, 229, 0.9);
+}
+
+/* Off-Centered Animated Place Art in Tile Corner (Default Across All Editions) */
+@keyframes cornerPlaceFloat {
+
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 0.16;
+  }
+
+  50% {
+    transform: translateY(-2.5px) scale(1.05);
+    opacity: 0.24;
+  }
+}
+
+.tile-corner-place-art {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 20px;
+  height: 24px;
+  color: #0f766e;
+  pointer-events: none;
+  z-index: 1;
+  animation: cornerPlaceFloat 5.5s ease-in-out infinite;
+}
+
+.theme-midnight-glass .tile-corner-place-art {
+  color: #7dd3fc;
+}
+
+
+/* 8. Sapphire Ocean Glass */
+.monopoly-board-frame.theme-sapphire-glass {
+  background: linear-gradient(145deg, rgba(30, 58, 138, 0.78) 0%, rgba(14, 165, 233, 0.68) 100%);
+  border: 2px solid rgba(186, 230, 253, 0.7);
+  backdrop-filter: blur(22px) saturate(165%);
+}
+
+.theme-sapphire-glass .monopoly-board-grid {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(186, 230, 253, 0.55);
+}
+
+.theme-sapphire-glass .monopoly-center {
+  background: radial-gradient(circle at center, rgba(224, 242, 254, 0.9) 0%, rgba(186, 230, 253, 0.85) 70%, rgba(125, 211, 252, 0.88) 100%);
+}
+
+.theme-sapphire-glass .monopoly-tile {
+  background: rgba(240, 249, 255, 0.84);
+  backdrop-filter: blur(10px);
+}
+
+.theme-sapphire-glass .monopoly-tile.is-corner {
+  background: rgba(224, 242, 254, 0.92);
+}
+
+/* 9. Sakura Blossom Pastel */
+.monopoly-board-frame.theme-sakura-pastel {
+  background: linear-gradient(145deg, #be185d 0%, #9d174d 100%);
+  border: 2px solid #fbcfe8;
+}
+
+.theme-sakura-pastel .monopoly-center {
+  background: radial-gradient(circle at center, #fff1f2 0%, #ffe4e6 68%, #fce7f3 100%);
+}
+
+.theme-sakura-pastel .monopoly-tile {
+  background: #fff9fb;
+}
+
+.theme-sakura-pastel .monopoly-tile.is-corner {
+  background: #fce7f3;
+}
+
+.theme-sakura-pastel .tile-corner-place-art {
+  color: #db2777;
+}
+
+/* 10. Obsidian Gold Luxury */
+.monopoly-board-frame.theme-obsidian-gold {
+  background: linear-gradient(145deg, #18181b 0%, #09090b 100%);
+  border: 2px solid #eab308;
+}
+
+.theme-obsidian-gold .monopoly-board-grid {
+  background: rgba(234, 179, 8, 0.25);
+  border-color: #eab308;
+}
+
+.theme-obsidian-gold .monopoly-center {
+  background: radial-gradient(circle at center, #27272a 0%, #18181b 70%, #09090b 100%);
+}
+
+.theme-obsidian-gold .monopoly-tile {
+  background: #18181b;
+  color: #fefce8;
+}
+
+.theme-obsidian-gold .monopoly-tile.is-corner {
+  background: #27272a;
+  color: #fef08a;
+}
+
+.theme-obsidian-gold .tile-name,
+.theme-obsidian-gold .corner-sub,
+.theme-obsidian-gold .jail-side-label,
+.theme-obsidian-gold .jail-visiting {
+  color: #fefce8;
+}
+
+.theme-obsidian-gold .tile-price {
+  color: #fde047;
+}
+
+.theme-obsidian-gold .tile-corner-place-art {
+  color: #facc15;
 }

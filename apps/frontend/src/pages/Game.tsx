@@ -18,6 +18,7 @@ import {
   Minimize2,
   Plus,
   Minus,
+  Palette,
 } from 'lucide-react';
 import { useGame } from '../hooks/useGame';
 import {
@@ -29,6 +30,8 @@ import {
   PlayerAvatar,
   MiniHouse3D,
   MiniHotel3D,
+  BOARD_THEMES,
+  type BoardThemeId,
   type FlippedBoardCardType,
 } from '@monopoly/ui-components';
 import { AuctionModal } from '../components/game/AuctionModal';
@@ -116,6 +119,50 @@ export function Game() {
   const [offerProps, setOfferProps] = useState<string[]>([]);
   const [requestProps, setRequestProps] = useState<string[]>([]);
   const [muted, setMuted] = useState(() => localStorage.getItem('greedstreet_muted') === 'true');
+  const [uiProfile, setUiProfile] = useState<
+    'monopoly-modern' | 'classic' | 'royal-gold' | 'cyber-neon' | 'emerald-mint' | 'cherry-pop'
+  >(() => {
+    const saved = localStorage.getItem('greedstreet_ui_profile');
+    if (
+      saved === 'classic' ||
+      saved === 'royal-gold' ||
+      saved === 'cyber-neon' ||
+      saved === 'emerald-mint' ||
+      saved === 'cherry-pop'
+    )
+      return saved;
+    return 'monopoly-modern';
+  });
+  const [boardTheme, setBoardTheme] = useState<BoardThemeId>(() => {
+    const saved = localStorage.getItem('greedstreet_board_theme') as BoardThemeId | null;
+    return BOARD_THEMES.some((t) => t.id === saved) && saved ? saved : 'mint-classic';
+  });
+  const [showThemeModal, setShowThemeModal] = useState(false);
+
+  const selectUiProfile = (
+    next: 'monopoly-modern' | 'classic' | 'royal-gold' | 'cyber-neon' | 'emerald-mint' | 'cherry-pop'
+  ) => {
+    setUiProfile(next);
+    localStorage.setItem('greedstreet_ui_profile', next);
+  };
+
+  const uiProfileShortLabel =
+    uiProfile === 'monopoly-modern'
+      ? 'Luxe'
+      : uiProfile === 'royal-gold'
+        ? 'Gold'
+        : uiProfile === 'cyber-neon'
+          ? 'Neon'
+          : uiProfile === 'emerald-mint'
+            ? 'Mint'
+            : uiProfile === 'cherry-pop'
+              ? 'Pop'
+              : 'Retro';
+
+  const selectBoardTheme = (next: BoardThemeId) => {
+    setBoardTheme(next);
+    localStorage.setItem('greedstreet_board_theme', next);
+  };
   const [boardNotification, setBoardNotification] = useState<{
     id: string;
     text: string;
@@ -150,10 +197,10 @@ export function Game() {
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
+      document.documentElement.requestFullscreen?.().catch(() => { });
       setIsFullscreen(true);
     } else {
-      document.exitFullscreen?.().catch(() => {});
+      document.exitFullscreen?.().catch(() => { });
       setIsFullscreen(false);
     }
   };
@@ -625,15 +672,132 @@ export function Game() {
     ) as PropertyGroup[];
     const pillTheme = PLAYER_PILL_THEMES[themeIdx % PLAYER_PILL_THEMES.length];
     const timerPct = Math.max(0, Math.min(100, (turnSecondsLeft / timerMaxSeconds) * 100));
+    const isModernProfile = uiProfile !== 'classic';
+
+    if (isModernProfile) {
+      const activeBoxClass =
+        uiProfile === 'royal-gold'
+          ? 'bg-gradient-to-br from-amber-900/85 via-yellow-950/85 to-stone-950/90 border-2 border-yellow-300 shadow-[inset_0_1px_0_rgba(254,240,138,0.55),0_10px_28px_rgba(250,204,21,0.35)]'
+          : uiProfile === 'cyber-neon'
+            ? 'bg-gradient-to-br from-slate-950/90 via-indigo-950/90 to-cyan-950/90 border-2 border-cyan-300 shadow-[inset_0_1px_0_rgba(103,232,249,0.5),0_10px_28px_rgba(34,211,238,0.35)]'
+            : uiProfile === 'emerald-mint'
+              ? 'bg-gradient-to-br from-emerald-800/85 via-teal-900/85 to-emerald-950/90 border-2 border-emerald-300 shadow-[inset_0_1px_0_rgba(167,243,208,0.55),0_10px_28px_rgba(52,211,153,0.35)]'
+              : uiProfile === 'cherry-pop'
+                ? 'bg-gradient-to-br from-rose-700/85 via-fuchsia-800/85 to-purple-950/90 border-2 border-pink-300 shadow-[inset_0_1px_0_rgba(251,207,232,0.55),0_10px_28px_rgba(244,114,182,0.35)]'
+                : 'bg-gradient-to-br from-emerald-900/75 via-slate-900/80 to-indigo-950/85 border-2 border-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_10px_28px_rgba(251,191,36,0.3)]';
+      const idleBoxClass =
+        uiProfile === 'royal-gold'
+          ? 'bg-amber-950/40 border border-yellow-300/40 shadow-[inset_0_1px_0_rgba(254,240,138,0.3),0_8px_20px_rgba(15,23,42,0.25)]'
+          : uiProfile === 'cyber-neon'
+            ? 'bg-slate-950/65 border border-cyan-400/35 shadow-[inset_0_1px_0_rgba(34,211,238,0.25),0_8px_20px_rgba(2,6,23,0.4)]'
+            : uiProfile === 'emerald-mint'
+              ? 'bg-emerald-950/45 border border-emerald-300/40 shadow-[inset_0_1px_0_rgba(167,243,208,0.3),0_8px_20px_rgba(6,78,59,0.3)]'
+              : uiProfile === 'cherry-pop'
+                ? 'bg-rose-950/45 border border-pink-300/40 shadow-[inset_0_1px_0_rgba(251,207,232,0.3),0_8px_20px_rgba(136,19,55,0.3)]'
+                : 'bg-white/15 border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_8px_20px_rgba(15,23,42,0.22)]';
+      const cashPillClass =
+        uiProfile === 'royal-gold'
+          ? 'bg-amber-400/25 border-yellow-300/55 text-yellow-200'
+          : uiProfile === 'cyber-neon'
+            ? 'bg-cyan-500/20 border-cyan-300/55 text-cyan-200'
+            : uiProfile === 'cherry-pop'
+              ? 'bg-pink-500/25 border-pink-300/55 text-pink-100'
+              : 'bg-emerald-500/25 border-emerald-300/45 text-emerald-200';
+
+      return (
+        <div
+          key={player.id}
+          className={`relative overflow-hidden flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl backdrop-blur-2xl transition-all ${isActive ? activeBoxClass : idleBoxClass
+            } ${player.isBankrupt ? 'opacity-45 grayscale' : ''}`}
+        >
+          <div
+            className="absolute left-0 top-0 bottom-0 w-1.5"
+            style={{ backgroundColor: player.color }}
+          />
+          <div className="relative z-10 flex items-center gap-2.5 pl-1">
+            <motion.div
+              className="relative flex-shrink-0"
+              animate={
+                isActive
+                  ? { y: [0, -4, 0], scale: [1, 1.12, 0.98, 1.06, 1] }
+                  : { y: 0, scale: 1 }
+              }
+              transition={
+                isActive
+                  ? { repeat: Infinity, duration: 1.05, ease: 'easeInOut' }
+                  : { duration: 0.2 }
+              }
+            >
+              <PlayerAvatar index={themeIdx} isAI={player.isAI} size={40} />
+              {isActive && (
+                <motion.span
+                  animate={{ opacity: [1, 0.25, 1], scale: [1, 1.28, 1] }}
+                  transition={{ repeat: Infinity, duration: 0.85, ease: 'easeInOut' }}
+                  className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-lime-400 border-2 border-slate-950 shadow-[0_0_8px_#a3e635]"
+                />
+              )}
+            </motion.div>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-1">
+                <p className="font-['Fredoka',sans-serif] font-bold text-sm text-white leading-tight truncate flex items-center gap-1.5">
+                  <span className="truncate">{player.name}</span>
+                  {player.inJail && <Lock className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" />}
+                </p>
+                {isActive && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-black border border-white/40 ${turnSecondsLeft <= 7
+                      ? 'bg-rose-600 text-white animate-pulse'
+                      : 'bg-amber-300 text-slate-950'
+                      }`}
+                  >
+                    {turnSecondsLeft}s
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 mt-1">
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-lg border font-['Fredoka',sans-serif] text-sm font-bold leading-none ${cashPillClass}`}>
+                  {formatMoney(player.money)}
+                </span>
+                {ownedGroups.length > 0 && (
+                  <div className="flex items-center gap-1">
+                    {ownedGroups.map((g) => (
+                      <span
+                        key={g}
+                        className="w-2.5 h-2.5 rounded-sm border border-white/70 shadow-sm"
+                        style={{ backgroundColor: GROUP_BADGE_COLORS[g] }}
+                        title={g}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {isActive && (
+            <div className="relative z-10 w-full h-1.5 rounded-full bg-black/30 overflow-hidden border border-white/20">
+              <div
+                className={`h-full transition-all duration-700 ${turnSecondsLeft <= 7
+                  ? 'bg-gradient-to-r from-rose-400 to-red-500'
+                  : 'bg-gradient-to-r from-emerald-300 via-amber-300 to-yellow-400'
+                  }`}
+                style={{ width: `${timerPct}%` }}
+              />
+            </div>
+          )}
+        </div>
+      );
+    }
 
     return (
       <div
         key={player.id}
-        className={`relative overflow-hidden flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 backdrop-blur-xl transition-all ${pillTheme} ${
-          isActive
-            ? 'ring-2 ring-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_10px_26px_rgba(251,191,36,0.38)]'
-            : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_16px_rgba(0,0,0,0.3)] opacity-90'
-        } ${player.isBankrupt ? 'opacity-45' : ''}`}
+        className={`relative overflow-hidden flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 backdrop-blur-xl transition-all ${pillTheme} ${isActive
+          ? 'ring-2 ring-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_10px_26px_rgba(251,191,36,0.38)]'
+          : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_16px_rgba(0,0,0,0.3)] opacity-90'
+          } ${player.isBankrupt ? 'opacity-45' : ''}`}
       >
         {/* Glossy top sheen */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
@@ -644,9 +808,9 @@ export function Game() {
             animate={
               isActive
                 ? {
-                    y: [0, -5, 0],
-                    scale: [1, 1.14, 0.96, 1.08, 1],
-                  }
+                  y: [0, -5, 0],
+                  scale: [1, 1.14, 0.96, 1.08, 1],
+                }
                 : { y: 0, scale: 1 }
             }
             transition={
@@ -677,11 +841,10 @@ export function Game() {
               </p>
               {isActive && (
                 <span
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-black border border-white/40 ${
-                    turnSecondsLeft <= 7
-                      ? 'bg-rose-600 text-white animate-pulse'
-                      : 'bg-slate-950/60 text-amber-300'
-                  }`}
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-black border border-white/40 ${turnSecondsLeft <= 7
+                    ? 'bg-rose-600 text-white animate-pulse'
+                    : 'bg-slate-950/60 text-amber-300'
+                    }`}
                 >
                   {turnSecondsLeft}s
                 </span>
@@ -712,11 +875,10 @@ export function Game() {
         {isActive && (
           <div className="relative z-10 w-full h-1.5 rounded-full bg-black/30 overflow-hidden border border-white/20">
             <div
-              className={`h-full transition-all duration-700 ${
-                turnSecondsLeft <= 7
-                  ? 'bg-gradient-to-r from-rose-400 to-red-500'
-                  : 'bg-gradient-to-r from-lime-300 via-amber-300 to-yellow-400'
-              }`}
+              className={`h-full transition-all duration-700 ${turnSecondsLeft <= 7
+                ? 'bg-gradient-to-r from-rose-400 to-red-500'
+                : 'bg-gradient-to-r from-lime-300 via-amber-300 to-yellow-400'
+                }`}
               style={{ width: `${timerPct}%` }}
             />
           </div>
@@ -783,6 +945,15 @@ export function Game() {
               <div className="flex lg:hidden items-center gap-1.5">
                 <button
                   type="button"
+                  onClick={() => setShowThemeModal(true)}
+                  title="Themes & Board Studio"
+                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-white font-bold text-xs ${iphoneGlassBtn}`}
+                >
+                  <Palette className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Themes</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowRules(true)}
                   className={`px-2.5 py-1.5 rounded-full text-white font-bold text-xs ${iphoneGlassBtn}`}
                 >
@@ -812,41 +983,53 @@ export function Game() {
               {gameState.players.map((p, idx) => renderPlayerCard(p, idx))}
             </div>
 
-            {/* Compact Richup-Style Live Activity Feed */}
-            <div className="backdrop-blur-2xl bg-gradient-to-br from-indigo-950/70 to-slate-900/80 border border-white/20 rounded-2xl p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_24px_rgba(0,0,0,0.35)]">
+            {/* Live Activity Feed (Profile-Aware: Monopoly Luxe vs Retro Tabletop) */}
+            <div
+              className={`backdrop-blur-2xl rounded-2xl p-2.5 transition-all ${uiProfile === 'monopoly-modern'
+                ? 'bg-white/18 border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_10px_28px_rgba(15,23,42,0.22)]'
+                : 'bg-gradient-to-br from-indigo-950/70 to-slate-900/80 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_24px_rgba(0,0,0,0.35)]'
+                }`}
+            >
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                <span className="flex items-center gap-1.5 font-['Lilita_One',sans-serif] text-xs tracking-wider text-amber-300 drop-shadow-sm">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   LIVE FEED
                 </span>
-                <span className="text-[9px] font-bold text-emerald-300">
+                <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-['Fredoka',sans-serif] font-bold text-emerald-200">
                   Turn {gameState.turn}
                 </span>
               </div>
-              <div className="space-y-1.5 max-h-28 overflow-y-auto text-[11px] text-slate-200 pr-0.5">
+              <div className="space-y-1.5 max-h-32 overflow-y-auto text-[11px] text-slate-100 pr-0.5">
                 {gameState.moveLog.length === 0 ? (
-                  <p className="text-slate-400">Roll dice in the center to begin!</p>
+                  <p className="text-slate-200/80 text-center py-2">Roll dice in the center to begin!</p>
                 ) : (
                   gameState.moveLog
                     .slice(-6)
                     .reverse()
                     .map((m) => {
                       const actor = gameState.players.find((p) => p.id === m.playerId);
+                      const actionLabel = m.action.replace(/([A-Z])/g, ' $1').trim();
                       return (
                         <div
                           key={m.id}
-                          className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-white/5 border border-white/10"
+                          className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border ${uiProfile === 'monopoly-modern'
+                            ? 'bg-slate-950/35 border-white/20'
+                            : 'bg-white/5 border-white/10'
+                            }`}
                         >
                           <span className="flex items-center gap-1.5 truncate">
                             <span
-                              className="w-2 h-2 rounded-full flex-shrink-0"
+                              className="w-2.5 h-2.5 rounded-full border border-white/70 flex-shrink-0"
                               style={{ backgroundColor: actor?.color ?? '#38bdf8' }}
                             />
-                            <strong className="text-white">{actor?.name ?? 'Player'}</strong>{' '}
-                            <span className="text-slate-300">
-                              {m.action.replace(/([A-Z])/g, ' $1').toLowerCase()}
+                            <strong className="font-['Fredoka',sans-serif] text-white truncate">
+                              {actor?.name ?? 'Player'}
+                            </strong>
+                            <span className="px-1.5 py-0.5 rounded-md bg-white/10 text-[9px] font-extrabold uppercase tracking-wide text-amber-200">
+                              {actionLabel}
                             </span>
                           </span>
-                          <span className="text-[9px] font-bold text-slate-400 flex-shrink-0">
+                          <span className="text-[9px] font-bold text-slate-300 flex-shrink-0">
                             T{m.turn}
                           </span>
                         </div>
@@ -914,6 +1097,7 @@ export function Game() {
               boardNotification={boardNotification}
               activeRentAlert={activeRentAlert}
               onDismissRentAlert={handleCollectRent}
+              boardTheme={boardTheme}
             />
 
             {/* Table Popup for Unbought / Inspected Property (3D Flip Entrance, always closable) */}
@@ -949,12 +1133,21 @@ export function Game() {
 
           {/* RIGHT SIDE: Top Utility Controls + Colored Table Actions + Full-Color OWNED CARDS */}
           <aside className="space-y-2.5">
-            {/* Desktop Top-Right Glass Controls */}
-            <div className="hidden lg:flex items-center justify-end gap-1.5">
+            {/* Desktop Top-Right Glass Controls (Single-Line OG RULES) */}
+            <div className="hidden lg:flex items-center justify-end gap-1 flex-nowrap whitespace-nowrap">
+              <button
+                type="button"
+                onClick={() => setShowThemeModal(true)}
+                title="Open Themes & Board Studio"
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-white font-bold text-[11px] whitespace-nowrap flex-shrink-0 ${iphoneGlassBtn}`}
+              >
+                <Palette className="w-3.5 h-3.5 text-amber-300" />
+                <span>{uiProfileShortLabel}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShowRules(true)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-white font-bold text-xs ${iphoneGlassBtn}`}
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-white font-bold text-[11px] whitespace-nowrap flex-shrink-0 ${iphoneGlassBtn}`}
               >
                 <BookOpen className="w-3.5 h-3.5 text-amber-300" />
                 <span>OG RULES</span>
@@ -985,16 +1178,16 @@ export function Game() {
               </button>
             </div>
 
-            {/* Colored Table Actions with iPhone Glass Sheen (No Cards button) */}
-            <div className="hidden lg:flex flex-col gap-2.5 backdrop-blur-2xl bg-white/10 border border-white/25 rounded-3xl p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_12px_32px_rgba(0,0,0,0.35)]">
-              <span className="text-[10px] font-extrabold uppercase tracking-widest text-white/75 text-center">
+            {/* Colored Table Actions with Funky Font & Lighter iPhone Glass Sheen */}
+            <div className="hidden lg:flex flex-col gap-2.5 backdrop-blur-2xl bg-white/20 border border-white/40 rounded-3xl p-3.5 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.6),0_14px_34px_rgba(15,23,42,0.28)]">
+              <span className="font-['Lilita_One',sans-serif] text-xs tracking-[0.14em] bg-gradient-to-b from-yellow-200 via-amber-300 to-orange-400 bg-clip-text text-transparent text-center drop-shadow-[0_1px_1px_rgba(15,23,42,0.7)]">
                 TABLE ACTIONS
               </span>
 
               <button
                 type="button"
                 onClick={() => setShowBuildModal(true)}
-                className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-rose-500/90 to-red-600/90 hover:brightness-110 active:scale-[0.98] backdrop-blur-xl border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_8px_20px_rgba(225,29,72,0.35)] text-white font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 transition-all"
+                className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-rose-500/95 to-red-600/95 hover:brightness-110 active:scale-[0.98] backdrop-blur-xl border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(225,29,72,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-all"
               >
                 <Hammer className="w-4 h-4" />
                 <span>BUILD</span>
@@ -1013,7 +1206,7 @@ export function Game() {
                     setShowProposeTrade(true);
                   }
                 }}
-                className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-orange-400/90 to-orange-600/90 hover:brightness-110 active:scale-[0.98] backdrop-blur-xl border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_8px_20px_rgba(234,88,12,0.35)] text-white font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 transition-all"
+                className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-amber-400/95 to-orange-600/95 hover:brightness-110 active:scale-[0.98] backdrop-blur-xl border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(234,88,12,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-all"
               >
                 <ArrowLeftRight className="w-4 h-4" />
                 <span>TRADE</span>
@@ -1043,33 +1236,38 @@ export function Game() {
               )}
             </div>
 
-            {/* Full-Color OWNED CARDS Below Table Actions */}
-            <div className="backdrop-blur-2xl bg-white/10 border border-white/25 rounded-2xl p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_12px_30px_rgba(0,0,0,0.35)]">
-              <div className="flex items-center justify-between border-b border-white/15 pb-2 mb-2.5">
+            {/* Monopoly Title-Deed OWNED CARDS (Profile-Aware: Monopoly Luxe vs Retro Tabletop) */}
+            <div
+              className={`backdrop-blur-2xl rounded-2xl p-3 transition-all ${uiProfile === 'monopoly-modern'
+                ? 'bg-white/18 border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_12px_30px_rgba(15,23,42,0.25)]'
+                : 'bg-white/10 border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_12px_30px_rgba(0,0,0,0.35)]'
+                }`}
+            >
+              <div className="flex items-center justify-between border-b border-white/20 pb-2 mb-2.5">
                 <div>
-                  <span className="block text-xs font-extrabold uppercase tracking-wider text-white">
+                  <span className="block font-['Lilita_One',sans-serif] text-sm tracking-wider text-amber-200 drop-shadow-sm">
                     OWNED CARDS
                   </span>
-                  <span className="text-[10px] text-emerald-300 font-semibold">
+                  <span className="text-[10px] text-emerald-200 font-bold">
                     Portfolio: {formatMoney(myPortfolioValue)}
                   </span>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-white/15 border border-white/25 text-amber-300 text-xs font-black">
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 font-['Fredoka',sans-serif] text-xs font-black shadow">
                   {myPurchasedProps.length}
                 </span>
               </div>
 
               {myPurchasedProps.length === 0 ? (
-                <div className="rounded-xl bg-black/20 border border-white/10 p-4 text-center">
-                  <p className="text-xs text-slate-300 font-medium">
+                <div className="rounded-xl bg-black/20 border border-white/15 p-4 text-center">
+                  <p className="text-xs text-slate-200 font-semibold">
                     No deeds owned yet.
                   </p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
+                  <p className="text-[10px] text-slate-300 mt-0.5">
                     Roll dice in the center to start buying!
                   </p>
                 </div>
               ) : (
-                <div className="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
                   {myPurchasedProps.map((prop) => {
                     const cardColor = prop.group ? GROUP_BADGE_COLORS[prop.group] : '#475569';
                     const useDarkText = prop.group ? GROUP_LIGHT_TEXT_SETS.has(prop.group) : false;
@@ -1077,6 +1275,75 @@ export function Game() {
                     const currentRent = prop.isMortgaged
                       ? 0
                       : prop.rent[prop.houses] ?? prop.rent[0] ?? 0;
+                    const visitors = gameState.players.filter(
+                      (p) =>
+                        !p.isBankrupt &&
+                        p.id !== prop.ownerId &&
+                        (animatedPositions[p.id] ?? p.position) === prop.boardPosition
+                    );
+                    const isRecentRent = activeRentAlert?.propertyId === prop.id;
+                    const visitorLabel =
+                      visitors.length > 0
+                        ? visitors.map((v) => v.name).join(', ')
+                        : activeRentAlert?.visitorName;
+
+                    if (uiProfile !== 'classic') {
+                      return (
+                        <motion.button
+                          key={prop.id}
+                          type="button"
+                          whileHover={{ scale: 1.02, y: -1 }}
+                          whileTap={{ scale: 0.98 }}
+                          transition={{ duration: 0.18 }}
+                          onClick={() => handlePropertyClick(prop)}
+                          className={`w-full rounded-xl overflow-hidden text-left border-2 transition-all shadow-md ${isSelected
+                            ? 'border-amber-300 ring-2 ring-amber-300/70'
+                            : 'border-slate-950/85'
+                            } ${prop.isMortgaged ? 'opacity-65 grayscale' : ''}`}
+                        >
+                          <div
+                            style={{ backgroundColor: cardColor }}
+                            className={`relative px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b-2 border-slate-950/85 ${useDarkText ? 'text-slate-950' : 'text-white'
+                              }`}
+                          >
+                            <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                            <span className="relative z-10 font-['Fredoka',sans-serif] text-xs font-bold truncate drop-shadow-sm">
+                              {prop.name}
+                            </span>
+                            {prop.houses > 0 && (
+                              <span className="relative z-10 inline-flex items-center gap-0.5 flex-shrink-0">
+                                {prop.houses === 5 ? (
+                                  <MiniHotel3D size={13} />
+                                ) : (
+                                  Array.from({ length: prop.houses }, (_, idx) => (
+                                    <MiniHouse3D key={idx} size={11} />
+                                  ))
+                                )}
+                              </span>
+                            )}
+                          </div>
+                          <div className="bg-[#fffdf5] text-slate-950 px-2.5 py-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-extrabold">
+                              <span className="text-slate-600">DEED {formatMoney(prop.price)}</span>
+                              <span className={prop.isMortgaged ? 'text-rose-600' : 'text-emerald-700'}>
+                                {prop.isMortgaged
+                                  ? 'MORTGAGED'
+                                  : currentRent > 0
+                                    ? `RENT ${formatMoney(currentRent)}`
+                                    : 'RAIL / UTIL'}
+                              </span>
+                            </div>
+                            {(visitors.length > 0 || isRecentRent) && (
+                              <div className="mt-1 px-2 py-0.5 rounded-full bg-amber-300 border border-slate-950/30 text-slate-950 text-[9px] font-black flex items-center justify-between gap-1">
+                                <span className="truncate">Visitor: {visitorLabel}</span>
+                                {isRecentRent && <span>+{formatMoney(activeRentAlert.amount)}</span>}
+                              </div>
+                            )}
+                          </div>
+                        </motion.button>
+                      );
+                    }
+
                     return (
                       <motion.button
                         key={prop.id}
@@ -1086,13 +1353,11 @@ export function Game() {
                         transition={{ duration: 0.25 }}
                         onClick={() => handlePropertyClick(prop)}
                         style={{ backgroundColor: cardColor }}
-                        className={`relative overflow-hidden w-full rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-left border transition-all shadow-md ${
-                          isSelected
-                            ? 'border-white ring-2 ring-amber-300'
-                            : 'border-white/40'
-                        } ${useDarkText ? 'text-slate-950' : 'text-white'} ${
-                          prop.isMortgaged ? 'opacity-60 grayscale' : ''
-                        }`}
+                        className={`relative overflow-hidden w-full rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-left border transition-all shadow-md ${isSelected
+                          ? 'border-white ring-2 ring-amber-300'
+                          : 'border-white/40'
+                          } ${useDarkText ? 'text-slate-950' : 'text-white'} ${prop.isMortgaged ? 'opacity-60 grayscale' : ''
+                          }`}
                       >
                         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
                         <div className="relative z-10 min-w-0 flex-1">
@@ -1122,28 +1387,14 @@ export function Game() {
                                   : 'Utility / Rail'}
                             </span>
                           </div>
-                          {(() => {
-                            const visitors = gameState.players.filter(
-                              (p) =>
-                                !p.isBankrupt &&
-                                p.id !== prop.ownerId &&
-                                (animatedPositions[p.id] ?? p.position) === prop.boardPosition
-                            );
-                            const isRecentRent = activeRentAlert?.propertyId === prop.id;
-                            if (visitors.length === 0 && !isRecentRent) return null;
-                            const visitorLabel =
-                              visitors.length > 0
-                                ? visitors.map((v) => v.name).join(', ')
-                                : activeRentAlert?.visitorName;
-                            return (
-                              <div className="mt-1 px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black flex items-center justify-between gap-1 shadow">
-                                <span className="truncate">Visitor: {visitorLabel}</span>
-                                {isRecentRent && (
-                                  <span>+{formatMoney(activeRentAlert.amount)}</span>
-                                )}
-                              </div>
-                            );
-                          })()}
+                          {(visitors.length > 0 || isRecentRent) && (
+                            <div className="mt-1 px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black flex items-center justify-between gap-1 shadow">
+                              <span className="truncate">Visitor: {visitorLabel}</span>
+                              {isRecentRent && (
+                                <span>+{formatMoney(activeRentAlert.amount)}</span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </motion.button>
                     );
@@ -1276,35 +1527,35 @@ export function Game() {
                 <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                   {myPurchasedProps.map((prop) => {
                     const barColor = prop.group ? GROUP_BADGE_COLORS[prop.group] : '#475569';
+                    const useDarkText = prop.group ? GROUP_LIGHT_TEXT_SETS.has(prop.group) : false;
                     const isStreet = prop.houseCost > 0;
                     return (
                       <div
                         key={prop.id}
-                        className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-white/10 backdrop-blur-xl border border-white/20"
+                        style={{ backgroundColor: barColor }}
+                        className={`relative overflow-hidden flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl border-2 border-white/45 shadow-md ${useDarkText ? 'text-slate-950' : 'text-white'
+                          } ${prop.isMortgaged ? 'opacity-70 grayscale' : ''}`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="w-3.5 h-9 rounded-full border border-white/40 flex-shrink-0"
-                            style={{ backgroundColor: barColor }}
-                          />
+                        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
+                        <div className="relative z-10 flex items-center gap-2.5 min-w-0">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <p className="text-sm font-extrabold text-white truncate">
+                              <p className="font-['Lilita_One',sans-serif] text-base tracking-wide truncate drop-shadow-sm">
                                 {prop.name}
                               </p>
                               {isStreet && prop.houses > 0 && (
                                 <span className="inline-flex items-center gap-0.5 flex-shrink-0">
                                   {prop.houses === 5 ? (
-                                    <MiniHotel3D size={14} />
+                                    <MiniHotel3D size={15} />
                                   ) : (
                                     Array.from({ length: prop.houses }, (_, idx) => (
-                                      <MiniHouse3D key={idx} size={12} />
+                                      <MiniHouse3D key={idx} size={13} />
                                     ))
                                   )}
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs text-slate-300">
+                            <p className={`text-xs font-bold ${useDarkText ? 'text-slate-900/85' : 'text-white/90'}`}>
                               {prop.isMortgaged
                                 ? 'Mortgaged'
                                 : isStreet
@@ -1314,7 +1565,7 @@ export function Game() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="relative z-10 flex items-center gap-1.5">
                           {isStreet && !prop.isMortgaged && prop.houses < 5 && (
                             <button
                               type="button"
@@ -1343,11 +1594,10 @@ export function Game() {
                                   ? unmortgageProperty(prop.id)
                                   : mortgageProperty(prop.id)
                               }
-                              className={`px-3 py-1.5 rounded-full border border-white/35 text-xs font-extrabold ${
-                                prop.isMortgaged
-                                  ? 'bg-sky-500/80 text-white'
-                                  : 'bg-rose-500/80 text-white'
-                              }`}
+                              className={`px-3 py-1.5 rounded-full border border-white/35 text-xs font-extrabold ${prop.isMortgaged
+                                ? 'bg-sky-500/80 text-white'
+                                : 'bg-rose-500/80 text-white'
+                                }`}
                             >
                               {prop.isMortgaged ? 'Unmortgage' : 'Mortgage'}
                             </button>
@@ -1486,6 +1736,137 @@ export function Game() {
                 >
                   Play New Match
                 </button>
+              </div>
+            </div>
+          </Modal>
+        )}
+      </AnimatePresence>
+
+      {/* Theme & Board Studio Modal */}
+      <AnimatePresence>
+        {showThemeModal && (
+          <Modal
+            isOpen={true}
+            onClose={() => setShowThemeModal(false)}
+            size="lg"
+            title="Theme & Board Studio"
+          >
+            <div className="space-y-4">
+              {/* Top Description Banner */}
+              <div className="rounded-2xl bg-emerald-500/20 border border-emerald-300/45 px-4 py-2.5 text-xs text-emerald-50 leading-relaxed">
+                <span className="font-['Fredoka',sans-serif] font-bold text-emerald-200">
+                  Customize Your Table:
+                </span>{' '}
+                Pick a <strong>HUD UI Profile</strong> for your player cards, live feed &amp; owned deeds, and choose a <strong>Mint / Glass / Vertical Landmark Board Theme</strong> below — changes apply live and save automatically.
+              </div>
+
+              <div>
+                <h4 className="font-['Lilita_One',sans-serif] text-sm tracking-wider uppercase text-amber-300 mb-2">
+                  HUD UI Profiles (6 Styles)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {[
+                    {
+                      id: 'monopoly-modern' as const,
+                      title: 'Monopoly Luxe',
+                      desc: 'Title-Deed Owned Cards, cash-bill badges & live ticker',
+                    },
+                    {
+                      id: 'royal-gold' as const,
+                      title: 'Royal Gold',
+                      desc: 'VIP gold-trimmed player cards & warm luxury badges',
+                    },
+                    {
+                      id: 'cyber-neon' as const,
+                      title: 'Cyber Neon',
+                      desc: 'Smoked slate HUD with glowing cyan & neon accents',
+                    },
+                    {
+                      id: 'emerald-mint' as const,
+                      title: 'Emerald Mint',
+                      desc: 'Fresh mint-emerald frosted glass cards & ticker',
+                    },
+                    {
+                      id: 'cherry-pop' as const,
+                      title: 'Cherry Pop 90s',
+                      desc: 'Vibrant magenta-berry arcade cards & pop highlights',
+                    },
+                    {
+                      id: 'classic' as const,
+                      title: 'Retro Tabletop',
+                      desc: 'Classic 90s full-color player & owned property cards',
+                    },
+                  ].map((prof) => {
+                    const selected = uiProfile === prof.id;
+                    return (
+                      <button
+                        key={prof.id}
+                        type="button"
+                        onClick={() => selectUiProfile(prof.id)}
+                        className={`p-2.5 rounded-2xl text-left border-2 transition-all ${selected
+                          ? 'bg-emerald-500/25 border-amber-300 shadow-lg'
+                          : 'bg-white/10 border-white/25 hover:bg-white/15'
+                          }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-['Fredoka',sans-serif] font-bold text-white text-xs">
+                            {prof.title}
+                          </span>
+                          {selected && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black">
+                              ON
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-200 mt-1 leading-snug">{prof.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Whole Mint-Colored Board Themes Section */}
+              <div className="rounded-3xl bg-gradient-to-br from-emerald-900/55 via-teal-900/50 to-emerald-950/65 border-2 border-emerald-300/50 p-3.5 shadow-[inset_0_1px_0_rgba(167,243,208,0.45)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                  <h4 className="font-['Lilita_One',sans-serif] text-sm tracking-wider uppercase text-emerald-200">
+                    Mint Board Theme Gallery (Classic, Glass, Pastel &amp; Animated)
+                  </h4>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-300 text-emerald-950 text-[10px] font-black">
+                    {BOARD_THEMES.length} THEMES
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {BOARD_THEMES.map((theme) => {
+                    const active = boardTheme === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => selectBoardTheme(theme.id)}
+                        className={`p-3 rounded-2xl text-left border-2 transition-all flex flex-col gap-2 ${active
+                          ? 'bg-emerald-400/30 border-emerald-200 ring-2 ring-amber-300 shadow-lg scale-[1.01]'
+                          : 'bg-emerald-500/15 border-emerald-300/35 hover:bg-emerald-400/25'
+                          }`}
+                      >
+                        <div
+                          className="w-full h-9 rounded-xl border border-emerald-100/50 shadow-inner"
+                          style={{ background: theme.swatch }}
+                        />
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-['Fredoka',sans-serif] font-bold text-emerald-50 text-xs truncate">
+                            {theme.name}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-950/75 border border-emerald-300/40 text-emerald-200 text-[9px] font-extrabold uppercase">
+                            {theme.tag}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-emerald-100/90 leading-snug">
+                          {theme.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </Modal>

@@ -31,6 +31,89 @@ import './board.css';
 
 export type FlippedBoardCardType = 'chance' | 'communityChest' | 'incomeTax' | 'luxuryTax';
 
+export type BoardThemeId =
+  | 'mint-classic'
+  | 'mint-glass'
+  | 'frost-glass'
+  | 'midnight-glass'
+  | 'sapphire-glass'
+  | 'royal-emerald'
+  | 'sunset-vertical'
+  | 'sakura-pastel'
+  | 'obsidian-gold';
+
+export const BOARD_THEMES: Array<{
+  id: BoardThemeId;
+  name: string;
+  tag: string;
+  description: string;
+  swatch: string;
+}> = [
+  {
+    id: 'mint-classic',
+    name: 'Mint Classic',
+    tag: 'Classic',
+    description: 'Warm mint-cream felt & ivory tiles',
+    swatch: 'linear-gradient(135deg, #eefaf4 0%, #6ee7b7 100%)',
+  },
+  {
+    id: 'mint-glass',
+    name: 'Mint Frost Glass',
+    tag: 'Glass',
+    description: 'Translucent mint-emerald frosted glass cards',
+    swatch: 'linear-gradient(135deg, #d1fae5 0%, #34d399 100%)',
+  },
+  {
+    id: 'frost-glass',
+    name: 'iPhone Frost Glass',
+    tag: 'Glass',
+    description: 'Translucent icy frosted glass tiles',
+    swatch: 'linear-gradient(135deg, #f0f9ff 0%, #7dd3fc 100%)',
+  },
+  {
+    id: 'midnight-glass',
+    name: 'Midnight Neon Glass',
+    tag: 'Glass',
+    description: 'Smoked indigo glass with cyan highlights',
+    swatch: 'linear-gradient(135deg, #0f172a 0%, #0284c7 100%)',
+  },
+  {
+    id: 'sapphire-glass',
+    name: 'Sapphire Ocean Glass',
+    tag: 'Glass',
+    description: 'Cool ocean-blue frosted glass tiles & center',
+    swatch: 'linear-gradient(135deg, #1d4ed8 0%, #38bdf8 100%)',
+  },
+  {
+    id: 'royal-emerald',
+    name: 'Royal Emerald',
+    tag: 'Luxury',
+    description: 'Deep velvet emerald center & warm gold trim',
+    swatch: 'linear-gradient(135deg, #065f46 0%, #facc15 100%)',
+  },
+  {
+    id: 'sunset-vertical',
+    name: 'Sunset Aurora',
+    tag: 'Animated',
+    description: 'Vertical animated warm rose-gold shimmer',
+    swatch: 'linear-gradient(180deg, #fb923c 0%, #f43f5e 50%, #fbbf24 100%)',
+  },
+  {
+    id: 'sakura-pastel',
+    name: 'Sakura Blossom',
+    tag: 'Pastel',
+    description: 'Soft rose-petal cream tiles & spring felt',
+    swatch: 'linear-gradient(135deg, #fff1f2 0%, #f9a8d4 100%)',
+  },
+  {
+    id: 'obsidian-gold',
+    name: 'Obsidian Gold',
+    tag: 'Luxury',
+    description: 'Sleek dark charcoal tiles with brushed gold trim',
+    swatch: 'linear-gradient(135deg, #18181b 0%, #eab308 100%)',
+  },
+];
+
 interface BoardProps {
   gameState: GameState;
   currentPlayer: Player;
@@ -56,6 +139,7 @@ interface BoardProps {
     amount: number;
   } | null;
   onDismissRentAlert?: () => void;
+  boardTheme?: BoardThemeId;
 }
 
 const GROUP_COLORS: Record<PropertyGroup, string> = {
@@ -169,13 +253,13 @@ function getGridPlacement(pos: number): {
 function getSpecialIcon(property: Property, edge: BoardEdge) {
   const name = property.name.toLowerCase();
   if (property.type === PropertyTypeEnum.RAILROAD) {
-    return <SteamTrainSVG size={20} />;
+    return <SteamTrainSVG size={22} />;
   }
   if (property.type === PropertyTypeEnum.UTILITY) {
     return name.includes('power') || name.includes('electric') ? (
-      <Lightbulb className="space-icon space-icon-electric" size={18} />
+      <Lightbulb className="space-icon space-icon-electric" size={19} />
     ) : (
-      <Droplets className="space-icon space-icon-water" size={17} />
+      <Droplets className="space-icon space-icon-water" size={19} />
     );
   }
   if (name.includes('chance')) {
@@ -186,22 +270,141 @@ function getSpecialIcon(property: Property, edge: BoardEdge) {
           ? 'text-sky-600'
           : 'text-orange-500';
     return (
-      <span className={`font-['Lilita_One',sans-serif] text-xl leading-none ${colorClass}`}>
+      <span className={`font-['Lilita_One',sans-serif] text-[20px] leading-none ${colorClass}`}>
         ?
       </span>
     );
   }
   if (name.includes('community')) {
-    return <TreasureChestSVG size={20} />;
+    return <TreasureChestSVG size={22} />;
   }
   if (name.includes('luxury')) {
-    return <Gem className="space-icon space-icon-tax" size={17} />;
+    return <Gem className="space-icon space-icon-tax" size={19} />;
   }
   if (name.includes('income')) {
-    return <Coins className="space-icon space-icon-tax" size={17} />;
+    return <Coins className="space-icon space-icon-tax" size={19} />;
   }
   return null;
 }
+
+/**
+ * Off-centered vertical animated landmark silhouette matched to each property's original place name,
+ * rendered cleanly in the bottom-right corner across all board editions without cluttering text.
+ */
+const PlaceCornerGraphic: React.FC<{ property: Property }> = ({ property }) => {
+  const key = `${property.name} ${property.landmark ?? ''}`.toLowerCase();
+
+  if (key.includes('taj') || key.includes('agra') || key.includes('lucknow')) {
+    return (
+      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+        <path d="M18 4 C22 10, 26 14, 26 20 L10 20 C10 14, 14 10, 18 4 Z" />
+        <rect x="6" y="20" width="24" height="24" rx="2" />
+        <rect x="2" y="15" width="2.5" height="29" rx="1" />
+        <rect x="31.5" y="15" width="2.5" height="29" rx="1" />
+        <path d="M14 44 L14 31 C14 27, 22 27, 22 31 L22 44 Z" fill="#ffffff" opacity="0.55" />
+      </svg>
+    );
+  }
+
+  if (
+    key.includes('gate') ||
+    key.includes('delhi') ||
+    key.includes('mumbai') ||
+    key.includes('connaught') ||
+    key.includes('marine')
+  ) {
+    return (
+      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+        <rect x="5" y="10" width="26" height="34" rx="2" />
+        <rect x="9" y="5" width="18" height="6" rx="1.5" />
+        <path d="M13 44 L13 27 C13 21, 23 21, 23 27 L23 44 Z" fill="#ffffff" opacity="0.55" />
+      </svg>
+    );
+  }
+
+  if (
+    key.includes('jaipur') ||
+    key.includes('hawa') ||
+    key.includes('udaipur') ||
+    key.includes('amritsar') ||
+    key.includes('golden') ||
+    key.includes('palace')
+  ) {
+    return (
+      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+        <polygon points="18,4 30,15 6,15" />
+        <rect x="5" y="15" width="26" height="29" rx="2" />
+        <circle cx="12" cy="23" r="2" fill="#ffffff" opacity="0.55" />
+        <circle cx="18" cy="23" r="2" fill="#ffffff" opacity="0.55" />
+        <circle cx="24" cy="23" r="2" fill="#ffffff" opacity="0.55" />
+        <path d="M14 44 L14 33 C14 29, 22 29, 22 33 L22 44 Z" fill="#ffffff" opacity="0.55" />
+      </svg>
+    );
+  }
+
+  if (
+    key.includes('srinagar') ||
+    key.includes('dal') ||
+    key.includes('harbor') ||
+    key.includes('sunset') ||
+    key.includes('beach') ||
+    key.includes('goa') ||
+    key.includes('kerala')
+  ) {
+    return (
+      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+        <circle cx="24" cy="14" r="6" />
+        <path d="M3 32 Q10 28 18 32 T33 32 L33 44 L3 44 Z" />
+        <path d="M7 28 L27 28 L23 23 L11 23 Z" opacity="0.85" />
+      </svg>
+    );
+  }
+
+  if (key.includes('shimla') || key.includes('rishikesh') || key.includes('manali') || key.includes('bridge')) {
+    return (
+      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+        <polygon points="12,12 24,42 2,42" />
+        <polygon points="24,18 35,42 13,42" opacity="0.85" />
+      </svg>
+    );
+  }
+
+  if (
+    key.includes('eiffel') ||
+    key.includes('paris') ||
+    key.includes('tokyo') ||
+    key.includes('burj') ||
+    key.includes('dubai') ||
+    key.includes('champs')
+  ) {
+    return (
+      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+        <path d="M18 3 L22 20 L29 44 L7 44 L14 20 Z" />
+        <rect x="12" y="25" width="12" height="3.5" rx="1" fill="#ffffff" opacity="0.55" />
+        <path d="M14 44 L18 33 L22 44 Z" fill="#ffffff" opacity="0.55" />
+      </svg>
+    );
+  }
+
+  if (key.includes('london') || key.includes('ben') || key.includes('piccadilly') || key.includes('oxford')) {
+    return (
+      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+        <polygon points="18,3 24,14 12,14" />
+        <rect x="11" y="14" width="14" height="30" rx="1.5" />
+        <circle cx="18" cy="22" r="4" fill="#ffffff" opacity="0.6" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+      <rect x="12" y="8" width="13" height="36" rx="1.5" />
+      <rect x="16" y="3" width="5" height="6" rx="1" />
+      <rect x="4" y="22" width="6" height="22" rx="1" />
+      <rect x="27" y="18" width="6" height="26" rx="1" />
+    </svg>
+  );
+};
 
 interface BoardTileProps {
   property: Property;
@@ -210,6 +413,7 @@ interface BoardTileProps {
   freeParkingJackpot: number;
   highlighted: boolean;
   isStanding: boolean;
+  boardTheme: BoardThemeId;
   onClick: () => void;
 }
 
@@ -220,6 +424,7 @@ const BoardTile: React.FC<BoardTileProps> = ({
   freeParkingJackpot,
   highlighted,
   isStanding,
+  boardTheme,
   onClick,
 }) => {
   const owner = property.ownerId
@@ -234,15 +439,14 @@ const BoardTile: React.FC<BoardTileProps> = ({
       <button
         type="button"
         onClick={onClick}
-        className={`monopoly-tile is-corner corner-${pos} ${highlighted ? 'is-highlighted' : ''} ${
-          isStanding ? 'is-standing' : ''
-        }`}
+        className={`monopoly-tile is-corner corner-${pos} ${highlighted ? 'is-highlighted' : ''} ${isStanding ? 'is-standing' : ''
+          }`}
       >
         {pos === 0 && (
           <div className="corner-content corner-go">
             <span className="corner-sub">COLLECT $200</span>
             <span className="corner-go-title">GO</span>
-            <ArrowLeft className="corner-go-arrow" size={20} strokeWidth={3} />
+            <ArrowLeft className="corner-go-arrow" size={26} strokeWidth={3} />
           </div>
         )}
         {pos === 10 && (
@@ -258,8 +462,8 @@ const BoardTile: React.FC<BoardTileProps> = ({
         {pos === 20 && (
           <div className="corner-content corner-parking">
             <span className="corner-sub">FREE</span>
-            <div className="w-7 h-7 rounded-lg bg-rose-500 border-2 border-slate-950 flex items-center justify-center shadow-sm">
-              <Car size={16} className="text-white" />
+            <div className="w-9 h-9 rounded-lg bg-rose-500 border-2 border-slate-950 flex items-center justify-center shadow-sm">
+              <Car size={24} className="text-white" />
             </div>
             <span className="corner-sub">PARKING</span>
             {freeParkingJackpot > 0 && (
@@ -270,8 +474,8 @@ const BoardTile: React.FC<BoardTileProps> = ({
         {pos === 30 && (
           <div className="corner-content corner-gotojail">
             <span className="corner-sub">GO TO</span>
-            <div className="w-7 h-7 rounded-lg bg-blue-600 border-2 border-slate-950 flex items-center justify-center shadow-sm">
-              <ShieldAlert size={16} className="text-white" />
+            <div className="w-9 h-9 rounded-lg bg-blue-600 border-2 border-slate-950 flex items-center justify-center shadow-sm">
+              <ShieldAlert size={24} className="text-white" />
             </div>
             <span className="corner-sub">JAIL</span>
           </div>
@@ -286,9 +490,8 @@ const BoardTile: React.FC<BoardTileProps> = ({
     <button
       type="button"
       onClick={onClick}
-      className={`monopoly-tile edge-${edge} ${property.isMortgaged ? 'is-mortgaged' : ''} ${
-        highlighted ? 'is-highlighted' : ''
-      } ${isStanding ? 'is-standing' : ''}`}
+      className={`monopoly-tile edge-${edge} ${property.isMortgaged ? 'is-mortgaged' : ''} ${highlighted ? 'is-highlighted' : ''
+        } ${isStanding ? 'is-standing' : ''}`}
     >
       {/* Bold Color Header with Crisp Wobble 2.5D Mini Houses / Hotel */}
       {isStreet && groupColor && (
@@ -346,6 +549,8 @@ const BoardTile: React.FC<BoardTileProps> = ({
         />
       )}
 
+      {isStreet && <PlaceCornerGraphic property={property} />}
+
       <div className="tile-inner">
         <span className="tile-name">{property.name}</span>
 
@@ -383,6 +588,7 @@ export const Board: React.FC<BoardProps> = ({
   boardNotification = null,
   activeRentAlert = null,
   onDismissRentAlert,
+  boardTheme = 'mint-classic',
 }) => {
   const [internalFlippedDeck, setInternalFlippedDeck] =
     useState<FlippedBoardCardType | null>(null);
@@ -440,7 +646,7 @@ export const Board: React.FC<BoardProps> = ({
   const die2 = gameState.diceRoll?.die2 ?? 4;
 
   return (
-    <div className="monopoly-board-frame">
+    <div className={`monopoly-board-frame theme-${boardTheme}`}>
       <div className="monopoly-board-grid">
         {/* Center Mint-Cream Felt matching Reference Screenshot */}
         <div className="monopoly-center">
@@ -513,9 +719,8 @@ export const Board: React.FC<BoardProps> = ({
                 onClick={() =>
                   onActionClick?.(canRollDice ? 'rollDice' : 'endTurn')
                 }
-                className={`center-turn-btn ${
-                  canRollDice ? 'is-roll' : 'is-end'
-                } disabled:opacity-60`}
+                className={`center-turn-btn ${canRollDice ? 'is-roll' : 'is-end'
+                  } disabled:opacity-60`}
               >
                 {diceRolling
                   ? 'ROLLING...'
@@ -587,13 +792,12 @@ export const Board: React.FC<BoardProps> = ({
             {flippedDeck && (
               <motion.div
                 key={flippedDeck}
-                className={`flipped-card-inplace ${
-                  flippedDeck === 'chance'
-                    ? 'is-chance'
-                    : flippedDeck === 'communityChest'
-                      ? 'is-chest'
-                      : 'is-tax'
-                }`}
+                className={`flipped-card-inplace ${flippedDeck === 'chance'
+                  ? 'is-chance'
+                  : flippedDeck === 'communityChest'
+                    ? 'is-chest'
+                    : 'is-tax'
+                  }`}
                 initial={{ rotateY: 180, scale: 0.55, opacity: 0 }}
                 animate={{ rotateY: 0, scale: 1, opacity: 1 }}
                 exit={{ rotateY: -180, scale: 0.55, opacity: 0 }}
@@ -625,9 +829,9 @@ export const Board: React.FC<BoardProps> = ({
                     : flippedDeck === 'luxuryTax'
                       ? `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Luxury Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.luxuryTaxAmount)} Luxury Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`
                       : activeDeckCard?.text ??
-                        (flippedDeck === 'chance'
-                          ? 'Bank pays you dividend of $50'
-                          : 'Advance to GO (Collect $200)')}
+                      (flippedDeck === 'chance'
+                        ? 'Bank pays you dividend of $50'
+                        : 'Advance to GO (Collect $200)')}
                 </p>
 
                 <div className="flipped-card-meta">
@@ -664,6 +868,7 @@ export const Board: React.FC<BoardProps> = ({
                 freeParkingJackpot={gameState.freeParkingJackpot}
                 highlighted={highlightedProperties.includes(property.id)}
                 isStanding={isStanding}
+                boardTheme={boardTheme}
                 onClick={() => handleTileClick(property)}
               />
             </div>
@@ -885,9 +1090,8 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
               Official Rent Schedule
             </span>
             <div
-              className={`deed-rent-row ${
-                owner && property.houses === 0 && !property.isMortgaged ? 'is-current-tier' : ''
-              }`}
+              className={`deed-rent-row ${owner && property.houses === 0 && !property.isMortgaged ? 'is-current-tier' : ''
+                }`}
             >
               <span>Base Rent (Unimproved)</span>
               <span>{formatMoney(property.rent[0])}</span>

@@ -4,22 +4,30 @@
 
 ---
 
-## 🚀 Quick Run & Build Steps (Local Browser Mode)
+## 🚀 How to Run Locally (Quick Start)
 
 > Windows PowerShell: run `pnpm.cmd` instead of `pnpm`, and pass `--ignore-scripts` when installing to skip the unused native `isolated-vm` package in `packages/modding`.
 
 ```powershell
-# 1. Install dependencies
+# 1. Install workspace dependencies (only needed once or after lockfile changes)
 pnpm.cmd install --ignore-scripts
 
-# 2. Start Vite dev server (http://127.0.0.1:5173/)
+# 2. Start the localhost dev server
 pnpm.cmd --filter @monopoly/frontend dev --port 5173 --host 127.0.0.1
+```
 
-# 3. Run Vitest unit suite
+Then open **http://127.0.0.1:5173/** in your browser!
+
+### Testing, Typecheck & Production Build
+
+```powershell
+# Run Vitest unit suite
 pnpm.cmd --filter @monopoly/frontend test -- --run
 
-# 4. Typecheck engine + build static bundle (apps/frontend/dist)
+# Typecheck game engine
 pnpm.cmd --filter @monopoly/game-engine typecheck
+
+# Build static production bundle (apps/frontend/dist)
 pnpm.cmd --filter @monopoly/frontend build
 ```
 
@@ -32,8 +40,38 @@ pnpm.cmd --filter @monopoly/frontend build
 | **Gameplay & Rules** | Full Parker Brothers / Hasbro official rulebook engine (`@monopoly/game-engine`): Jail & Go To Jail, 3-doubles rule, Flat `$200` or Classic `10%` net-worth Income Tax, 2× Railroad / 10× Utility Chance cards, even building, unmortgaged set guards |
 | **7 World Editions** | Classic GREEDSTREET, Indian Edition (Vyapar India), London, Tokyo, New York, Dubai, and Paris |
 | **Dynamic AI Players** | Unpredictable live Auction bidding (Human vs AI & AI vs AI), dynamic Trade negotiation & occasional Counter-Offers, autonomous mortgaging/selling/bankruptcy recovery, auto rent collection, and realistic human-like mistakes |
-| **Board & Audio Polish** | Smooth overlay pawn gliding, 12-color interactive player pawn catalog, crisp white-halo 2.5D houses & bouncy hotels (both on board tiles and in Build modal), 15s `COLLECT RENT` wobble-drop popup, in-place Chance/Chest flips (auto-close after 2 rolls), modular `AuctionModal` & `TradeModals`, and WebAudio RE4 note/card/tax SFX |
+| **Board & Audio Polish** | Smooth overlay pawn gliding, 12-color interactive player pawn catalog, crisp white-halo 2.5D houses & bouncy hotels, enlarged property/tax/chance icons, off-centered corner place animations matched to each property's name across all editions, **Theme & Board Studio** (6 HUD UI profiles: `Monopoly Luxe`, `Royal Gold`, `Cyber Neon`, `Emerald Mint`, `Cherry Pop 90s`, `Retro Tabletop` + 9 mint/glass/pastel/luxury/animated board themes), 15s `COLLECT RENT` wobble-drop popup, in-place Chance/Chest flips, and WebAudio RE4 note/card/tax SFX |
 | **Rooms, Auth & Persistence** | Public/Private friend lobbies with shareable invite links, single-line Google/Guest login, IndexedDB game saves (`storage.ts`), and `localStorage` preferences |
+
+---
+
+## 🌐 Database & Live Website Deployment Guide
+
+### Option A: Instant Live Website (Free Static Hosting — No Database Required)
+Because GREEDSTREET runs the full Monopoly engine, AI bots, and IndexedDB save storage directly in the browser, you can deploy the frontend live in under 2 minutes:
+1. Build the static bundle: `pnpm.cmd --filter @monopoly/frontend build` (outputs `apps/frontend/dist`).
+2. Deploy `apps/frontend/dist` to **Vercel**, **Netlify**, or **Cloudflare Pages** (set build command `pnpm --filter @monopoly/frontend build` and output directory `apps/frontend/dist`).
+
+### Option B: Attach PostgreSQL + Redis & Go Live with Online Multiplayer
+To enable persistent user accounts, global leaderboards, and cross-device WebSocket multiplayer via `apps/backend` (Fastify + Prisma + Socket.io):
+1. **Provision Managed Databases**:
+   - **PostgreSQL**: Create a free Postgres database on **Supabase** or **Neon** and copy its `DATABASE_URL`.
+   - **Redis**: Create a free Redis instance on **Upstash** and copy its `REDIS_URL` (used for Socket.io room state & pub/sub).
+2. **Configure Backend Environment (`apps/backend/.env`)**:
+   ```env
+   DATABASE_URL="postgresql://user:password@host:5432/monopoly?sslmode=require"
+   REDIS_URL="rediss://default:password@host:6379"
+   JWT_SECRET="replace-with-32-char-random-secret"
+   PORT=4000
+   ```
+3. **Run Prisma Schema & Migrations**:
+   ```powershell
+   pnpm.cmd --filter @monopoly/backend exec prisma generate
+   pnpm.cmd --filter @monopoly/backend exec prisma migrate deploy
+   ```
+4. **Deploy Backend & Connect Frontend**:
+   - Host `apps/backend` on **Railway**, **Render**, or **Fly.io**.
+   - In your **Vercel / Netlify** frontend project settings, set `VITE_API_URL=https://your-backend.up.railway.app` and `VITE_WS_URL=wss://your-backend.up.railway.app`.
 
 *(Legacy architecture roadmap sections below describe future optional multiplayer/backend packages.)*
 

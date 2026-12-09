@@ -1,7 +1,27 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Input, Modal } from '@monopoly/ui-components';
-import { formatMoney, type Auction, type GameState, type Player, type UUID } from '@monopoly/shared';
+import {
+  formatMoney,
+  PropertyGroup,
+  type Auction,
+  type GameState,
+  type Player,
+  type UUID,
+} from '@monopoly/shared';
+
+const AUCTION_GROUP_COLORS: Record<PropertyGroup, string> = {
+  [PropertyGroup.BROWN]: '#8B4513',
+  [PropertyGroup.LIGHT_BLUE]: '#38BDF8',
+  [PropertyGroup.PINK]: '#EC4899',
+  [PropertyGroup.ORANGE]: '#F97316',
+  [PropertyGroup.RED]: '#EF4444',
+  [PropertyGroup.YELLOW]: '#FACC15',
+  [PropertyGroup.GREEN]: '#16A34A',
+  [PropertyGroup.DARK_BLUE]: '#1D4ED8',
+  [PropertyGroup.RAILROAD]: '#334155',
+  [PropertyGroup.UTILITY]: '#0EA5E9',
+};
 
 interface AuctionModalProps {
   open: boolean;
@@ -96,36 +116,52 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
             </div>
           </div>
 
-          {auctionProperty && (
-            <div className="rounded-2xl overflow-hidden border border-white/20 bg-white/10 backdrop-blur-xl">
-              <div className="px-4 py-2.5 bg-gradient-to-r from-sky-500/80 to-blue-600/80 border-b border-white/20 flex items-center justify-between">
-                <span className="font-['Fredoka',sans-serif] text-base font-bold text-white">
-                  {auctionProperty.name}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-black/30 text-amber-300 text-xs font-black">
-                  {formatMoney(auctionProperty.price)}
-                </span>
+          {auctionProperty && (() => {
+            const propColor = auctionProperty.group
+              ? AUCTION_GROUP_COLORS[auctionProperty.group]
+              : '#0ea5e9';
+            const useDarkHeader =
+              auctionProperty.group === PropertyGroup.YELLOW ||
+              auctionProperty.group === PropertyGroup.LIGHT_BLUE;
+            return (
+              <div className="rounded-2xl overflow-hidden border border-white/30 bg-white/15 backdrop-blur-xl shadow-lg">
+                <div
+                  style={{ backgroundColor: propColor }}
+                  className="relative overflow-hidden px-4 py-3 border-b border-white/25 flex items-center justify-between"
+                >
+                  <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
+                  <span
+                    className={`relative z-10 font-['Lilita_One',sans-serif] text-lg tracking-wide ${
+                      useDarkHeader ? 'text-slate-950' : 'text-white drop-shadow'
+                    }`}
+                  >
+                    {auctionProperty.name}
+                  </span>
+                  <span className="relative z-10 px-3 py-0.5 rounded-full bg-slate-950/75 text-amber-300 font-['Fredoka',sans-serif] text-xs font-bold border border-white/30">
+                    {formatMoney(auctionProperty.price)}
+                  </span>
+                </div>
+                <div className="p-3.5 grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl bg-black/25 p-2">
+                    <p className="text-[10px] uppercase text-slate-300 font-bold">Price</p>
+                    <p className="text-sm font-black text-white">{formatMoney(auctionProperty.price)}</p>
+                  </div>
+                  <div className="rounded-xl bg-black/25 p-2">
+                    <p className="text-[10px] uppercase text-slate-300 font-bold">Base Rent</p>
+                    <p className="text-sm font-black text-amber-300">
+                      {auctionProperty.rent[0] > 0 ? formatMoney(auctionProperty.rent[0]) : 'Special'}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-black/25 p-2">
+                    <p className="text-[10px] uppercase text-slate-300 font-bold">Cash Left</p>
+                    <p className={`text-sm font-black ${cashAfterBuy >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                      {formatMoney(cashAfterBuy)}
+                    </p>
+                  </div>
+                </div>
               </div>
-              <div className="p-3.5 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-black/25 p-2">
-                  <p className="text-[10px] uppercase text-slate-400 font-bold">Price</p>
-                  <p className="text-sm font-black text-white">{formatMoney(auctionProperty.price)}</p>
-                </div>
-                <div className="rounded-xl bg-black/25 p-2">
-                  <p className="text-[10px] uppercase text-slate-400 font-bold">Base Rent</p>
-                  <p className="text-sm font-black text-amber-300">
-                    {auctionProperty.rent[0] > 0 ? formatMoney(auctionProperty.rent[0]) : 'Special'}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-black/25 p-2">
-                  <p className="text-[10px] uppercase text-slate-400 font-bold">Cash Left</p>
-                  <p className={`text-sm font-black ${cashAfterBuy >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {formatMoney(cashAfterBuy)}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {canBuyOutright && auctionProperty && (
             <div className="flex flex-col gap-2">
