@@ -1,7 +1,7 @@
 // Serialization - Game state serialization for replay, sync, and storage
 
-import type { GameState, Move, Player, Property, Card, TradeOffer, Auction, RulesConfig, UUID, DiceRoll } from '@monopoly/shared';
-import { GamePhase, PlayerAction, PropertyType, PropertyGroup, CardType } from '@monopoly/shared';
+import type { GameState, Move, Player, Property, Card, TradeOffer, Auction, RulesConfig, UUID, DiceRoll, CustomRule } from '@monopoly/shared';
+import { GamePhase, PlayerAction, PropertyType, PropertyGroup, CardType, AIDifficulty } from '@monopoly/shared';
 
 /**
  * Serialized Game State - Compact format for storage/transfer
@@ -280,12 +280,12 @@ function serializeCustomRule(rule: { id: string; name: string; description: stri
   };
 }
 
-function deserializeCustomRule(data: SerializedCustomRule): { id: string; name: string; description: string; category: string; enabled: boolean; config: Record<string, unknown> } {
+function deserializeCustomRule(data: SerializedCustomRule): CustomRule {
   return {
     id: data.id,
     name: data.name,
     description: data.description,
-    category: data.category,
+    category: data.category as CustomRule['category'],
     enabled: data.enabled,
     config: data.config,
   };
@@ -358,7 +358,7 @@ function deserializePlayer(data: SerializedPlayer): Player {
     getOutOfJailFreeCards: data.goojfCards,
     isBankrupt: data.bankrupt,
     isAI: data.isAI,
-    aiDifficulty: data.aiDifficulty !== undefined ? ['easy', 'medium', 'hard', 'expert'][data.aiDifficulty] as 'easy' | 'medium' | 'hard' | 'expert' : undefined,
+    aiDifficulty: data.aiDifficulty !== undefined ? [AIDifficulty.EASY, AIDifficulty.MEDIUM, AIDifficulty.HARD, AIDifficulty.EXPERT][data.aiDifficulty] : undefined,
     netWorth: data.netWorth,
   };
 }

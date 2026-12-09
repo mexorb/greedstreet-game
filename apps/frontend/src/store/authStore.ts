@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { User, AuthTokens, UUID } from '@monopoly/shared';
+import { createUUID } from '@monopoly/shared';
 import { api } from '../services/api';
 
 interface AuthState {
@@ -9,10 +10,12 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
+  isGuest: boolean;
 
   // Actions
   login: (email: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
+  guestLogin: (username: string) => Promise<void>;
   logout: () => void;
   initializeAuth: () => Promise<void>;
   refreshToken: () => Promise<void>;
@@ -30,6 +33,7 @@ export const useAuthStore = create<AuthState>()(
       isAuthenticated: false,
       isLoading: false,
       error: null,
+      isGuest: false,
 
       login: async (email: string, password: string) => {
         set({ isLoading: true, error: null });
@@ -57,6 +61,7 @@ export const useAuthStore = create<AuthState>()(
             tokens: response.tokens,
             isAuthenticated: true,
             isLoading: false,
+            isGuest: false,
           });
           api.setAuthToken(response.tokens.accessToken);
         } catch (error: any) {
@@ -65,8 +70,46 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
+      guestLogin: async (username: string) => {
+        set({ isLoading: true, error: null });
+        try {
+          // Create a temporary guest user
+          const guestUser: User = {
+            id: createUUID(),
+            email: `guest-${Date.now()}@guest.local`,
+            username: username.trim() || `Guest-${Math.random().toString(36).substring(2, 8)}`,
+            passwordHash: '',
+            avatarUrl: undefined,
+            rating: 1000,
+            ratingDeviation: 350,
+            volatility: 0.06,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+
+          // Create mock tokens for guest
+          const guestTokens: AuthTokens = {
+            accessToken: `guest-${createUUID()}`,
+            refreshToken: `guest-refresh-${createUUID()}`,
+            expiresIn: 3600,
+          };
+
+          set({
+            user: guestUser,
+            tokens: guestTokens,
+            isAuthenticated: true,
+            isLoading: false,
+            isGuest: true,
+          });
+          api.setAuthToken(guestTokens.accessToken);
+        } catch (error: any) {
+          set({ error: error.message || 'Guest login failed', isLoading: false });
+          throw error;
+        }
+      },
+
       logout: () => {
-        set({ user: null, tokens: null, isAuthenticated: false });
+        set({ user: null, tokens: null, isAuthenticated: false, isGuest: false });
         api.setAuthToken(null);
       },
 
@@ -74,15 +117,22 @@ export const useAuthStore = create<AuthState>()(
         const stored = get();
         if (stored.tokens?.accessToken) {
           api.setAuthToken(stored.tokens.accessToken);
+          
+          // For guest users, don't try to validate with backend
+          if (stored.isGuest) {
+            set({ user: stored.user, isAuthenticated: true, isGuest: true });
+            return;
+          }
+          
           try {
             const user = await api.get<User>('/auth/me');
-            set({ user, isAuthenticated: true });
+            set({ user, isAuthenticated: true, isGuest: false });
           } catch {
             // Token expired, try refresh
             try {
               await get().refreshToken();
               const user = await api.get<User>('/auth/me');
-              set({ user, isAuthenticated: true });
+              set({ user, isAuthenticated: true, isGuest: false });
             } catch {
               get().logout();
             }

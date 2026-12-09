@@ -438,7 +438,7 @@ export function createGameEndedMessage(winnerId: UUID, finalState: GameState): S
   return { type: 'game-ended', payload: { winnerId, finalState } };
 }
 
-export function createChatMessageMessage(playerId: UUID, playerName: string, text: string): ServerToClientMessage {
+export function createServerChatMessage(playerId: UUID, playerName: string, text: string): ServerToClientMessage {
   return { type: 'chat-message', payload: { playerId, playerName, text, timestamp: Date.now() } };
 }
 

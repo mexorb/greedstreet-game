@@ -26,6 +26,7 @@ export function Lobby() {
     newLobbyRules,
     setNewLobbyRules,
     resetNewLobbyRules,
+    loadMockLobbyById,
   } = useLobby();
 
   const [showRulesModal, setShowRulesModal] = useState(false);
@@ -33,10 +34,10 @@ export function Lobby() {
 
   useEffect(() => {
     if (lobbyId) {
-      // The lobby data should be loaded via socket when joining
-      // For now, we'll rely on the socket connection
+      // Load mock lobby data for offline/demo mode
+      loadMockLobbyById(lobbyId);
     }
-  }, [lobbyId]);
+  }, [lobbyId, loadMockLobbyById]);
 
   const handleCopyCode = async () => {
     if (currentLobby) {

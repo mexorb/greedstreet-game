@@ -2,19 +2,21 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Dice1, Dice2, Dice3, Mail, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { Dice1, Mail, Lock, Eye, EyeOff, AlertCircle, Users, Shield, UserPlus } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { Button, Input } from '@monopoly/ui-components';
 import { useToast } from '@monopoly/ui-components';
 
 export function Login() {
   const navigate = useNavigate();
-  const { login, isLoading, error: authError, clearError } = useAuth();
+  const { login, guestLogin, isLoading, error: authError, clearError } = useAuth();
   const { error: toastError } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState('');
+  const [guestUsername, setGuestUsername] = useState('');
+  const [showGuestLogin, setShowGuestLogin] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,6 +33,19 @@ export function Login() {
       navigate('/lobbies');
     } catch (err: any) {
       setFormError(err.message || 'Login failed');
+    }
+  };
+
+  const handleGuestSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+    clearError();
+
+    try {
+      await guestLogin(guestUsername);
+      navigate('/lobbies');
+    } catch (err: any) {
+      setFormError(err.message || 'Guest login failed');
     }
   };
 
@@ -130,6 +145,64 @@ export function Login() {
               Sign In
             </Button>
           </form>
+
+          {/* Guest Login Option */}
+          <div className="mt-6">
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-gray-700" />
+              </div>
+              <div className="relative flex justify-center text-sm">
+                <span className="px-2 bg-gray-900/50 text-gray-500">Or continue as guest</span>
+              </div>
+            </div>
+
+            {!showGuestLogin ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="w-full mt-4"
+                onClick={() => setShowGuestLogin(true)}
+                leftIcon={<UserPlus className="w-5 h-5" />}
+              >
+                Play as Guest
+              </Button>
+            ) : (
+              <form onSubmit={handleGuestSubmit} className="mt-4 space-y-4">
+                <Input
+                  label="Guest Name (optional)"
+                  type="text"
+                  value={guestUsername}
+                  onChange={(e) => setGuestUsername(e.target.value)}
+                  placeholder="Enter a name or leave blank for random"
+                  leftIcon={<UserPlus className="w-5 h-5" />}
+                  maxLength={32}
+                />
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="lg"
+                    className="flex-1"
+                    onClick={() => setShowGuestLogin(false)}
+                  >
+                    Back
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="lg"
+                    className="flex-1"
+                    loading={isLoading}
+                  >
+                    Start Playing
+                  </Button>
+                </div>
+              </form>
+            )}
+
+          </div>
 
           <div className="mt-6 text-center">
             <p className="text-gray-400">

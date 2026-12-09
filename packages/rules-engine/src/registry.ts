@@ -263,30 +263,32 @@ export interface RuleContext {
  * Rule Trigger Types
  */
 export type RuleTrigger =
-  | { type: 'onLand'; playerId: UUID; propertyId: UUID }
-  | { type: 'onPassGo'; playerId: UUID }
-  | { type: 'onRoll'; playerId: UUID; diceRoll: { die1: number; die2: number; total: number; isDouble: boolean } }
-  | { type: 'onBuyProperty'; playerId: UUID; propertyId: UUID }
-  | { type: 'onAuctionStart'; propertyId: UUID }
-  | { type: 'onAuctionBid'; playerId: UUID; propertyId: UUID; amount: number }
-  | { type: 'onAuctionEnd'; propertyId: UUID; winnerId: UUID | null; amount: number }
-  | { type: 'onTradePropose'; fromPlayerId: UUID; toPlayerId: UUID }
-  | { type: 'onTradeResolve'; tradeId: UUID; accepted: boolean }
-  | { type: 'onBuild'; playerId: UUID; propertyId: UUID; newHouseCount: number }
-  | { type: 'onSell'; playerId: UUID; propertyId: UUID; newHouseCount: number }
-  | { type: 'onMortgage'; playerId: UUID; propertyId: UUID }
-  | { type: 'onUnmortgage'; playerId: UUID; propertyId: UUID }
-  | { type: 'onJailEnter'; playerId: UUID }
-  | { type: 'onJailExit'; playerId: UUID; method: 'bail' | 'card' | 'doubles' }
-  | { type: 'onTurnStart'; playerId: UUID }
-  | { type: 'onTurnEnd'; playerId: UUID }
-  | { type: 'onBankruptcy'; playerId: UUID; creditorId: UUID | null }
-  | { type: 'onGameEnd'; winnerId: UUID }
+  | { type: 'onLand'; playerId?: UUID; propertyId: UUID | number | number[] }
+  | { type: 'onPassGo'; playerId?: UUID }
+  | { type: 'onRoll'; playerId?: UUID; diceRoll?: { die1: number; die2: number; total: number; isDouble: boolean }; condition?: (roll: { die1: number; die2: number; total: number; isDouble: boolean }) => boolean }
+  | { type: 'onBuyProperty'; playerId?: UUID; propertyId?: UUID }
+  | { type: 'onAuctionStart'; propertyId?: UUID }
+  | { type: 'onAuctionBid'; playerId?: UUID; propertyId?: UUID; amount?: number }
+  | { type: 'onAuctionEnd'; propertyId?: UUID; winnerId?: UUID | null; amount?: number }
+  | { type: 'onTradePropose'; fromPlayerId?: UUID; toPlayerId?: UUID }
+  | { type: 'onTradeResolve'; tradeId?: UUID; accepted?: boolean }
+  | { type: 'onBuild'; playerId?: UUID; propertyId?: UUID; newHouseCount?: number }
+  | { type: 'onSell'; playerId?: UUID; propertyId?: UUID; newHouseCount?: number }
+  | { type: 'onMortgage'; playerId?: UUID; propertyId?: UUID }
+  | { type: 'onUnmortgage'; playerId?: UUID; propertyId?: UUID }
+  | { type: 'onJailEnter'; playerId?: UUID }
+  | { type: 'onJailExit'; playerId?: UUID; method?: 'bail' | 'card' | 'doubles' }
+  | { type: 'onTurnStart'; playerId?: UUID }
+  | { type: 'onTurnEnd'; playerId?: UUID }
+  | { type: 'onBankruptcy'; playerId?: UUID; creditorId?: UUID | null }
+  | { type: 'onGameEnd'; winnerId?: UUID }
   | { type: 'periodic'; intervalMs: number };
 
 /**
  * Rule Effect Types
  */
+export type RuleTarget = 'current' | 'all' | 'owner' | 'target' | 'landed' | 'group' | UUID;
+
 export type RuleEffect =
   | { type: 'modifyMoney'; target: 'current' | 'all' | 'owner' | 'target' | UUID; amount: number | ((ctx: RuleContext) => number) }
   | { type: 'modifyProperty'; target: 'landed' | 'all' | 'group' | UUID; changes: Partial<Property> }
@@ -297,8 +299,8 @@ export type RuleEffect =
   | { type: 'skipTurn'; target: 'current' | 'target' | UUID }
   | { type: 'extraTurn'; target: 'current' | UUID }
   | { type: 'modifyRent'; target: 'landed' | 'group' | 'all' | UUID; multiplier: number | ((ctx: RuleContext) => number) }
-  | { type: 'setPhase'; phase: GamePhase }
-  | { type: 'custom'; handler: (ctx: RuleContext) => void | Promise<void> };
+  | { type: 'setPhase'; target?: never; phase: GamePhase }
+  | { type: 'custom'; target?: never; handler: (ctx: RuleContext) => void | Promise<void> };
 
 /**
  * Rule Definition - Complete rule with triggers and effects
@@ -424,15 +426,15 @@ export class RuleEngine {
     // For onLand, check if property matches
     if (pattern.type === 'onLand' && actual.type === 'onLand') {
       if (Array.isArray(pattern.propertyId)) {
-        return pattern.propertyId.includes(actual.propertyId);
+        return pattern.propertyId.some(id => String(id) === String(actual.propertyId));
       }
-      return pattern.propertyId === actual.propertyId;
+      return String(pattern.propertyId) === String(actual.propertyId);
     }
 
     // For onRoll with condition
     if (pattern.type === 'onRoll' && actual.type === 'onRoll') {
       if (pattern.condition) {
-        return pattern.condition(actual.diceRoll);
+        return actual.diceRoll ? pattern.condition(actual.diceRoll) : false;
       }
       return true;
     }
@@ -517,7 +519,7 @@ export class RuleEngine {
     }
   }
 
-  private resolveTargets(target: RuleEffect['target'], context: RuleContext): Player[] {
+  private resolveTargets(target: RuleTarget, context: RuleContext): Player[] {
     switch (target) {
       case 'current':
         return [context.currentPlayer];
@@ -536,7 +538,7 @@ export class RuleEngine {
     }
   }
 
-  private resolvePropertyTargets(target: RuleEffect['target'], context: RuleContext): Property[] {
+  private resolvePropertyTargets(target: RuleTarget, context: RuleContext): Property[] {
     switch (target) {
       case 'landed':
         // Would need landed property context

@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronLeft, ChevronRight, RefreshCw, Sparkles } from 'lucide-react';
-import type { Card, CardType, CardAction, Player, GameState } from '@monopoly/shared';
+import { X, Sparkles } from 'lucide-react';
+import type { Card, CardType, CardAction } from '@monopoly/shared';
 import { CardType as CardTypeEnum } from '@monopoly/shared';
 import './cards.css';
 
@@ -380,7 +380,7 @@ export const CardDrawAnimation: React.FC<CardDrawAnimationProps> = ({
             style={{
               '--angle': `${i * 30}deg`,
               '--distance': `${60 + Math.random() * 40}px`,
-            }}
+            } as React.CSSProperties & import('framer-motion').MotionStyle}
             initial={{ scale: 0 }}
             animate={{ scale: 1, opacity: 0 }}
             transition={{ delay: 0.1, duration: 0.5 }}

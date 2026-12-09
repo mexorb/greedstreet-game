@@ -1,7 +1,7 @@
 // Profile Page
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { User, Trophy, Gamepad2, Calendar, Settings, Edit, Camera, X, Check, Loader2 } from 'lucide-react';
+import { User, Trophy, Gamepad2, Calendar, Settings, Edit, Camera, X, Check, Loader2, Building, Coins, Clock, Users } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { Button, Input, Badge, Avatar, Card, Tabs } from '@monopoly/ui-components';
 import { formatDistanceToNow } from 'date-fns';
@@ -332,7 +332,7 @@ export function Profile() {
                         <h4 className={`font-semibold ${achievement.unlocked ? 'text-white' : 'text-gray-500'}`}>{achievement.name}</h4>
                         <p className={`text-sm ${achievement.unlocked ? 'text-gray-400' : 'text-gray-600'}`}>{achievement.description}</p>
                         {achievement.unlocked && (
-                          <p className="text-xs text-yellow-400 mt-1">Unlocked {formatDistanceToNow(achievement.date, { addSuffix: true })}</p>
+                          <p className="text-xs text-yellow-400 mt-1">Unlocked {achievement.date ? formatDistanceToNow(achievement.date, { addSuffix: true }) : ''}</p>
                         )}
                       </div>
                       {achievement.unlocked && (

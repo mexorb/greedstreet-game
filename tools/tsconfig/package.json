@@ -1,0 +1,24 @@
+{
+  "name": "@monopoly/tsconfig",
+  "version": "0.0.0",
+  "private": true,
+  "exports": {
+    "./base.json": "./base.json",
+    "./react.json": "./react.json",
+    "./node.json": "./node.json",
+    "./library.json": "./library.json"
+  },
+  "files": [
+    "base.json",
+    "react.json",
+    "node.json",
+    "library.json"
+  ],
+  "scripts": {
+    "build": "echo 'No build needed'",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  }
+}

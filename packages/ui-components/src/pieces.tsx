@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import type { Player, UUID } from '@monopoly/shared';
+import type { Player } from '@monopoly/shared';
 
 // ============================================
 // Types

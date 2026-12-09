@@ -21,6 +21,7 @@ export default {
           lightBlue: '#87CEEB',
           pink: '#FF69B4',
           darkBlue: '#00008B',
+          bg: '#0f0f1a',
         },
         board: {
           bg: '#1a1a2e',

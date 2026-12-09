@@ -1,7 +1,7 @@
 // Dice Components
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, RefreshCw, Sparkles } from 'lucide-react';
 import './dice.css';
 
@@ -63,6 +63,8 @@ export const Dice: React.FC<DiceProps> = ({
 }) => {
   const Icon = DiceIcons[Math.max(1, Math.min(6, value))];
 
+  if (!Icon) return null;
+
   return (
     <motion.div
       className={`dice ${className}`}
@@ -122,6 +124,8 @@ export const DicePair: React.FC<DicePairProps> = ({
   }, [rolling, roll, onRoll]);
 
   const displayRoll = currentRoll ?? { die1: 1, die2: 1, isDouble: false, total: 2 };
+  const DieOneIcon = DiceIcons[displayRoll.die1];
+  const DieTwoIcon = DiceIcons[displayRoll.die2];
 
   return (
     <div className={`dice-pair ${className} ${rolling ? 'rolling' : ''} ${displayRoll.isDouble ? 'double' : ''}`}>
@@ -132,7 +136,7 @@ export const DicePair: React.FC<DicePairProps> = ({
           animate={rolling ? { rotateX: 360, rotateY: 360 } : undefined}
           transition={{ duration: 0.5, repeat: rolling ? Infinity : 0 }}
         >
-          <DiceIcons[displayRoll.die1] className="dice-icon" size={size * 0.65} />
+          {DieOneIcon && <DieOneIcon className="dice-icon" size={size * 0.65} />}
         </motion.div>
         <motion.div
           className="dice-cube"
@@ -140,7 +144,7 @@ export const DicePair: React.FC<DicePairProps> = ({
           animate={rolling ? { rotateX: -360, rotateY: -360 } : undefined}
           transition={{ duration: 0.5, repeat: rolling ? Infinity : 0, delay: 0.05 }}
         >
-          <DiceIcons[displayRoll.die2] className="dice-icon" size={size * 0.65} />
+          {DieTwoIcon && <DieTwoIcon className="dice-icon" size={size * 0.65} />}
         </motion.div>
       </div>
 
@@ -236,6 +240,9 @@ export const DiceRollAnimation: React.FC<DiceRollAnimationProps> = ({
     }, duration * 0.6);
   }, [onComplete, duration]);
 
+  const DieOneIcon = DiceIcons[roll?.die1 ?? 1];
+  const DieTwoIcon = DiceIcons[roll?.die2 ?? 1];
+
   return (
     <motion.div
       className={`dice-roll-animation ${className}`}
@@ -256,7 +263,7 @@ export const DiceRollAnimation: React.FC<DiceRollAnimationProps> = ({
             repeat: phase === 'shaking' ? Infinity : 0,
           }}
         >
-          <DiceIcons[roll?.die1 ?? 1] className="dice-icon-3d" size={80} />
+          {DieOneIcon && <DieOneIcon className="dice-icon-3d" size={80} />}
         </motion.div>
         <motion.div
           className="dice-3d"
@@ -271,7 +278,7 @@ export const DiceRollAnimation: React.FC<DiceRollAnimationProps> = ({
             delay: 0.05,
           }}
         >
-          <DiceIcons[roll?.die2 ?? 1] className="dice-icon-3d" size={80} />
+          {DieTwoIcon && <DieTwoIcon className="dice-icon-3d" size={80} />}
         </motion.div>
       </div>
 
@@ -323,8 +330,8 @@ export const DiceHistory: React.FC<DiceHistoryProps> = ({
             transition={{ delay: index * 0.05 }}
           >
             <div className="history-dice">
-              <DiceIcons[roll.die1] className="history-dice-icon" size={20} />
-              <DiceIcons[roll.die2] className="history-dice-icon" size={20} />
+              {DiceIcons[roll.die1] && React.createElement(DiceIcons[roll.die1]!, { className: 'history-dice-icon', size: 20 })}
+              {DiceIcons[roll.die2] && React.createElement(DiceIcons[roll.die2]!, { className: 'history-dice-icon', size: 20 })}
             </div>
             <div className="history-info">
               <span className="history-total">{roll.total}</span>
@@ -394,6 +401,8 @@ interface Dice3DProps {
 
 export const Dice3D: React.FC<Dice3DProps> = ({ value = 1, size = 60, className = '' }) => {
   const Icon = DiceIcons[Math.max(1, Math.min(6, value))];
+
+  if (!Icon) return null;
 
   return (
     <div className={`dice-3d-cube ${className}`} style={{ width: size, height: size }}>

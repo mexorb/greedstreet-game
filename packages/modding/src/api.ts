@@ -486,7 +486,7 @@ export function createPluginAPI(gameState: GameState): IPluginAPI {
       loadImage: async () => new Image(),
       loadAudio: async () => new Audio(),
       loadModel: async () => ({}),
-      loadJSON: async () => ({}),
+      loadJSON: async <T>() => ({} as T),
       preload: async () => {},
       clearCache: () => {},
     },

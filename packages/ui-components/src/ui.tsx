@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronDown, ChevronUp, Check, AlertCircle, Info, Loader2, Copy, ExternalLink, Settings, User, Trophy, History, Palette, Puzzle, Bot, Shield, Bell, Mail, Lock, Unlock, Eye, EyeOff } from 'lucide-react';
+import { X, ChevronDown, Check, AlertCircle, Info, Loader2 } from 'lucide-react';
 import './ui.css';
 
 // ============================================
@@ -16,6 +16,7 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
   fullWidth?: boolean;
+  asChild?: boolean;
 }
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -34,6 +35,7 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   options: Array<{ value: string; label: string; disabled?: boolean }>;
   placeholder?: string;
   fullWidth?: boolean;
+  asChild?: boolean;
 }
 
 interface ModalProps {
@@ -57,8 +59,8 @@ interface ToastProps {
 }
 
 interface ToasterProps {
-  toasts: ToastProps[];
-  onClose: (id: string) => void;
+  toasts?: ToastProps[];
+  onClose?: (id: string) => void;
 }
 
 interface DropdownProps {
@@ -75,7 +77,7 @@ interface DropdownProps {
 }
 
 interface TabsProps {
-  tabs: Array<{ id: string; label: string; icon?: React.ReactNode; disabled?: boolean }>;
+  tabs: Array<{ id: string; label: string; icon?: React.ReactNode | React.ComponentType<any>; disabled?: boolean }>;
   activeTab: string;
   onChange: (tabId: string) => void;
   variant?: 'line' | 'pills' | 'card';
@@ -103,11 +105,12 @@ interface TooltipProps {
 
 interface BadgeProps {
   children: React.ReactNode;
-  variant?: 'default' | 'success' | 'warning' | 'danger' | 'info';
+  variant?: 'default' | 'outline' | 'success' | 'warning' | 'danger' | 'info';
   size?: 'sm' | 'md' | 'lg';
   dot?: boolean;
   removable?: boolean;
   onRemove?: () => void;
+  className?: string;
 }
 
 interface AvatarProps {
@@ -163,9 +166,15 @@ interface EmptyStateProps {
 
 interface LoadingOverlayProps {
   isLoading: boolean;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   message?: string;
   size?: 'sm' | 'md' | 'lg';
+}
+
+interface SwitchProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
 }
 
 // ============================================
@@ -183,12 +192,22 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     disabled,
     className = '',
     children,
+    asChild,
     ...props
   }, ref) => {
     const baseStyles = 'btn';
     const variantStyles = `btn-${variant}`;
     const sizeStyles = `btn-${size}`;
     const widthStyles = fullWidth ? 'btn-full' : '';
+    const motionProps = props as React.ComponentProps<typeof motion.button>;
+
+    if (asChild && React.isValidElement(children)) {
+      return React.cloneElement(children as React.ReactElement<any>, {
+        ref,
+        className: `${baseStyles} ${variantStyles} ${sizeStyles} ${widthStyles} ${className} ${children.props.className || ''}`.trim(),
+        ...props,
+      });
+    }
 
     return (
       <motion.button
@@ -197,7 +216,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         disabled={disabled || loading}
         whileHover={!disabled && !loading ? { scale: 1.02 } : undefined}
         whileTap={!disabled && !loading ? { scale: 0.98 } : undefined}
-        {...props}
+        {...motionProps}
       >
         {loading && (
           <motion.span className="btn-loader">
@@ -474,7 +493,7 @@ export const Toast: React.FC<ToastProps> = ({
   );
 };
 
-export const Toaster: React.FC<ToasterProps> = ({ toasts, onClose }) => {
+export const Toaster: React.FC<ToasterProps> = ({ toasts = [], onClose = () => undefined }) => {
   return (
     <AnimatePresence>
       <div className="toaster">
@@ -573,7 +592,13 @@ export const Tabs: React.FC<TabsProps> = ({
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: index * 0.05 }}
         >
-          {tab.icon && <span className="tab-icon">{tab.icon}</span>}
+          {tab.icon && (
+            <span className="tab-icon">
+              {typeof tab.icon === 'function'
+                ? React.createElement(tab.icon)
+                : tab.icon}
+            </span>
+          )}
           <span className="tab-label">{tab.label}</span>
           {variant === 'line' && (
             <motion.span
@@ -714,9 +739,10 @@ export const Badge: React.FC<BadgeProps> = ({
   dot = false,
   removable = false,
   onRemove,
+  className = '',
 }) => {
   return (
-    <span className={`badge badge-${variant} badge-${size} ${dot ? 'with-dot' : ''}`}>
+    <span className={`badge badge-${variant} badge-${size} ${dot ? 'with-dot' : ''} ${className}`}>
       {dot && <span className="badge-dot" />}
       <span className="badge-text">{children}</span>
       {removable && (
@@ -927,6 +953,23 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
     </div>
   );
 };
+
+// ============================================
+// Switch Component
+// ============================================
+
+export const Switch: React.FC<SwitchProps> = ({ checked, onChange, disabled = false }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    disabled={disabled}
+    onClick={() => onChange(!checked)}
+    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${checked ? 'bg-red-600' : 'bg-gray-600'} ${disabled ? 'opacity-50' : ''}`}
+  >
+    <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${checked ? 'translate-x-6' : 'translate-x-1'}`} />
+  </button>
+);
 
 // ============================================
 // Loading Overlay Component

@@ -2,10 +2,10 @@
 
 import React, { useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, Home, Building, Building2, Crown, Coins, Lock, Key, ArrowRight, ArrowLeft, RefreshCw, Settings, X } from 'lucide-react';
-import type { Property, Player, GameState, GamePhase, PropertyType, PropertyGroup, UUID } from '@monopoly/shared';
-import { PropertyType as PropertyTypeEnum, PropertyGroup as PropertyGroupEnum, GAME_CONSTANTS } from '@monopoly/shared';
-import { formatMoney, calculateNetWorth, getPropertyAtPosition, hasMonopoly } from '@monopoly/shared';
+import { Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, Building, Building2, Lock, Key, X } from 'lucide-react';
+import type { Property, Player, GameState, PropertyGroup, UUID } from '@monopoly/shared';
+import { PropertyType as PropertyTypeEnum, PropertyGroup as PropertyGroupEnum } from '@monopoly/shared';
+import { formatMoney, calculateNetWorth, hasMonopoly } from '@monopoly/shared';
 import './board.css';
 
 // ============================================
@@ -74,7 +74,6 @@ const GROUP_TEXT_COLORS: Record<PropertyGroup, string> = {
 export const PropertySpace: React.FC<PropertySpaceProps> = ({
   property,
   players,
-  currentPlayer,
   highlighted,
   onClick,
   showAnimations = true,
@@ -103,7 +102,7 @@ export const PropertySpace: React.FC<PropertySpaceProps> = ({
       style={{
         '--group-color': groupColor,
         '--text-color': textColor,
-      } as React.CSSProperties}
+      } as React.CSSProperties & import('framer-motion').MotionStyle}
       onClick={onClick}
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.98 }}
@@ -254,8 +253,6 @@ export const Board: React.FC<BoardProps> = ({
     const boardSize = 400;
     const spaceSize = 60;
     const cornerSize = 80;
-    const sideSpaces = 9;
-
     // Bottom row (0-10) - right to left
     for (let i = 0; i <= 10; i++) {
       const prop = gameState.board.find(p => p.boardPosition === i);
@@ -418,12 +415,14 @@ export const Board: React.FC<BoardProps> = ({
 
 export const DiceDisplay: React.FC<{ diceRoll: { die1: number; die2: number; isDouble: boolean; total: number } }> = ({ diceRoll }) => {
   const DiceIcons = [null, Dice1, Dice2, Dice3, Dice4, Dice5, Dice6];
+  const DieOneIcon = DiceIcons[diceRoll.die1];
+  const DieTwoIcon = DiceIcons[diceRoll.die2];
 
   return (
     <div className="dice-display">
       <div className="dice-pair">
-        <DiceIcons[diceRoll.die1] className="dice-icon" size={24} />
-        <DiceIcons[diceRoll.die2] className="dice-icon" size={24} />
+        {DieOneIcon && <DieOneIcon className="dice-icon" size={24} />}
+        {DieTwoIcon && <DieTwoIcon className="dice-icon" size={24} />}
       </div>
       <div className="dice-total">
         Total: {diceRoll.total} {diceRoll.isDouble && <span className="double-badge">DOUBLE!</span>}
@@ -593,8 +592,6 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
   const owner = gameState.players.find(p => p.id === property.ownerId);
   const isOwner = owner?.id === currentPlayer.id;
   const canBuy = !property.ownerId && currentPlayer.money >= property.price;
-  const rent = property.type === PropertyTypeEnum.STREET ? property.rent[property.houses] : property.rent[0];
-
   return (
     <motion.div className="modal-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
       <motion.div className="modal property-detail" initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} onClick={e => e.stopPropagation()}>

@@ -22,15 +22,18 @@
   },
   "dependencies": {
     "@monopoly/shared": "workspace:*",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
     "@monopoly/game-engine": "workspace:*",
     "@monopoly/rules-engine": "workspace:*",
     "isolated-vm": "^4.5.0",
     "zod": "^3.22.4"
   },
   "devDependencies": {
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
     "@monopoly/eslint-config": "workspace:*",
     "@monopoly/tsconfig": "workspace:*",
-    "@types/isolated-vm": "^4.5.0",
     "typescript": "^5.3.3",
     "vitest": "^1.2.0"
   }

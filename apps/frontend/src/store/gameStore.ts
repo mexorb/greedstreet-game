@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 import type { GameState, Player, Move, UUID, Lobby, TradeOffer, Auction } from '@monopoly/shared';
+import { GamePhase, PlayerAction } from '@monopoly/shared';
 import { MonopolyClient, createClientHook } from '@monopoly/networking';
 import { GameEngine, createRollDiceMove } from '@monopoly/game-engine';
 
-interface GameStateExtended extends GameState {
+export interface GameStateExtended extends GameState {
   // Client-side predictions
   pendingMoves: Move[];
   optimisticState: GameState | null;
@@ -203,8 +204,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'auction' as const,
-      action: 'buyProperty' as const,
+      phase: GamePhase.AUCTION,
+      action: PlayerAction.BUY_PROPERTY,
       data: { propertyId },
     };
     client.makeMove(move);
@@ -217,8 +218,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'auction' as const,
-      action: 'auctionBid' as const,
+      phase: GamePhase.AUCTION,
+      action: PlayerAction.AUCTION_BID,
       data: { auctionId, amount },
     };
     client.makeMove(move);
@@ -231,8 +232,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'jailDecision' as const,
-      action: 'payJailBail' as const,
+      phase: GamePhase.JAIL_DECISION,
+      action: PlayerAction.PAY_JAIL_BAIL,
       data: {},
     };
     client.makeMove(move);
@@ -245,8 +246,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'jailDecision' as const,
-      action: 'useGetOutOfJailFree' as const,
+      phase: GamePhase.JAIL_DECISION,
+      action: PlayerAction.USE_GET_OUT_OF_JAIL_FREE,
       data: {},
     };
     client.makeMove(move);
@@ -259,8 +260,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'playing' as const,
-      action: 'buildHouse' as const,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.BUILD_HOUSE,
       data: { propertyId },
     };
     client.makeMove(move);
@@ -273,8 +274,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'playing' as const,
-      action: 'sellHouse' as const,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.SELL_HOUSE,
       data: { propertyId },
     };
     client.makeMove(move);
@@ -287,8 +288,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'playing' as const,
-      action: 'mortgageProperty' as const,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.MORTGAGE_PROPERTY,
       data: { propertyId },
     };
     client.makeMove(move);
@@ -301,8 +302,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'playing' as const,
-      action: 'unmortgageProperty' as const,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.UNMORTGAGE_PROPERTY,
       data: { propertyId },
     };
     client.makeMove(move);
@@ -315,8 +316,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'trading' as const,
-      action: 'proposeTrade' as const,
+      phase: GamePhase.TRADING,
+      action: PlayerAction.PROPOSE_TRADE,
       data: trade,
     };
     client.makeMove(move);
@@ -329,8 +330,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'trading' as const,
-      action: 'acceptTrade' as const,
+      phase: GamePhase.TRADING,
+      action: PlayerAction.ACCEPT_TRADE,
       data: { tradeId },
     };
     client.makeMove(move);
@@ -343,8 +344,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'trading' as const,
-      action: 'rejectTrade' as const,
+      phase: GamePhase.TRADING,
+      action: PlayerAction.REJECT_TRADE,
       data: { tradeId },
     };
     client.makeMove(move);
@@ -357,8 +358,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'playing' as const,
-      action: 'endTurn' as const,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.END_TURN,
       data: {},
     };
     client.makeMove(move);
@@ -371,8 +372,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const move = {
       playerId: currentPlayerId,
       turn: gameState.turn,
-      phase: 'playing' as const,
-      action: 'declareBankruptcy' as const,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.DECLARE_BANKRUPTCY,
       data: {},
     };
     client.makeMove(move);

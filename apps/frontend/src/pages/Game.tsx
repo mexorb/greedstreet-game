@@ -2,10 +2,10 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Settings, Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, Home, Building, Building2, Crown, Coins, Lock, Key, MoreVertical, MessageSquare, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Settings, Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, Home, Building, Building2, Crown, Coins, Lock, Key, MoreVertical, MessageSquare, Volume2, VolumeX, X } from 'lucide-react';
 import { useGame } from '../hooks/useGame';
 import { useAuth } from '../hooks/useAuth';
-import { Board, DicePair, PropertyDetail, Piece, Button, Modal, Toast } from '@monopoly/ui-components';
+import { Board, DicePair, PropertyDetail, Piece, Button, Modal, Badge, Input } from '@monopoly/ui-components';
 import { formatMoney } from '@monopoly/shared';
 
 export function Game() {
@@ -62,7 +62,7 @@ export function Game() {
     };
   }, [gameId, joinGame, leaveGame]);
 
-  if (!gameState) {
+  if (!gameState || !currentPlayer) {
     return (
       <div className="min-h-screen bg-gray-950 flex items-center justify-center">
         <motion.div className="text-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>

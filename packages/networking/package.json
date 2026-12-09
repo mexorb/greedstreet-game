@@ -20,6 +20,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@monopoly/game-engine": "workspace:*",
     "@monopoly/shared": "workspace:*",
     "socket.io": "^4.7.4",
     "socket.io-client": "^4.7.4",

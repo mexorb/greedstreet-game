@@ -1,8 +1,8 @@
 // Modding System - Plugin Manifest
 
 import { z } from 'zod';
-import type { UUID, PluginType, PluginPermission, PluginManifest as SharedPluginManifest } from '@monopoly/shared';
-import { PluginType as PluginTypeEnum, PluginPermission as PluginPermissionEnum } from '@monopoly/shared';
+import type { UUID, PluginType, PluginPermission } from '@monopoly/shared';
+import { PluginType as PluginTypeEnum } from '@monopoly/shared';
 
 /**
  * Plugin Manifest Schema (Zod)
@@ -15,7 +15,11 @@ export const PluginManifestSchema = z.object({
   type: z.nativeEnum(PluginTypeEnum),
   entry: z.string().min(1), // Entry point file
   apiVersion: z.string().regex(/^\d+\.\d+$/), // Major.Minor
-  permissions: z.array(z.nativeEnum(PluginPermissionEnum)),
+  permissions: z.array(z.enum([
+    'board:render', 'board:modify', 'pieces:render', 'pieces:modify',
+    'rules:read', 'rules:modify', 'ai:read', 'ai:modify',
+    'assets:load', 'storage:read', 'storage:write', 'network:request'
+  ])),
   dependencies: z.record(z.string()).optional(),
   // UI
   icon: z.string().url().optional(),
@@ -81,18 +85,18 @@ export const PLUGIN_TYPES: Record<PluginType, { name: string; description: strin
  * Permissions with descriptions
  */
 export const PLUGIN_PERMISSIONS: Record<PluginPermission, { name: string; description: string; risk: 'low' | 'medium' | 'high' }> = {
-  [PluginPermissionEnum.BOARD_RENDER]: { name: 'Board Render', description: 'Read board state for rendering', risk: 'low' },
-  [PluginPermissionEnum.BOARD_MODIFY]: { name: 'Board Modify', description: 'Modify board layout and properties', risk: 'high' },
-  [PluginPermissionEnum.PIECES_RENDER]: { name: 'Pieces Render', description: 'Read piece state for rendering', risk: 'low' },
-  [PluginPermissionEnum.PIECES_MODIFY]: { name: 'Pieces Modify', description: 'Modify piece behavior and appearance', risk: 'medium' },
-  [PluginPermissionEnum.RULES_READ]: { name: 'Rules Read', description: 'Read current rules configuration', risk: 'low' },
-  [PluginPermissionEnum.RULES_MODIFY]: { name: 'Rules Modify', description: 'Modify game rules at runtime', risk: 'high' },
-  [PluginPermissionEnum.AI_READ]: { name: 'AI Read', description: 'Read AI state and decisions', risk: 'low' },
-  [PluginPermissionEnum.AI_MODIFY]: { name: 'AI Modify', description: 'Modify AI behavior and decisions', risk: 'high' },
-  [PluginPermissionEnum.ASSETS_LOAD]: { name: 'Assets Load', description: 'Load custom images, sounds, models', risk: 'medium' },
-  [PluginPermissionEnum.STORAGE_READ]: { name: 'Storage Read', description: 'Read plugin local storage', risk: 'low' },
-  [PluginPermissionEnum.STORAGE_WRITE]: { name: 'Storage Write', description: 'Write plugin local storage', risk: 'medium' },
-  [PluginPermissionEnum.NETWORK_REQUEST]: { name: 'Network Request', description: 'Make HTTP requests (restricted domains)', risk: 'high' },
+  'board:render': { name: 'Board Render', description: 'Read board state for rendering', risk: 'low' },
+  'board:modify': { name: 'Board Modify', description: 'Modify board layout and properties', risk: 'high' },
+  'pieces:render': { name: 'Pieces Render', description: 'Read piece state for rendering', risk: 'low' },
+  'pieces:modify': { name: 'Pieces Modify', description: 'Modify piece behavior and appearance', risk: 'medium' },
+  'rules:read': { name: 'Rules Read', description: 'Read current rules configuration', risk: 'low' },
+  'rules:modify': { name: 'Rules Modify', description: 'Modify game rules at runtime', risk: 'high' },
+  'ai:read': { name: 'AI Read', description: 'Read AI state and decisions', risk: 'low' },
+  'ai:modify': { name: 'AI Modify', description: 'Modify AI behavior and decisions', risk: 'high' },
+  'assets:load': { name: 'Assets Load', description: 'Load custom images, sounds, models', risk: 'medium' },
+  'storage:read': { name: 'Storage Read', description: 'Read plugin local storage', risk: 'low' },
+  'storage:write': { name: 'Storage Write', description: 'Write plugin local storage', risk: 'medium' },
+  'network:request': { name: 'Network Request', description: 'Make HTTP requests (restricted domains)', risk: 'high' },
 };
 
 /**

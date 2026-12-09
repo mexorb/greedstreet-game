@@ -668,7 +668,9 @@ export function applyPreset(rulesConfig: RulesConfig, presetId: keyof typeof RUL
   for (const ruleId of preset.rules) {
     const builtin = getBuiltinRule(ruleId);
     if (builtin) {
-      const config = preset.config?.[ruleId] ?? {};
+      const config = ('config' in preset
+        ? (preset.config as Record<string, Record<string, unknown>>)[ruleId]
+        : undefined) ?? {};
       newConfig.customRules.push({ ...builtin, enabled: true, config });
     }
   }
