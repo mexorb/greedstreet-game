@@ -21,18 +21,62 @@ export function playDiceRollSound(muted = false): void {
   if (!ctx) return;
 
   const now = ctx.currentTime;
-  for (let i = 0; i < 5; i++) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(190 + Math.random() * 140, now + i * 0.055);
-    gain.gain.setValueAtTime(0.08, now + i * 0.055);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.045);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now + i * 0.055);
-    osc.stop(now + i * 0.055 + 0.05);
+
+  // Shared short noise buffer for crisp ivory-on-wood dice clatter
+  const noiseDuration = 0.045;
+  const bufferSize = Math.floor(ctx.sampleRate * noiseDuration);
+  const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+  const data = noiseBuffer.getChannelData(0);
+  for (let s = 0; s < bufferSize; s++) {
+    data[s] = (Math.random() * 2 - 1) * Math.exp(-s / (bufferSize * 0.35));
   }
+
+  // Natural tumbling bounce timings (initial drop + decelerating bounces)
+  const bounces = [
+    { offset: 0.0, vol: 0.28, pitch: 980 },
+    { offset: 0.06, vol: 0.22, pitch: 1240 },
+    { offset: 0.135, vol: 0.26, pitch: 860 },
+    { offset: 0.22, vol: 0.19, pitch: 1380 },
+    { offset: 0.315, vol: 0.16, pitch: 920 },
+    { offset: 0.42, vol: 0.12, pitch: 1120 },
+    { offset: 0.52, vol: 0.08, pitch: 790 },
+  ];
+
+  bounces.forEach(({ offset, vol, pitch }) => {
+    const t = now + offset;
+
+    // 1. Crisp dice-click transient (filtered noise burst)
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1600 + Math.random() * 900, t);
+    filter.Q.setValueAtTime(1.8, t);
+
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(vol, t);
+    nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.042);
+
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(ctx.destination);
+    noise.start(t);
+
+    // 2. Subtle hollow dice body knock
+    const osc = ctx.createOscillator();
+    const oGain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(pitch + (Math.random() - 0.5) * 140, t);
+    osc.frequency.exponentialRampToValueAtTime(220, t + 0.032);
+
+    oGain.gain.setValueAtTime(vol * 0.45, t);
+    oGain.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+
+    osc.connect(oGain);
+    oGain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.038);
+  });
 }
 
 export function playMarbleStepSound(stepIndex = 0, muted = false): void {

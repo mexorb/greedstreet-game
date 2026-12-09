@@ -194,6 +194,7 @@ export function Game() {
   const deckOpenModeRef = useRef<'manual' | 'auto' | null>(null);
   const autoDeckRollsLeftRef = useRef<number>(0);
   const prevDiceRollRef = useRef<unknown>(null);
+  const lastManualRollAtRef = useRef<number>(0);
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -338,6 +339,7 @@ export function Game() {
     if (isAuctionPhase) {
       passAuction(true);
     } else if (canRollNow && !diceRolling) {
+      lastManualRollAtRef.current = Date.now();
       playDiceRollSound(muted);
       rollDice();
     } else if (canEndTurnNow) {
@@ -529,11 +531,15 @@ export function Game() {
     }
   }, [gameState?.players, muted]);
 
-  // Auto-close Chance / Community Chest / Tax card after 2 subsequent dice rolls (manual opens stay open!)
+  // Auto-close Chance / Community Chest / Tax card after 2 subsequent dice rolls & play dice SFX on AI/remote rolls
   useEffect(() => {
     const roll = gameState?.diceRoll;
     if (!roll || roll === prevDiceRollRef.current) return;
     prevDiceRollRef.current = roll;
+
+    if (Date.now() - lastManualRollAtRef.current > 800) {
+      playDiceRollSound(muted);
+    }
 
     if (deckOpenModeRef.current === 'auto' && flippedDeck !== null) {
       autoDeckRollsLeftRef.current -= 1;
@@ -566,6 +572,7 @@ export function Game() {
   };
 
   const handleRollWithSound = () => {
+    lastManualRollAtRef.current = Date.now();
     playDiceRollSound(muted);
     rollDice();
   };
