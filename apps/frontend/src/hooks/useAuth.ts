@@ -9,8 +9,10 @@ export function useAuth() {
     isAuthenticated,
     isLoading,
     error,
+    isGuest,
     login,
     register,
+    guestLogin,
     logout,
     initializeAuth,
     refreshToken,
@@ -26,11 +28,15 @@ export function useAuth() {
     await register(username, email, password);
   }, [register]);
 
+  const handleGuestLogin = useCallback(async (username: string) => {
+    await guestLogin(username);
+  }, [guestLogin]);
+
   const handleLogout = useCallback(() => {
     logout();
   }, [logout]);
 
-  const handleUpdateProfile = useCallback(async (data: Partial<typeof user>) => {
+  const handleUpdateProfile = useCallback(async (data: Partial<NonNullable<typeof user>>) => {
     await updateProfile(data);
   }, [updateProfile]);
 
@@ -40,8 +46,10 @@ export function useAuth() {
     isAuthenticated,
     isLoading,
     error,
+    isGuest,
     login: handleLogin,
     register: handleRegister,
+    guestLogin: handleGuestLogin,
     logout: handleLogout,
     initializeAuth,
     refreshToken,

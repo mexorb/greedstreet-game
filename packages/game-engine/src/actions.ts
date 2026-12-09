@@ -1,7 +1,7 @@
 // Action Creators - Helper functions to create move objects
 
 import type { Move, UUID, PlayerAction, TradeOffer, DiceRoll } from '@monopoly/shared';
-import { PlayerAction as PlayerActionEnum, generateUUID } from '@monopoly/shared';
+import { PlayerAction as PlayerActionEnum, GamePhase as GamePhaseEnum, generateUUID } from '@monopoly/shared';
 
 /**
  * Create a roll dice move
@@ -10,7 +10,7 @@ export function createRollDiceMove(playerId: UUID): Omit<Move, 'id' | 'timestamp
   return {
     playerId,
     turn: 0, // Will be set by engine
-    phase: 'playing',
+    phase: GamePhaseEnum.PLAYING,
     action: PlayerActionEnum.ROLL_DICE,
     data: {},
   };
@@ -23,7 +23,7 @@ export function createBuyPropertyMove(playerId: UUID, propertyId: UUID): Omit<Mo
   return {
     playerId,
     turn: 0,
-    phase: 'auction',
+    phase: GamePhaseEnum.AUCTION,
     action: PlayerActionEnum.BUY_PROPERTY,
     data: { propertyId },
   };
@@ -36,7 +36,7 @@ export function createAuctionBidMove(playerId: UUID, auctionId: UUID, amount: nu
   return {
     playerId,
     turn: 0,
-    phase: 'auction',
+    phase: GamePhaseEnum.AUCTION,
     action: PlayerActionEnum.AUCTION_BID,
     data: { auctionId, amount },
   };
@@ -49,7 +49,7 @@ export function createPayJailBailMove(playerId: UUID): Omit<Move, 'id' | 'timest
   return {
     playerId,
     turn: 0,
-    phase: 'jailDecision',
+    phase: GamePhaseEnum.JAIL_DECISION,
     action: PlayerActionEnum.PAY_JAIL_BAIL,
     data: {},
   };
@@ -62,7 +62,7 @@ export function createUseGetOutOfJailFreeMove(playerId: UUID): Omit<Move, 'id' |
   return {
     playerId,
     turn: 0,
-    phase: 'jailDecision',
+    phase: GamePhaseEnum.JAIL_DECISION,
     action: PlayerActionEnum.USE_GET_OUT_OF_JAIL_FREE,
     data: {},
   };
@@ -75,7 +75,7 @@ export function createBuildHouseMove(playerId: UUID, propertyId: UUID): Omit<Mov
   return {
     playerId,
     turn: 0,
-    phase: 'playing',
+    phase: GamePhaseEnum.PLAYING,
     action: PlayerActionEnum.BUILD_HOUSE,
     data: { propertyId },
   };
@@ -88,7 +88,7 @@ export function createSellHouseMove(playerId: UUID, propertyId: UUID): Omit<Move
   return {
     playerId,
     turn: 0,
-    phase: 'playing',
+    phase: GamePhaseEnum.PLAYING,
     action: PlayerActionEnum.SELL_HOUSE,
     data: { propertyId },
   };
@@ -101,7 +101,7 @@ export function createMortgagePropertyMove(playerId: UUID, propertyId: UUID): Om
   return {
     playerId,
     turn: 0,
-    phase: 'playing',
+    phase: GamePhaseEnum.PLAYING,
     action: PlayerActionEnum.MORTGAGE_PROPERTY,
     data: { propertyId },
   };
@@ -114,7 +114,7 @@ export function createUnmortgagePropertyMove(playerId: UUID, propertyId: UUID): 
   return {
     playerId,
     turn: 0,
-    phase: 'playing',
+    phase: GamePhaseEnum.PLAYING,
     action: PlayerActionEnum.UNMORTGAGE_PROPERTY,
     data: { propertyId },
   };
@@ -136,7 +136,7 @@ export function createProposeTradeMove(
   return {
     playerId: fromPlayerId,
     turn: 0,
-    phase: 'trading',
+    phase: GamePhaseEnum.TRADING,
     action: PlayerActionEnum.PROPOSE_TRADE,
     data: {
       fromPlayerId,
@@ -158,7 +158,7 @@ export function createAcceptTradeMove(playerId: UUID, tradeId: UUID): Omit<Move,
   return {
     playerId,
     turn: 0,
-    phase: 'trading',
+    phase: GamePhaseEnum.TRADING,
     action: PlayerActionEnum.ACCEPT_TRADE,
     data: { tradeId },
   };
@@ -171,7 +171,7 @@ export function createRejectTradeMove(playerId: UUID, tradeId: UUID): Omit<Move,
   return {
     playerId,
     turn: 0,
-    phase: 'trading',
+    phase: GamePhaseEnum.TRADING,
     action: PlayerActionEnum.REJECT_TRADE,
     data: { tradeId },
   };
@@ -184,7 +184,7 @@ export function createEndTurnMove(playerId: UUID): Omit<Move, 'id' | 'timestamp'
   return {
     playerId,
     turn: 0,
-    phase: 'playing',
+    phase: GamePhaseEnum.PLAYING,
     action: PlayerActionEnum.END_TURN,
     data: {},
   };
@@ -197,7 +197,7 @@ export function createDeclareBankruptcyMove(playerId: UUID): Omit<Move, 'id' | '
   return {
     playerId,
     turn: 0,
-    phase: 'playing',
+    phase: GamePhaseEnum.PLAYING,
     action: PlayerActionEnum.DECLARE_BANKRUPTCY,
     data: {},
   };

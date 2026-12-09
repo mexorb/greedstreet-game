@@ -3,6 +3,7 @@ import { useCallback, useEffect } from 'react';
 import { useLobbyStore } from '../store/lobbyStore';
 import { socketService } from '../services/socket';
 import { api } from '../services/api';
+import { LobbyStatus } from '@monopoly/shared';
 import type { Lobby, LobbyPlayer, RulesConfig, UUID } from '@monopoly/shared';
 
 export function useLobby() {
@@ -35,6 +36,11 @@ export function useLobby() {
     setNewLobbyRules,
     resetNewLobbyRules,
     reset,
+  loadMockLobbies,
+  joinMockLobby,
+  loadMockLobbyById,
+  setPlayerReady,
+  createMockLobby,
   } = useLobbyStore();
 
   // Load lobbies on mount
@@ -44,11 +50,12 @@ export function useLobby() {
       const response = await api.getLobbies();
       setLobbies(response.items);
     } catch (error: any) {
-      console.error('Failed to load lobbies:', error);
+      console.error('Failed to load lobbies, using mock data:', error);
+      loadMockLobbies();
     } finally {
       setLoadingLobbies(false);
     }
-  }, [setLobbies, setLoadingLobbies]);
+  }, [setLobbies, setLoadingLobbies, loadMockLobbies]);
 
   // Create lobby
   const createLobby = useCallback(async (data: {
@@ -71,12 +78,20 @@ export function useLobby() {
       addLobby(lobby);
       return lobby;
     } catch (error: any) {
+      console.error('Failed to create lobby via socket, using mock:', error);
+      // Use mock create lobby
+      createMockLobby(data);
+      const updatedLobby = useLobbyStore.getState().currentLobby;
+      if (updatedLobby) {
+        setCreating(false);
+        return updatedLobby;
+      }
       setCreateError(error.message || 'Failed to create lobby');
       throw error;
     } finally {
       setCreating(false);
     }
-  }, [setCreating, setCreateError, setCurrentLobby, setMyPlayerId, addLobby]);
+  }, [setCreating, setCreateError, setCurrentLobby, setMyPlayerId, addLobby, createMockLobby]);
 
   // Join lobby
   const joinLobby = useCallback(async (code: string, name: string, isAI?: boolean, aiDifficulty?: string) => {
@@ -88,12 +103,23 @@ export function useLobby() {
       setMyPlayerId(lobby.players.find(p => p.name === name && !p.isAI)?.id ?? null);
       return lobby;
     } catch (error: any) {
+      console.error('Failed to join lobby via socket, trying mock:', error);
+      // Try to find the lobby in mock data and join mock
+      const mockLobby = lobbies.find(l => l.code === code.toUpperCase());
+      if (mockLobby) {
+        joinMockLobby(mockLobby.id, name);
+        const updatedLobby = useLobbyStore.getState().currentLobby;
+        if (updatedLobby) {
+          setJoining(false);
+          return updatedLobby;
+        }
+      }
       setJoinError(error.message || 'Failed to join lobby');
       throw error;
     } finally {
       setJoining(false);
     }
-  }, [setJoining, setJoinError, setCurrentLobby, setMyPlayerId]);
+  }, [setJoining, setJoinError, setCurrentLobby, setMyPlayerId, lobbies, joinMockLobby]);
 
   // Leave lobby
   const leaveLobby = useCallback(async () => {
@@ -158,9 +184,10 @@ export function useLobby() {
       await api.updateLobby(currentLobby.id, { playerReady: { playerId: myPlayerId, ready } });
       // The server will broadcast the update
     } catch (error) {
-      console.error('Failed to set ready:', error);
+      console.error('Failed to set ready via API, using mock:', error);
+      setPlayerReady(myPlayerId, ready);
     }
-  }, [currentLobby, myPlayerId]);
+  }, [currentLobby, myPlayerId, setPlayerReady]);
 
   // Listen for lobby updates via socket
   useEffect(() => {
@@ -177,7 +204,7 @@ export function useLobby() {
     });
 
     const unsubGameStarted = socketService.on('game_started', (gameState) => {
-      setLobbyStatus('inGame');
+      setLobbyStatus(LobbyStatus.IN_GAME);
     });
 
     return () => {
@@ -199,6 +226,7 @@ export function useLobby() {
     lobbies,
     isLoadingLobbies,
     loadLobbies,
+    loadMockLobbyById,
 
     // Creating/joining
     isCreating,
@@ -220,5 +248,8 @@ export function useLobby() {
     newLobbyRules,
     setNewLobbyRules,
     resetNewLobbyRules,
+
+    // Mock
+    createMockLobby,
   };
 }

@@ -1,6 +1,7 @@
 // Shared Layout Component
-import { Outlet, NavLink, useLocation, useState } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import { useState, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X, User, Trophy, Settings, Puzzle, LogOut, LayoutDashboard, Home, Users, Gamepad2 } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useGameStore } from '../../store/gameStore';
@@ -17,7 +18,7 @@ const navigation = [
   { name: 'Settings', href: '/settings', icon: Settings, public: false },
 ];
 
-export function Layout() {
+export function Layout({ children }: { children?: React.ReactNode }) {
   const location = useLocation();
   const { user, isAuthenticated, logout } = useAuthStore();
   const { currentGameId } = useGameStore();
@@ -238,7 +239,7 @@ export function Layout() {
 
         {/* Page content */}
         <main className="p-4 lg:p-6">
-          <Outlet />
+          {children ?? <Outlet />}
         </main>
       </div>
     </div>

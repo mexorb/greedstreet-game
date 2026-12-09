@@ -4,7 +4,6 @@ import { z } from 'zod';
 import {
   PropertyType,
   PropertyGroup,
-  CardType,
   GamePhase,
   PlayerAction,
   AIDifficulty,
@@ -19,8 +18,8 @@ import {
 // Base Types
 // ============================================
 
-export type UUID = string & { readonly __brand: unique symbol };
-export type LobbyCode = string & { readonly __brand: unique symbol };
+export type UUID = string;
+export type LobbyCode = string;
 
 export function createUUID(): UUID {
   return crypto.randomUUID() as UUID;
@@ -86,7 +85,7 @@ export interface Property {
 
 export interface Card {
   id: string;
-  type: CardType;
+  type: 'chance' | 'communityChest';
   text: string;
   action: CardAction;
 }

@@ -1,8 +1,9 @@
 // Modding System - Secure Plugin Sandbox
 
-import { Isolation } from 'isolated-vm';
-import type { UUID, PluginManifest, PluginPermission, GameState, Player, Property } from '@monopoly/shared';
-import { PluginPermission as PluginPermissionEnum } from '@monopoly/shared';
+import ivm = require('isolated-vm');
+import type { UUID, PluginPermission, GameState, Player, Property } from '@monopoly/shared';
+import type { PluginManifest } from './manifest';
+
 import { validateManifest, checkCompatibility, CURRENT_API_VERSION } from './manifest';
 
 /**
@@ -91,10 +92,10 @@ export interface SandboxResult<T = unknown> {
  * Plugin Sandbox Class
  */
 export class PluginSandbox {
-  private isolate: Isolation;
-  private context: any;
+  private isolate: ivm.Isolate;
+  private context: ivm.Context;
   private config: SandboxConfig;
-  private api: PluginAPI;
+  private api!: PluginAPI;
   private startTime: number = 0;
   private memoryLimitBytes: number;
 
@@ -103,11 +104,11 @@ export class PluginSandbox {
     this.memoryLimitBytes = this.config.memoryLimit * 1024 * 1024;
 
     // Create isolate
-    this.isolate = new Isolation({
+    this.isolate = new ivm.Isolate({
       memoryLimit: this.memoryLimitBytes,
     });
 
-    this.context = this.isolate.createContext();
+    this.context = undefined as unknown as ivm.Context;
   }
 
   /**
@@ -115,6 +116,7 @@ export class PluginSandbox {
    */
   async initialize(pluginCode: string, api: PluginAPI): Promise<void> {
     this.api = api;
+    this.context = await this.isolate.createContext();
 
     // Create global object with restricted API
     const global = this.context.global;
@@ -146,9 +148,8 @@ export class PluginSandbox {
     global.setSync('WeakSet', WeakSet);
 
     // Compile and run plugin code
-    const script = this.isolate.compileScript(pluginCode, {
+    const script = await this.isolate.compileScript(pluginCode, {
       filename: 'plugin.js',
-      displayErrors: true,
     });
 
     await script.run(this.context, { timeout: this.config.timeout });
@@ -201,13 +202,13 @@ export class PluginSandbox {
    */
   private getPermissionForAPI(prop: string): PluginPermission | null {
     const permissionMap: Record<string, PluginPermission> = {
-      gameState: PluginPermissionEnum.RULES_READ,
-      board: PluginPermissionEnum.BOARD_RENDER,
-      players: PluginPermissionEnum.RULES_READ,
-      ui: PluginPermissionEnum.BOARD_RENDER,
-      assets: PluginPermissionEnum.ASSETS_LOAD,
-      storage: PluginPermissionEnum.STORAGE_READ,
-      network: PluginPermissionEnum.NETWORK_REQUEST,
+      gameState: 'rules:read',
+      board: 'board:render',
+      players: 'rules:read',
+      ui: 'board:render',
+      assets: 'assets:load',
+      storage: 'storage:read',
+      network: 'network:request',
     };
     return permissionMap[prop] ?? null;
   }
@@ -228,7 +229,7 @@ export class PluginSandbox {
     this.startTime = Date.now();
 
     try {
-      const script = this.isolate.compileScript(`
+      const script = await this.isolate.compileScript(`
         (function() {
           return ${fn}.apply(this, arguments);
         })
@@ -269,7 +270,7 @@ export class PluginSandbox {
     this.startTime = Date.now();
 
     try {
-      const script = this.isolate.compileScript(code, { filename: 'eval.js' });
+      const script = await this.isolate.compileScript(code, { filename: 'eval.js' });
       const result = await script.run(this.context, { timeout: this.config.timeout });
 
       return {
@@ -292,7 +293,7 @@ export class PluginSandbox {
    * Dispose of the sandbox
    */
   dispose(): void {
-    this.context.dispose();
+    this.context.release();
     this.isolate.dispose();
   }
 }
@@ -512,7 +513,7 @@ export class PluginRegistry {
     return this.getAll().filter(p =>
       p.manifest.name.toLowerCase().includes(lower) ||
       p.manifest.description.toLowerCase().includes(lower) ||
-      p.manifest.tags?.some(t => t.toLowerCase().includes(lower))
+      (p.manifest.tags ?? []).some((tag: string) => tag.toLowerCase().includes(lower))
     );
   }
 }

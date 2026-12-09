@@ -1,7 +1,7 @@
 // Modding Page
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Puzzle, Plus, Search, Download, Upload, Settings, Shield, Palette, Bot, Layout, ExternalLink, Trash2, Edit, Eye } from 'lucide-react';
+import { Puzzle, Plus, Search, Download, Settings, Shield, Palette, Bot, Layout, ExternalLink, Trash2, X } from 'lucide-react';
 import { Button, Input, Select, Badge, Card, Tabs, Modal } from '@monopoly/ui-components';
 
 const mockPlugins = [
@@ -72,7 +72,7 @@ const mockPlugins = [
   },
 ];
 
-const typeInfo = {
+const typeInfo: Record<string, { label: string; icon: React.ComponentType<{ className?: string }>; color: string }> = {
   boardSkin: { label: 'Board Skin', icon: Palette, color: 'purple' },
   rulePack: { label: 'Rule Pack', icon: Settings, color: 'blue' },
   pieceSet: { label: 'Piece Set', icon: Layout, color: 'green' },
@@ -135,7 +135,7 @@ export function Modding() {
               { id: 'create', label: 'Create', icon: Plus },
             ]}
             activeTab={activeTab}
-            onChange={setActiveTab}
+            onChange={(tabId) => setActiveTab(tabId as 'browse' | 'installed' | 'create')}
             variant="line"
             fullWidth
           />
@@ -196,7 +196,7 @@ export function Modding() {
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex items-center gap-3">
                         <div className={`w-12 h-12 rounded-xl flex items-center justify-center bg-${typeInfo[plugin.type].color}-500/20`}>
-                          <typeInfo[plugin.type].icon className={`w-6 h-6 text-${typeInfo[plugin.type].color}-400`} />
+                          {typeInfo[plugin.type].icon && React.createElement(typeInfo[plugin.type].icon, { className: `w-6 h-6 text-${typeInfo[plugin.type].color}-400` })}
                         </div>
                         <div>
                           <Badge variant="default" size="sm" className="text-xs">
@@ -278,7 +278,7 @@ export function Modding() {
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex items-center gap-3">
                         <div className={`w-12 h-12 rounded-xl flex items-center justify-center bg-${typeInfo[plugin.type].color}-500/20`}>
-                          <typeInfo[plugin.type].icon className={`w-6 h-6 text-${typeInfo[plugin.type].color}-400`} />
+                          {typeInfo[plugin.type].icon && React.createElement(typeInfo[plugin.type].icon, { className: `w-6 h-6 text-${typeInfo[plugin.type].color}-400` })}
                         </div>
                         <div>
                           <Badge variant="default" size="sm" className="text-xs">
@@ -455,7 +455,7 @@ export function Modding() {
         >
           <div className="flex items-center gap-3 mb-4">
             <div className={`w-12 h-12 rounded-xl flex items-center justify-center bg-${typeInfo[showInstallModal?.type || 'boardSkin'].color}-500/20`}>
-              <typeInfo[showInstallModal?.type || 'boardSkin'].icon className={`w-6 h-6 text-${typeInfo[showInstallModal?.type || 'boardSkin'].color}-400`} />
+              {typeInfo[showInstallModal?.type || 'boardSkin'].icon && React.createElement(typeInfo[showInstallModal?.type || 'boardSkin'].icon, { className: `w-6 h-6 text-${typeInfo[showInstallModal?.type || 'boardSkin'].color}-400` })}
             </div>
             <div>
               <h3 className="font-semibold text-white">{showInstallModal?.name}</h3>

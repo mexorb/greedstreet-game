@@ -1,7 +1,8 @@
 // Utility Functions
 
-import type { UUID, LobbyCode, DiceRoll, Player, Property, GameState, RulesConfig, DEFAULT_RULES_CONFIG } from './types';
-import { GAME_CONSTANTS, PropertyType, PropertyGroup, STANDARD_BOARD, STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS } from './constants';
+import type { UUID, LobbyCode, DiceRoll, Player, Property, GameState, RulesConfig } from './types';
+import { GAME_CONSTANTS, PropertyType, PropertyGroup, STANDARD_BOARD, STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS, GamePhase } from './constants';
+import { DEFAULT_RULES_CONFIG } from './types';
 
 /**
  * Generate a cryptographically secure random UUID
@@ -121,7 +122,7 @@ export function createInitialGameState(
   return {
     id: gameId,
     lobbyId,
-    phase: 'setup',
+    phase: GamePhase.SETUP,
     rulesConfig,
     board,
     players,

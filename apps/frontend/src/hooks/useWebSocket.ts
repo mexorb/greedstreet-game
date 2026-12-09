@@ -1,5 +1,6 @@
 // WebSocket Hook
 import { useEffect, useRef, useState, useCallback } from 'react';
+import type { Socket } from 'socket.io-client';
 import { socketService } from '../services/socket';
 import { useAuthStore } from '../store/authStore';
 
@@ -10,7 +11,15 @@ interface UseWebSocketOptions {
   autoConnect?: boolean;
 }
 
-export function useWebSocket(options: UseWebSocketOptions = {}) {
+export interface UseWebSocketResult {
+  isConnected: boolean;
+  connectionError: string | null;
+  connect: () => (() => void) | undefined;
+  disconnect: () => void;
+  socket: Socket | null;
+}
+
+export function useWebSocket(options: UseWebSocketOptions = {}): UseWebSocketResult {
   const { onConnect, onDisconnect, onError, autoConnect = true } = options;
   const { tokens } = useAuthStore();
   const [isConnected, setIsConnected] = useState(false);

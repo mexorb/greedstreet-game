@@ -22,7 +22,7 @@ import {
   createAuctionEndedMessage,
   createPlayerEliminatedMessage,
   createGameEndedMessage,
-  createChatMessageMessage,
+  createServerChatMessage,
   createErrorMessage,
   createSyncResponseMessage,
   createHeartbeatAckMessage,
@@ -31,7 +31,7 @@ import {
   getUserRoom,
   GLOBAL_ROOM,
 } from './protocol';
-import { generateUUID, generateLobbyCode } from '@monopoly/shared';
+import { generateUUID, generateLobbyCode, LobbyStatus, GamePhase, PlayerAction } from '@monopoly/shared';
 import { GameEngine } from '@monopoly/game-engine';
 import { LobbyNotFoundError, LobbyCodeInvalidError, LobbyFullError, LobbyNotJoinableError, NotLobbyHostError, GameAlreadyInProgressError, NotEnoughPlayersError, GameNotFoundError, InvalidGamePhaseError, NotYourTurnError, PlayerNotInGameError } from '@monopoly/shared';
 
@@ -223,7 +223,7 @@ export class MonopolyServer {
       isPrivate: payload.isPrivate,
       maxPlayers: payload.maxPlayers,
       rulesConfig: payload.rulesConfig ? { ...payload.rulesConfig } as RulesConfig : {} as RulesConfig,
-      status: 'waiting',
+      status: LobbyStatus.WAITING,
       players: [{
         id: generateUUID(),
         userId: user.userId,
@@ -251,7 +251,7 @@ export class MonopolyServer {
   private async handleJoinLobby(socket: Socket, user: { userId: UUID; username: string }, payload: { code: LobbyCode; name: string; isAI?: boolean; aiDifficulty?: import('@monopoly/shared').AIDifficulty }): Promise<Lobby> {
     const lobby = await this.dependencies.getLobbyByCode(payload.code);
     if (!lobby) throw new LobbyCodeInvalidError(payload.code);
-    if (lobby.status !== 'waiting') throw new LobbyNotJoinableError(lobby.id, 'Lobby is not accepting players');
+    if (lobby.status !== LobbyStatus.WAITING) throw new LobbyNotJoinableError(lobby.id, 'Lobby is not accepting players');
     if (lobby.players.length >= lobby.maxPlayers) throw new LobbyFullError(lobby.id);
 
     const player: LobbyPlayer = {
@@ -320,7 +320,7 @@ export class MonopolyServer {
     const lobby = this.lobbies.get(socketUser.lobbyId);
     if (!lobby) throw new LobbyNotFoundError(socketUser.lobbyId);
     if (lobby.hostId !== user.userId) throw new NotLobbyHostError(lobby.id, user.userId);
-    if (lobby.status !== 'waiting') throw new GameAlreadyInProgressError(lobby.id);
+    if (lobby.status !== LobbyStatus.WAITING) throw new GameAlreadyInProgressError(lobby.id);
 
     const humanPlayers = lobby.players.filter(p => !p.isAI);
     if (humanPlayers.length < 2) throw new NotEnoughPlayersError(lobby.id, humanPlayers.length, 2);
@@ -347,7 +347,7 @@ export class MonopolyServer {
     const engine = GameEngine.createFromLobby(gameId, lobby.id, players, lobby.rulesConfig);
     this.games.set(gameId, engine);
 
-    lobby.status = 'inGame';
+    lobby.status = LobbyStatus.IN_GAME;
     lobby.gameId = gameId;
     lobby.updatedAt = Date.now();
     await this.dependencies.updateLobby(lobby);
@@ -431,8 +431,8 @@ export class MonopolyServer {
     const newState = engine.applyMove({
       playerId: player.id,
       turn: gameState.turn,
-      phase: 'trading',
-      action: 'proposeTrade',
+      phase: GamePhase.TRADING,
+      action: PlayerAction.PROPOSE_TRADE,
       data: payload,
     });
 
@@ -460,8 +460,8 @@ export class MonopolyServer {
     const newState = engine.applyMove({
       playerId: player.id,
       turn: gameState.turn,
-      phase: 'trading',
-      action: accept ? 'acceptTrade' : 'rejectTrade',
+      phase: GamePhase.TRADING,
+      action: accept ? PlayerAction.ACCEPT_TRADE : PlayerAction.REJECT_TRADE,
       data: { tradeId },
     });
 
@@ -474,7 +474,7 @@ export class MonopolyServer {
     if (!socketUser?.gameId && !socketUser?.lobbyId) return;
 
     const room = socketUser.gameId ? getGameRoom(socketUser.gameId) : getLobbyRoom(socketUser.lobbyId!);
-    this.io.to(room).emit('message', createChatMessageMessage(user.userId, user.username, text));
+    this.io.to(room).emit('message', createServerChatMessage(user.userId, user.username, text));
   }
 
   private async handleSyncRequest(socket: Socket, user: { userId: UUID; username: string }, gameId: UUID): Promise<void> {
@@ -522,7 +522,7 @@ export class MonopolyServer {
     if (socketUser.gameId) {
       // Don't immediately remove - allow reconnection
       // Could emit player disconnected event
-      this.io.to(getGameRoom(socketUser.gameId)).emit('message', createChatMessageMessage(
+      this.io.to(getGameRoom(socketUser.gameId)).emit('message', createServerChatMessage(
         'system',
         'System',
         `${socketUser.username} disconnected (${reason})`

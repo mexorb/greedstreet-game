@@ -1,7 +1,7 @@
 // Settings Page
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { User, Shield, Bell, Palette, HardDrive, Globe, Key, Trash2, Loader2, Save, Eye, EyeOff } from 'lucide-react';
+import { User, Shield, Bell, Palette, HardDrive, Globe, Key, Trash2, Save, Eye, Camera, Lock } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { Button, Input, Select, Switch, Card, Tabs, Badge } from '@monopoly/ui-components';
 import { formatDistanceToNow } from 'date-fns';
@@ -202,6 +202,7 @@ export function Settings() {
                   <Select
                     label="Language"
                     value="en"
+                    onChange={() => {}}
                     options={[
                       { value: 'en', label: 'English' },
                       { value: 'es', label: 'Spanish' },
@@ -213,6 +214,7 @@ export function Settings() {
                   <Select
                     label="Timezone"
                     value="UTC"
+                    onChange={() => {}}
                     options={[
                       { value: 'UTC', label: 'UTC' },
                       { value: 'EST', label: 'Eastern Time' },
@@ -365,6 +367,7 @@ export function Settings() {
                   <Select
                     label="Turn Notifications"
                     value="immediate"
+                    onChange={() => {}}
                     options={[
                       { value: 'immediate', label: 'Immediate' },
                       { value: '1min', label: '1 minute delay' },
@@ -372,8 +375,9 @@ export function Settings() {
                     ]}
                   />
                   <Select
-                    label: "Daily Summary"
+                    label="Daily Summary"
                     value="none"
+                    onChange={() => {}}
                     options={[
                       { value: 'none', label: 'Off' },
                       { value: 'morning', label: '8:00 AM' },
@@ -475,7 +479,7 @@ export function Settings() {
                 </h3>
                 <div className="space-y-4">
                   <Select
-                    label: "Who can see your profile"
+                    label="Who can see your profile"
                     value={privacy.profileVisibility}
                     onChange={(e) => setPrivacy(prev => ({ ...prev, profileVisibility: e.target.value }))}
                     options={[
@@ -496,7 +500,7 @@ export function Settings() {
                           <p className="text-sm text-gray-400">{item.description}</p>
                         </div>
                         <Switch
-                          checked={privacy[item.key as keyof typeof privacy]}
+                          checked={Boolean(privacy[item.key as keyof typeof privacy])}
                           onChange={(checked) => setPrivacy(prev => ({ ...prev, [item.key]: checked }))}
                         />
                       </div>

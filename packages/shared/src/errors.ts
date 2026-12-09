@@ -481,7 +481,7 @@ export class UniqueConstraintError extends MonopolyError {
 }
 
 // Error code to class mapping for deserialization
-export const ERROR_CLASSES: Record<string, new (...args: unknown[]) => MonopolyError> = {
+export const ERROR_CLASSES: Record<string, new (...args: any[]) => MonopolyError> = {
   GAME_NOT_FOUND: GameNotFoundError,
   GAME_ALREADY_STARTED: GameAlreadyStartedError,
   GAME_NOT_STARTED: GameNotStartedError,
@@ -549,7 +549,169 @@ export const ERROR_CLASSES: Record<string, new (...args: unknown[]) => MonopolyE
  */
 export function deserializeError(error: { code: string; message: string; details?: Record<string, unknown> }): MonopolyError {
   const ErrorClass = ERROR_CLASSES[error.code] || MonopolyError;
-  return new ErrorClass(error.message, error.details);
+  
+  // Handle specific error constructors that need details
+  const details = error.details || {};
+  
+  // Map error codes to their specific constructor arguments
+  switch (error.code) {
+    // Game errors with gameId
+    case 'GAME_NOT_FOUND':
+    case 'GAME_ALREADY_STARTED':
+    case 'GAME_NOT_STARTED':
+    case 'GAME_ENDED':
+    case 'LOBBY_NOT_FOUND':
+    case 'LOBBY_CODE_INVALID':
+    case 'LOBBY_FULL':
+    case 'GAME_ALREADY_IN_PROGRESS':
+      return new ErrorClass(details.gameId as string);
+    
+    case 'INVALID_GAME_PHASE':
+      return new ErrorClass(details.gameId as string, details.currentPhase as string, details.expectedPhase as string);
+    
+    case 'NOT_YOUR_TURN':
+      return new ErrorClass(details.gameId as string, details.playerId as string, details.currentPlayerId as string);
+    
+    // Errors with various ID types
+    case 'PLAYER_NOT_IN_GAME':
+    case 'PROPERTY_NOT_FOUND':
+    case 'PROPERTY_NOT_OWNED':
+    case 'PROPERTY_ALREADY_OWNED':
+    case 'PROPERTY_MORTGAGED':
+    case 'CANNOT_MORTGAGE_WITH_HOUSES':
+    case 'NOT_LOBBY_HOST':
+    case 'USER_NOT_FOUND':
+    case 'USERNAME_TAKEN':
+    case 'EMAIL_TAKEN':
+    case 'PLUGIN_NOT_FOUND':
+    case 'PLUGIN_PERMISSION_DENIED':
+    case 'TOURNAMENT_NOT_FOUND':
+    case 'TOURNAMENT_NOT_JOINABLE':
+    case 'TOURNAMENT_FULL':
+    case 'ALREADY_IN_TOURNAMENT':
+    case 'RECORD_NOT_FOUND':
+      return new ErrorClass(details.gameId as string || details.propertyId as string || details.playerId as string || details.lobbyId as string || details.userId as string || details.username as string || details.email as string || details.pluginId as string || details.tournamentId as string || details.model as string || details.id as string);
+    
+    // Errors with playerId
+    case 'PLAYER_BANKRUPT':
+    case 'NOT_IN_JAIL':
+    case 'ALREADY_ROLLED':
+    case 'MUST_RESOLVE_JAIL_FIRST':
+    case 'NO_GET_OUT_OF_JAIL_FREE_CARD':
+    case 'CONNECTION_LOST':
+    case 'RECONNECT_WINDOW_EXPIRED':
+      return new ErrorClass(details.playerId as string);
+    
+    case 'INSUFFICIENT_FUNDS':
+      return new ErrorClass(details.playerId as string, details.required as number, details.available as number);
+    
+    case 'PROPERTY_NOT_OWNED':
+    case 'PROPERTY_ALREADY_OWNED':
+    case 'PROPERTY_MORTGAGED':
+    case 'CANNOT_MORTGAGE_WITH_HOUSES':
+      return new ErrorClass(details.propertyId as string);
+    
+    case 'MUST_BUILD_EVENLY':
+      return new ErrorClass(details.group as string);
+    
+    case 'MAX_HOUSES_REACHED':
+    case 'MAX_HOTELS_REACHED':
+      return new ErrorClass();
+    
+    // Errors with message
+    case 'INVALID_TRADE':
+    case 'INVALID_BID':
+    case 'PLUGIN_VALIDATION_ERROR':
+    case 'FORBIDDEN':
+    case 'AUTHENTICATION_REQUIRED':
+    case 'INVALID_CREDENTIALS':
+    case 'TOKEN_EXPIRED':
+    case 'TOKEN_INVALID':
+    case 'AI_ERROR':
+      return new ErrorClass(details.message as string);
+    
+    // Trade/Auction/Plugin/Lobby/Tournament/Record errors with various IDs
+    case 'TRADE_NOT_FOUND':
+    case 'TRADE_EXPIRED':
+    case 'TRADE_ALREADY_RESOLVED':
+    case 'AUCTION_NOT_FOUND':
+    case 'AUCTION_ENDED':
+    case 'PLUGIN_NOT_FOUND':
+    case 'LOBBY_NOT_FOUND':
+    case 'TOURNAMENT_NOT_FOUND':
+    case 'RECORD_NOT_FOUND':
+      return new ErrorClass(details.tradeId as string || details.auctionId as string || details.pluginId as string || details.lobbyId as string || details.tournamentId as string || details.model as string || details.id as string);
+    
+    // Auth errors with no args
+    case 'INVALID_CREDENTIALS':
+    case 'TOKEN_EXPIRED':
+    case 'TOKEN_INVALID':
+      return new ErrorClass();
+    
+    case 'USER_NOT_FOUND':
+      return new ErrorClass(details.userId as string);
+    
+    case 'USERNAME_TAKEN':
+      return new ErrorClass(details.username as string);
+    
+    case 'EMAIL_TAKEN':
+      return new ErrorClass(details.email as string);
+    
+    case 'FORBIDDEN':
+      return new ErrorClass(details.message as string);
+    
+    case 'VALIDATION_ERROR':
+      return new ErrorClass(details.fieldErrors as Record<string, string[]>);
+    
+    case 'TOURNAMENT_NOT_FOUND':
+      return new ErrorClass(details.tournamentId as string);
+    
+    case 'TOURNAMENT_NOT_JOINABLE':
+      return new ErrorClass(details.tournamentId as string, details.reason as string);
+    
+    case 'TOURNAMENT_FULL':
+      return new ErrorClass(details.tournamentId as string);
+    
+    case 'ALREADY_IN_TOURNAMENT':
+      return new ErrorClass(details.tournamentId as string, details.userId as string);
+    
+    case 'PLUGIN_NOT_FOUND':
+      return new ErrorClass(details.pluginId as string);
+    
+    case 'PLUGIN_VALIDATION_ERROR':
+      return new ErrorClass(details.message as string, details.details as Record<string, unknown>);
+    
+    case 'PLUGIN_PERMISSION_DENIED':
+      return new ErrorClass(details.pluginId as string, details.permission as string);
+    
+    case 'PLUGIN_EXECUTION_ERROR':
+      return new ErrorClass(details.pluginId as string, details.message as string);
+    
+    case 'RATE_LIMITED':
+      return new ErrorClass(details.retryAfter as number);
+    
+    case 'CONNECTION_LOST':
+    case 'RECONNECT_WINDOW_EXPIRED':
+      return new ErrorClass(details.playerId as string);
+    
+    case 'AI_ERROR':
+      return new ErrorClass(details.message as string);
+    
+    case 'AI_TIMEOUT':
+      return new ErrorClass(details.difficulty as string);
+    
+    case 'DATABASE_ERROR':
+      return new ErrorClass(details.message as string, details.originalError as Error);
+    
+    case 'RECORD_NOT_FOUND':
+      return new ErrorClass(details.model as string, details.id as string);
+    
+    case 'UNIQUE_CONSTRAINT':
+      return new ErrorClass(details.field as string, details.value as string);
+    
+    default:
+      return new ErrorClass(error.message, error.details);
+  }
 }
 
 /**

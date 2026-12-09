@@ -2,7 +2,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Dice1, Dice2, Dice3, Mail, Lock, ArrowLeft, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
+import { Dice1, Dice2, Dice3, Mail, Lock, ArrowLeft, CheckCircle, AlertCircle, Loader2, Shield } from 'lucide-react';
 import { Button, Input } from '@monopoly/ui-components';
 
 export function ForgotPassword() {

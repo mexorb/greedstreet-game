@@ -1,3 +1,4 @@
+import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Suspense, lazy } from 'react';
 import { LoadingOverlay } from '@monopoly/ui-components';
@@ -25,8 +26,6 @@ const PageWrapper = ({ children }: { children: React.ReactNode }) => (
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, initializeAuth } = useAuthStore();
-  const { initializeGame } = useGameStore();
-
   // Initialize auth on first render
   React.useEffect(() => {
     initializeAuth();

@@ -2,7 +2,7 @@
 
 import type { CustomRule, RulesConfig, GameState, Player, Property, UUID } from '@monopoly/shared';
 import { PropertyType, PropertyGroup, GamePhase, PlayerAction } from '@monopoly/shared';
-import { RuleDefinition, RuleTrigger, RuleEffect, RuleContext } from './registry';
+import { RuleDefinition, RuleTrigger, RuleEffect, RuleContext, RuleTarget } from './registry';
 
 /**
  * Rule DSL - Fluent API for defining rules
@@ -151,17 +151,17 @@ export class RuleBuilder {
   }
 
   // Effects
-  giveMoney(target: RuleEffect['target'], amount: number | ((ctx: RuleContext) => number)): this {
+  giveMoney(target: RuleTarget, amount: number | ((ctx: RuleContext) => number)): this {
     this.definition.effects!.push({ type: 'modifyMoney', target, amount });
     return this;
   }
 
-  takeMoney(target: RuleEffect['target'], amount: number | ((ctx: RuleContext) => number)): this {
+  takeMoney(target: RuleTarget, amount: number | ((ctx: RuleContext) => number)): this {
     this.definition.effects!.push({ type: 'modifyMoney', target, amount: (ctx) => -Math.abs(typeof amount === 'function' ? amount(ctx) : amount) });
     return this;
   }
 
-  setMoney(target: RuleEffect['target'], amount: number | ((ctx: RuleContext) => number)): this {
+  setMoney(target: RuleTarget, amount: number | ((ctx: RuleContext) => number)): this {
     this.definition.effects!.push({ type: 'custom', handler: (ctx) => {
       const targets = this.resolveTargets(target, ctx);
       const value = typeof amount === 'function' ? amount(ctx) : amount;
@@ -170,42 +170,42 @@ export class RuleBuilder {
     return this;
   }
 
-  movePlayer(target: RuleEffect['target'], spaces: number | ((ctx: RuleContext) => number)): this {
+  movePlayer(target: RuleTarget, spaces: number | ((ctx: RuleContext) => number)): this {
     this.definition.effects!.push({ type: 'movePlayer', target, spaces });
     return this;
   }
 
-  sendToJail(target: RuleEffect['target']): this {
+  sendToJail(target: RuleTarget): this {
     this.definition.effects!.push({ type: 'sendToJail', target });
     return this;
   }
 
-  freeFromJail(target: RuleEffect['target']): this {
+  freeFromJail(target: RuleTarget): this {
     this.definition.effects!.push({ type: 'freeFromJail', target });
     return this;
   }
 
-  giveGetOutOfJailFreeCard(target: RuleEffect['target']): this {
+  giveGetOutOfJailFreeCard(target: RuleTarget): this {
     this.definition.effects!.push({ type: 'giveCard', target, cardType: 'chance' });
     return this;
   }
 
-  giveCommunityChestCard(target: RuleEffect['target']): this {
+  giveCommunityChestCard(target: RuleTarget): this {
     this.definition.effects!.push({ type: 'giveCard', target, cardType: 'communityChest' });
     return this;
   }
 
-  skipTurn(target: RuleEffect['target']): this {
+  skipTurn(target: RuleTarget): this {
     this.definition.effects!.push({ type: 'skipTurn', target });
     return this;
   }
 
-  extraTurn(target: RuleEffect['target']): this {
+  extraTurn(target: RuleTarget): this {
     this.definition.effects!.push({ type: 'extraTurn', target });
     return this;
   }
 
-  multiplyRent(target: RuleEffect['target'], multiplier: number | ((ctx: RuleContext) => number)): this {
+  multiplyRent(target: RuleTarget, multiplier: number | ((ctx: RuleContext) => number)): this {
     this.definition.effects!.push({ type: 'modifyRent', target, multiplier });
     return this;
   }
@@ -220,7 +220,7 @@ export class RuleBuilder {
     return this;
   }
 
-  modifyProperty(target: RuleEffect['target'], changes: Partial<Property>): this {
+  modifyProperty(target: RuleTarget, changes: Partial<Property>): this {
     this.definition.effects!.push({ type: 'modifyProperty', target, changes });
     return this;
   }
@@ -244,7 +244,7 @@ export class RuleBuilder {
     return this.definition as RuleDefinition;
   }
 
-  private resolveTargets(target: RuleEffect['target'], context: RuleContext): Player[] {
+  private resolveTargets(target: RuleTarget, context: RuleContext): Player[] {
     switch (target) {
       case 'current':
         return [context.currentPlayer];
