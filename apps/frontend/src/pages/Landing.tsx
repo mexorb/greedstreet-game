@@ -1,17 +1,12 @@
 // Monopoly Game Title Screen
 import { Link, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Users, Bot, Sparkles, ArrowRight, Play, Dice5, Crown } from 'lucide-react';
-import { Button } from '@monopoly/ui-components';
-import { AIDifficulty } from '@monopoly/shared';
+import { Users, Bot, Sparkles, ArrowRight, Play, Dice5, Crown, BookOpen, Globe2, Gavel } from 'lucide-react';
+import { AIDifficulty, WORLD_EDITIONS, getBoardForEdition, formatMoney, type BoardEdition } from '@monopoly/shared';
 import { useGameStore } from '../store/gameStore';
-
-const MINI_DEEDS = [
-  { name: 'BOARDWALK', price: '$400', color: '#1E3A8A', text: '#FFFFFF' },
-  { name: 'PARK PLACE', price: '$350', color: '#1E3A8A', text: '#FFFFFF' },
-  { name: 'MARVIN GARDENS', price: '$280', color: '#F2D024', text: '#0F172A' },
-  { name: 'ILLINOIS AVE.', price: '$240', color: '#D92B2B', text: '#FFFFFF' },
-];
+import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
+import { RulebookModal } from '../components/RulebookModal';
 
 const GAME_MODES = [
   {
@@ -37,22 +32,34 @@ const GAME_MODES = [
 export function Landing() {
   const navigate = useNavigate();
   const startLocalGame = useGameStore((s) => s.startLocalGame);
+  const [edition, setEdition] = useState<BoardEdition>('classic');
+  const [quickDifficulty, setQuickDifficulty] = useState<AIDifficulty>(AIDifficulty.MEDIUM);
+  const [showRulebook, setShowRulebook] = useState(false);
+
+  const selectedEditionMeta =
+    WORLD_EDITIONS.find((e) => e.id === edition) ?? WORLD_EDITIONS[0];
+  const editionBoard = getBoardForEdition(edition);
+  const spotlightSpaces = [editionBoard[39], editionBoard[37], editionBoard[24]].filter(
+    Boolean
+  );
 
   const handleQuickMatch = async () => {
-    const gameId = await startLocalGame([
-      { name: 'Player 1', isAI: false },
-      { name: 'Mr. Bot', isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
-    ]);
+    const gameId = await startLocalGame(
+      [
+        { name: 'Player 1', isAI: false, color: '#10B981' },
+        { name: 'Mr. Bot', isAI: true, aiDifficulty: quickDifficulty, color: '#F59E0B' },
+        { name: 'Player 3', isAI: true, aiDifficulty: quickDifficulty, color: '#2563EB' },
+        { name: 'Player 4', isAI: true, aiDifficulty: quickDifficulty, color: '#EF4444' },
+      ],
+      { boardEdition: edition }
+    );
     navigate(`/game/${gameId}`);
   };
 
   return (
-    <div className="relative overflow-hidden">
-      {/* Subtle tabletop ambient glow */}
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-24 left-1/3 w-[520px] h-[520px] rounded-full bg-emerald-500/10 blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 w-[420px] h-[420px] rounded-full bg-amber-500/10 blur-3xl" />
-      </div>
+    <div className="relative overflow-hidden min-h-[calc(100vh-64px)]">
+      <GreedStreetBackdrop />
+      <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
 
       {/* Hero Section */}
       <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-16 lg:pt-20 lg:pb-24">
@@ -70,77 +77,139 @@ export function Landing() {
             </div>
 
             <div className="space-y-3">
-              <div className="inline-block bg-gradient-to-r from-red-600 via-red-600 to-red-700 border-4 border-white/95 outline outline-2 outline-black/60 px-6 py-2.5 rounded-lg shadow-2xl transform -rotate-1">
-                <h1 className="font-serif text-4xl sm:text-6xl font-black tracking-[0.14em] text-white drop-shadow">
-                  MONOPOLY
+              <div className="inline-block bg-gradient-to-b from-red-600 to-red-800 border-4 border-amber-300 outline outline-2 outline-slate-950 px-6 py-2.5 rounded-2xl shadow-2xl transform -rotate-1">
+                <h1 className="font-['Lilita_One',sans-serif] text-4xl sm:text-6xl tracking-[0.08em] text-amber-200 drop-shadow-[0_3px_0_#451a03]">
+                  GREEDSTREET
                 </h1>
               </div>
-              <p className="text-xl sm:text-2xl text-emerald-100/90 font-medium pt-2 max-w-xl leading-relaxed">
-                Roll the dice, buy iconic properties, build houses &amp; hotels, and bankrupt your rivals—right in your browser.
+              <p className="font-['Fredoka',sans-serif] text-lg sm:text-xl text-slate-100 font-medium pt-2 max-w-xl leading-relaxed">
+                Roll the dice, claim SUNSET AVE to GREEDSTREET, build 3D houses &amp; hotels, and rule the city under classic original Monopoly rules.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              <Button size="xl" onClick={handleQuickMatch}>
-                <span className="flex items-center gap-2">
-                  <Play className="w-5 h-5 fill-current" />
-                  Quick Match vs AI
-                </span>
-              </Button>
-              <Button variant="outline" size="xl" asChild>
-                <Link to="/play">
-                  <span className="flex items-center gap-2">
-                    Custom Game Setup
-                    <ArrowRight className="w-5 h-5" />
-                  </span>
-                </Link>
-              </Button>
+            {/* Quick Edition Picker */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-300 mr-1">
+                World Edition:
+              </span>
+              {WORLD_EDITIONS.map((ed) => (
+                <button
+                  key={ed.id}
+                  type="button"
+                  onClick={() => setEdition(ed.id)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-all ${
+                    edition === ed.id
+                      ? 'bg-sky-500 border-white text-white shadow'
+                      : 'bg-white/10 border-white/20 text-slate-300 hover:bg-white/15'
+                  }`}
+                >
+                  {ed.flag} {ed.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={handleQuickMatch}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 hover:brightness-105 text-slate-950 font-['Lilita_One',sans-serif] text-lg tracking-wide border-2 border-slate-950 border-b-4 shadow-xl active:translate-y-0.5 transition-all"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                QUICK MATCH VS AI
+              </button>
+              <Link
+                to="/play"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-gradient-to-r from-amber-300 to-orange-400 hover:brightness-105 text-slate-950 font-['Fredoka',sans-serif] text-sm font-bold border-2 border-slate-950 border-b-4 shadow-xl active:translate-y-0.5 transition-all"
+              >
+                Custom Game Setup
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowRulebook(true)}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/15 hover:bg-white/25 text-white font-['Fredoka',sans-serif] text-sm font-bold border-2 border-white/30 border-b-4 shadow-lg active:translate-y-0.5 transition-all"
+              >
+                <BookOpen className="w-4 h-4 text-amber-300" />
+                Rulebook
+              </button>
             </div>
           </motion.div>
 
-          {/* Right Tabletop Showcase */}
+          {/* Right: Live Edition Spotlight & Quick-Start Hub */}
           <motion.div
             className="lg:col-span-5"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.5, delay: 0.1 }}
+            transition={{ duration: 0.45, delay: 0.08 }}
           >
-            <div className="relative bg-gradient-to-br from-[#193527] to-[#0c1d15] border-2 border-emerald-700/50 rounded-3xl p-6 shadow-2xl">
-              <div className="flex items-center justify-between mb-4">
-                <span className="text-xs font-bold uppercase tracking-widest text-emerald-300/80">
-                  Classic Title Deeds
-                </span>
-                <div className="flex items-center gap-1.5 text-amber-300 text-xs font-bold">
-                  <Dice5 className="w-4 h-4" />
+            <div className="relative bg-[#1b223d]/85 backdrop-blur-2xl border-2 border-amber-300/45 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Globe2 className="w-4 h-4 text-sky-300" />
+                  <span className="font-['Fredoka',sans-serif] text-sm font-bold text-white">
+                    {selectedEditionMeta.flag} {selectedEditionMeta.centerTitle}
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-[11px] font-bold">
+                  <Dice5 className="w-3.5 h-3.5" />
                   Instant Play
+                </span>
+              </div>
+
+              {/* Iconic Properties in Selected Edition */}
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  Top Iconic Landmarks in This Edition
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {spotlightSpaces.map((sp) => (
+                    <div
+                      key={sp.name}
+                      className="rounded-2xl bg-black/30 border border-white/15 p-2.5 text-center hover:border-amber-300/60 transition-colors"
+                    >
+                      <p className="font-['Fredoka',sans-serif] text-xs font-bold text-amber-200 truncate">
+                        {sp.name}
+                      </p>
+                      <p className="text-sm font-black text-white mt-0.5">
+                        {formatMoney(sp.price)}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                {MINI_DEEDS.map((deed) => (
-                  <div
-                    key={deed.name}
-                    className="bg-[#f4f8f4] text-slate-900 rounded-xl overflow-hidden border border-slate-800 shadow-lg transform hover:-translate-y-1 transition-transform"
-                  >
-                    <div
-                      className="px-3 py-2 text-center font-extrabold text-[11px] tracking-wider border-b-2 border-slate-900"
-                      style={{ backgroundColor: deed.color, color: deed.text }}
+              {/* Quick AI Difficulty Selector */}
+              <div className="rounded-2xl bg-black/25 border border-white/15 p-3 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-['Fredoka',sans-serif] font-bold text-slate-200 flex items-center gap-1.5">
+                    <Gavel className="w-3.5 h-3.5 text-amber-300" />
+                    Quick Match Bot Difficulty
+                  </span>
+                  <span className="text-[11px] font-bold text-amber-300 uppercase">
+                    {quickDifficulty}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[AIDifficulty.EASY, AIDifficulty.MEDIUM, AIDifficulty.HARD].map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setQuickDifficulty(lvl)}
+                      className={`py-1.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold capitalize border transition-all ${
+                        quickDifficulty === lvl
+                          ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                          : 'bg-white/10 text-slate-300 border-white/15 hover:bg-white/20'
+                      }`}
                     >
-                      {deed.name}
-                    </div>
-                    <div className="p-3 text-center">
-                      <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
-                        List Price
-                      </p>
-                      <p className="text-lg font-black text-slate-900">{deed.price}</p>
-                    </div>
-                  </div>
-                ))}
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="mt-4 pt-4 border-t border-emerald-800/60 flex items-center justify-between text-xs text-emerald-200/80">
-                <span>40 Classic Board Spaces</span>
-                <span className="text-amber-300 font-semibold">No Login Required</span>
+              <div className="pt-2 border-t border-white/15 flex items-center justify-between text-xs text-slate-200">
+                <span>AI Bidding • Counter-Offers</span>
+                <span className="text-amber-300 font-bold">No Login Required</span>
               </div>
             </div>
           </motion.div>

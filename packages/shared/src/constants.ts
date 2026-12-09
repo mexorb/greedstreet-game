@@ -133,88 +133,132 @@ export enum PlayerAction {
 export const DICE_SIDES = 6;
 export const DOUBLES_MAX = 3; // 3 doubles = go to jail
 
-// Standard Monopoly Board Layout (0-indexed)
+// GREEDSTREET Classic Monopoly Board Layout (0-indexed)
 export const STANDARD_BOARD = [
-  { position: 0, name: 'GO', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 1, name: 'Mediterranean Avenue', type: PropertyType.STREET, group: PropertyGroup.BROWN, price: 60, rent: [2, 10, 30, 90, 160, 250], houseCost: 50 },
-  { position: 2, name: 'Community Chest', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 3, name: 'Baltic Avenue', type: PropertyType.STREET, group: PropertyGroup.BROWN, price: 60, rent: [4, 20, 60, 180, 320, 450], houseCost: 50 },
-  { position: 4, name: 'Income Tax', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 5, name: 'Reading Railroad', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
-  { position: 6, name: 'Oriental Avenue', type: PropertyType.STREET, group: PropertyGroup.LIGHT_BLUE, price: 100, rent: [6, 30, 90, 270, 400, 550], houseCost: 50 },
-  { position: 7, name: 'Chance', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 8, name: 'Vermont Avenue', type: PropertyType.STREET, group: PropertyGroup.LIGHT_BLUE, price: 100, rent: [6, 30, 90, 270, 400, 550], houseCost: 50 },
-  { position: 9, name: 'Connecticut Avenue', type: PropertyType.STREET, group: PropertyGroup.LIGHT_BLUE, price: 120, rent: [8, 40, 100, 300, 450, 600], houseCost: 50 },
-  { position: 10, name: 'Jail / Just Visiting', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 11, name: 'St. Charles Place', type: PropertyType.STREET, group: PropertyGroup.PINK, price: 140, rent: [10, 50, 150, 450, 625, 750], houseCost: 100 },
-  { position: 12, name: 'Electric Company', type: PropertyType.UTILITY, group: PropertyGroup.UTILITY, price: 150, rent: [0, 0, 0, 0, 0, 0] }, // Special: 4x or 10x dice
-  { position: 13, name: 'States Avenue', type: PropertyType.STREET, group: PropertyGroup.PINK, price: 140, rent: [10, 50, 150, 450, 625, 750], houseCost: 100 },
-  { position: 14, name: 'Virginia Avenue', type: PropertyType.STREET, group: PropertyGroup.PINK, price: 160, rent: [12, 60, 180, 500, 700, 900], houseCost: 100 },
-  { position: 15, name: 'Pennsylvania Railroad', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
-  { position: 16, name: 'St. James Place', type: PropertyType.STREET, group: PropertyGroup.ORANGE, price: 180, rent: [14, 70, 200, 550, 750, 950], houseCost: 100 },
-  { position: 17, name: 'Community Chest', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 18, name: 'Tennessee Avenue', type: PropertyType.STREET, group: PropertyGroup.ORANGE, price: 180, rent: [14, 70, 200, 550, 750, 950], houseCost: 100 },
-  { position: 19, name: 'New York Avenue', type: PropertyType.STREET, group: PropertyGroup.ORANGE, price: 200, rent: [16, 80, 220, 600, 800, 1000], houseCost: 100 },
-  { position: 20, name: 'Free Parking', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 21, name: 'Kentucky Avenue', type: PropertyType.STREET, group: PropertyGroup.RED, price: 220, rent: [18, 90, 250, 700, 875, 1050], houseCost: 150 },
-  { position: 22, name: 'Chance', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 23, name: 'Indiana Avenue', type: PropertyType.STREET, group: PropertyGroup.RED, price: 220, rent: [18, 90, 250, 700, 875, 1050], houseCost: 150 },
-  { position: 24, name: 'Illinois Avenue', type: PropertyType.STREET, group: PropertyGroup.RED, price: 240, rent: [20, 100, 300, 750, 925, 1100], houseCost: 150 },
-  { position: 25, name: 'B. & O. Railroad', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
-  { position: 26, name: 'Atlantic Avenue', type: PropertyType.STREET, group: PropertyGroup.YELLOW, price: 260, rent: [22, 110, 330, 800, 975, 1150], houseCost: 150 },
-  { position: 27, name: 'Ventnor Avenue', type: PropertyType.STREET, group: PropertyGroup.YELLOW, price: 260, rent: [22, 110, 330, 800, 975, 1150], houseCost: 150 },
-  { position: 28, name: 'Water Works', type: PropertyType.UTILITY, group: PropertyGroup.UTILITY, price: 150, rent: [0, 0, 0, 0, 0, 0] }, // Special: 4x or 10x dice
-  { position: 29, name: 'Marvin Gardens', type: PropertyType.STREET, group: PropertyGroup.YELLOW, price: 280, rent: [24, 120, 360, 850, 1025, 1200], houseCost: 150 },
-  { position: 30, name: 'Go to Jail', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 31, name: 'Pacific Avenue', type: PropertyType.STREET, group: PropertyGroup.GREEN, price: 300, rent: [26, 130, 390, 900, 1100, 1275], houseCost: 200 },
-  { position: 32, name: 'North Carolina Avenue', type: PropertyType.STREET, group: PropertyGroup.GREEN, price: 300, rent: [26, 130, 390, 900, 1100, 1275], houseCost: 200 },
-  { position: 33, name: 'Community Chest', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 34, name: 'Pennsylvania Avenue', type: PropertyType.STREET, group: PropertyGroup.GREEN, price: 320, rent: [28, 150, 450, 1000, 1200, 1400], houseCost: 200 },
-  { position: 35, name: 'Short Line', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
-  { position: 36, name: 'Chance', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 37, name: 'Park Place', type: PropertyType.STREET, group: PropertyGroup.DARK_BLUE, price: 350, rent: [35, 175, 500, 1100, 1300, 1500], houseCost: 200 },
-  { position: 38, name: 'Luxury Tax', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
-  { position: 39, name: 'Boardwalk', type: PropertyType.STREET, group: PropertyGroup.DARK_BLUE, price: 400, rent: [50, 200, 600, 1400, 1700, 2000], houseCost: 200 },
+  { position: 0, name: 'GO', landmark: 'Collect $200', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 1, name: 'SUNSET AVE', landmark: 'Brown District', type: PropertyType.STREET, group: PropertyGroup.BROWN, price: 60, rent: [2, 10, 30, 90, 160, 250], houseCost: 50 },
+  { position: 2, name: 'COMMUNITY CHEST', landmark: 'Draw Card', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 3, name: 'OLD HARBOR', landmark: 'Brown District', type: PropertyType.STREET, group: PropertyGroup.BROWN, price: 60, rent: [4, 20, 60, 180, 320, 450], houseCost: 50 },
+  { position: 4, name: 'INCOME TAX', landmark: 'Pay $200', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 5, name: 'HARBOR RAIL', landmark: 'City Transit', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
+  { position: 6, name: 'SKYLINE RD', landmark: 'Sky Blue Row', type: PropertyType.STREET, group: PropertyGroup.LIGHT_BLUE, price: 100, rent: [6, 30, 90, 270, 400, 550], houseCost: 50 },
+  { position: 7, name: 'CHANCE', landmark: 'Draw Card', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 8, name: 'METRO LANE', landmark: 'Sky Blue Row', type: PropertyType.STREET, group: PropertyGroup.LIGHT_BLUE, price: 100, rent: [6, 30, 90, 270, 400, 550], houseCost: 50 },
+  { position: 9, name: 'BAYVIEW BLVD', landmark: 'Sky Blue Row', type: PropertyType.STREET, group: PropertyGroup.LIGHT_BLUE, price: 120, rent: [8, 40, 100, 300, 450, 600], houseCost: 50 },
+  { position: 10, name: 'JAIL', landmark: 'Just Visiting', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 11, name: 'NEON PLAZA', landmark: 'Magenta Quarter', type: PropertyType.STREET, group: PropertyGroup.PINK, price: 140, rent: [10, 50, 150, 450, 625, 750], houseCost: 100 },
+  { position: 12, name: 'POWER GRID', landmark: 'Electric Utility', type: PropertyType.UTILITY, group: PropertyGroup.UTILITY, price: 150, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 13, name: 'VELVET ST', landmark: 'Magenta Quarter', type: PropertyType.STREET, group: PropertyGroup.PINK, price: 140, rent: [10, 50, 150, 450, 625, 750], houseCost: 100 },
+  { position: 14, name: 'STARLIGHT AVE', landmark: 'Magenta Quarter', type: PropertyType.STREET, group: PropertyGroup.PINK, price: 160, rent: [12, 60, 180, 500, 700, 900], houseCost: 100 },
+  { position: 15, name: 'MIDTOWN RAIL', landmark: 'City Transit', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
+  { position: 16, name: 'MIDTOWN', landmark: 'Orange Strip', type: PropertyType.STREET, group: PropertyGroup.ORANGE, price: 180, rent: [14, 70, 200, 550, 750, 950], houseCost: 100 },
+  { position: 17, name: 'COMMUNITY CHEST', landmark: 'Draw Card', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 18, name: 'BRICKYARD', landmark: 'Orange Strip', type: PropertyType.STREET, group: PropertyGroup.ORANGE, price: 180, rent: [14, 70, 200, 550, 750, 950], houseCost: 100 },
+  { position: 19, name: 'UPTOWN SQ', landmark: 'Orange Strip', type: PropertyType.STREET, group: PropertyGroup.ORANGE, price: 200, rent: [16, 80, 220, 600, 800, 1000], houseCost: 100 },
+  { position: 20, name: 'FREE PARKING', landmark: 'Rest & Jackpot', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 21, name: 'RUBY ROW', landmark: 'Red Avenue', type: PropertyType.STREET, group: PropertyGroup.RED, price: 220, rent: [18, 90, 250, 700, 875, 1050], houseCost: 150 },
+  { position: 22, name: 'CHANCE', landmark: 'Draw Card', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 23, name: 'CRIMSON AVE', landmark: 'Red Avenue', type: PropertyType.STREET, group: PropertyGroup.RED, price: 220, rent: [18, 90, 250, 700, 875, 1050], houseCost: 150 },
+  { position: 24, name: 'APEX BLVD', landmark: 'Red Avenue', type: PropertyType.STREET, group: PropertyGroup.RED, price: 240, rent: [20, 100, 300, 750, 925, 1100], houseCost: 150 },
+  { position: 25, name: 'CENTRAL RAIL', landmark: 'City Transit', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
+  { position: 26, name: 'SOLAR PKWY', landmark: 'Gold Mile', type: PropertyType.STREET, group: PropertyGroup.YELLOW, price: 260, rent: [22, 110, 330, 800, 975, 1150], houseCost: 150 },
+  { position: 27, name: 'AMBER WALK', landmark: 'Gold Mile', type: PropertyType.STREET, group: PropertyGroup.YELLOW, price: 260, rent: [22, 110, 330, 800, 975, 1150], houseCost: 150 },
+  { position: 28, name: 'WATER WORKS', landmark: 'Water Utility', type: PropertyType.UTILITY, group: PropertyGroup.UTILITY, price: 150, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 29, name: 'GOLD TOWER', landmark: 'Gold Mile', type: PropertyType.STREET, group: PropertyGroup.YELLOW, price: 280, rent: [24, 120, 360, 850, 1025, 1200], houseCost: 150 },
+  { position: 30, name: 'GO TO JAIL', landmark: 'Lockup', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 31, name: 'EMERALD ST', landmark: 'Emerald Park', type: PropertyType.STREET, group: PropertyGroup.GREEN, price: 300, rent: [26, 130, 390, 900, 1100, 1275], houseCost: 200 },
+  { position: 32, name: 'CROWN HILL', landmark: 'Emerald Park', type: PropertyType.STREET, group: PropertyGroup.GREEN, price: 300, rent: [26, 130, 390, 900, 1100, 1275], houseCost: 200 },
+  { position: 33, name: 'COMMUNITY CHEST', landmark: 'Draw Card', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 34, name: 'ROYAL CREST', landmark: 'Emerald Park', type: PropertyType.STREET, group: PropertyGroup.GREEN, price: 320, rent: [28, 150, 450, 1000, 1200, 1400], houseCost: 200 },
+  { position: 35, name: 'EXPRESS RAIL', landmark: 'City Transit', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
+  { position: 36, name: 'CHANCE', landmark: 'Draw Card', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 37, name: 'DIAMOND ROW', landmark: 'Prestige District', type: PropertyType.STREET, group: PropertyGroup.DARK_BLUE, price: 350, rent: [35, 175, 500, 1100, 1300, 1500], houseCost: 200 },
+  { position: 38, name: 'LUXURY TAX', landmark: 'Pay $100', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 39, name: 'GREEDSTREET', landmark: 'Prestige District', type: PropertyType.STREET, group: PropertyGroup.DARK_BLUE, price: 400, rent: [50, 200, 600, 1200, 1600, 2000], houseCost: 200 },
 ];
 
 // Standard Chance Cards
 export const STANDARD_CHANCE_CARDS = [
   { id: 'c1', text: 'Advance to GO (Collect $200)', action: { type: 'advanceTo' as const, target: 0, collectGo: true } },
-  { id: 'c2', text: 'Advance to Illinois Ave.', action: { type: 'advanceTo' as const, target: 24 } },
-  { id: 'c3', text: 'Advance to St. Charles Place', action: { type: 'advanceTo' as const, target: 11 } },
-  { id: 'c4', text: 'Advance to Utility', action: { type: 'advanceToNearest' as const, targetType: PropertyType.UTILITY, multiplier: 10 } },
-  { id: 'c5', text: 'Advance to Railroad', action: { type: 'advanceToNearest' as const, targetType: PropertyType.RAILROAD, multiplier: 2 } },
-  { id: 'c6', text: 'Advance to Railroad', action: { type: 'advanceToNearest' as const, targetType: PropertyType.RAILROAD, multiplier: 2 } },
+  { id: 'c2', text: 'Advance to APEX BLVD', action: { type: 'advanceTo' as const, target: 24 } },
+  { id: 'c3', text: 'Advance to NEON PLAZA', action: { type: 'advanceTo' as const, target: 11 } },
+  { id: 'c4', text: 'Advance to nearest Utility (Power / Water)', action: { type: 'advanceToNearest' as const, targetType: PropertyType.UTILITY, multiplier: 10 } },
+  { id: 'c5', text: 'Advance to nearest Railroad', action: { type: 'advanceToNearest' as const, targetType: PropertyType.RAILROAD, multiplier: 2 } },
+  { id: 'c6', text: 'Advance to nearest Railroad', action: { type: 'advanceToNearest' as const, targetType: PropertyType.RAILROAD, multiplier: 2 } },
   { id: 'c7', text: 'Bank pays you dividend of $50', action: { type: 'receiveMoney' as const, amount: 50 } },
   { id: 'c8', text: 'Get Out of Jail Free', action: { type: 'getOutOfJailFree' as const } },
   { id: 'c9', text: 'Go Back 3 Spaces', action: { type: 'moveRelative' as const, spaces: -3 } },
   { id: 'c10', text: 'Go to Jail', action: { type: 'goToJail' as const } },
-  { id: 'c11', text: 'Make general repairs on all your property', action: { type: 'payPerHouseHotel' as const, perHouse: 25, perHotel: 100 } },
-  { id: 'c12', text: 'Pay poor tax of $15', action: { type: 'payMoney' as const, amount: 15 } },
-  { id: 'c13', text: 'Take a trip to Reading Railroad', action: { type: 'advanceTo' as const, target: 5 } },
-  { id: 'c14', text: 'Take a walk on the Boardwalk', action: { type: 'advanceTo' as const, target: 39 } },
-  { id: 'c15', text: 'You have been elected Chairman of the Board', action: { type: 'payEachPlayer' as const, amount: 50 } },
-  { id: 'c16', text: 'Your building loan matures', action: { type: 'receiveMoney' as const, amount: 150 } },
+  { id: 'c11', text: 'Make general repairs on all your property ($25/house, $100/hotel)', action: { type: 'payPerHouseHotel' as const, perHouse: 25, perHotel: 100 } },
+  { id: 'c12', text: 'Pay speeding fine of $15', action: { type: 'payMoney' as const, amount: 15 } },
+  { id: 'c13', text: 'Take a trip to HARBOR RAIL', action: { type: 'advanceTo' as const, target: 5 } },
+  { id: 'c14', text: 'Take a walk on GREEDSTREET', action: { type: 'advanceTo' as const, target: 39 } },
+  { id: 'c15', text: 'Elected Chairman of the Board — pay each player $50', action: { type: 'payEachPlayer' as const, amount: 50 } },
+  { id: 'c16', text: 'Your building loan matures (Collect $150)', action: { type: 'receiveMoney' as const, amount: 150 } },
 ];
 
 // Standard Community Chest Cards
 export const STANDARD_COMMUNITY_CHEST_CARDS = [
   { id: 'cc1', text: 'Advance to GO (Collect $200)', action: { type: 'advanceTo' as const, target: 0, collectGo: true } },
-  { id: 'cc2', text: 'Bank error in your favor', action: { type: 'receiveMoney' as const, amount: 200 } },
-  { id: 'cc3', text: 'Doctor\'s fee', action: { type: 'payMoney' as const, amount: 50 } },
+  { id: 'cc2', text: 'Bank error in your favor (Collect $200)', action: { type: 'receiveMoney' as const, amount: 200 } },
+  { id: 'cc3', text: 'Doctor\'s fee (Pay $50)', action: { type: 'payMoney' as const, amount: 50 } },
   { id: 'cc4', text: 'From sale of stock you get $50', action: { type: 'receiveMoney' as const, amount: 50 } },
   { id: 'cc5', text: 'Get Out of Jail Free', action: { type: 'getOutOfJailFree' as const } },
-  { id: 'cc6', text: 'Grand Opera Night', action: { type: 'receiveFromEachPlayer' as const, amount: 50 } },
-  { id: 'cc7', text: 'Holiday Fund matures', action: { type: 'receiveMoney' as const, amount: 100 } },
-  { id: 'cc8', text: 'Income tax refund', action: { type: 'receiveMoney' as const, amount: 20 } },
-  { id: 'cc9', text: 'It is your birthday', action: { type: 'receiveFromEachPlayer' as const, amount: 10 } },
-  { id: 'cc10', text: 'Life insurance matures', action: { type: 'receiveMoney' as const, amount: 100 } },
-  { id: 'cc11', text: 'Pay hospital fees', action: { type: 'payMoney' as const, amount: 100 } },
-  { id: 'cc12', text: 'Pay school fees', action: { type: 'payMoney' as const, amount: 50 } },
+  { id: 'cc6', text: 'Grand Opera Night — collect $50 from each player', action: { type: 'receiveFromEachPlayer' as const, amount: 50 } },
+  { id: 'cc7', text: 'Holiday Fund matures (Collect $100)', action: { type: 'receiveMoney' as const, amount: 100 } },
+  { id: 'cc8', text: 'Income tax refund (Collect $20)', action: { type: 'receiveMoney' as const, amount: 20 } },
+  { id: 'cc9', text: 'It is your birthday — collect $10 from each player', action: { type: 'receiveFromEachPlayer' as const, amount: 10 } },
+  { id: 'cc10', text: 'Life insurance matures (Collect $100)', action: { type: 'receiveMoney' as const, amount: 100 } },
+  { id: 'cc11', text: 'Pay hospital fees ($100)', action: { type: 'payMoney' as const, amount: 100 } },
+  { id: 'cc12', text: 'Pay school fees ($50)', action: { type: 'payMoney' as const, amount: 50 } },
   { id: 'cc13', text: 'Receive $25 consultancy fee', action: { type: 'receiveMoney' as const, amount: 25 } },
-  { id: 'cc14', text: 'You are assessed for street repairs', action: { type: 'payPerHouseHotel' as const, perHouse: 40, perHotel: 115 } },
-  { id: 'cc15', text: 'You have won second prize in a beauty contest', action: { type: 'receiveMoney' as const, amount: 10 } },
+  { id: 'cc14', text: 'You are assessed for street repairs ($40/house, $115/hotel)', action: { type: 'payPerHouseHotel' as const, perHouse: 40, perHotel: 115 } },
+  { id: 'cc15', text: 'You won second prize in a beauty contest (Collect $10)', action: { type: 'receiveMoney' as const, amount: 10 } },
   { id: 'cc16', text: 'You inherit $100', action: { type: 'receiveMoney' as const, amount: 100 } },
+];
+
+// Indian Edition (Vyapar) Board Layout (0-indexed)
+export const INDIAN_BOARD = [
+  { position: 0, name: 'START', landmark: 'Collect ₹200', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 1, name: 'SRINAGAR', landmark: 'Dal Lake', type: PropertyType.STREET, group: PropertyGroup.BROWN, price: 60, rent: [2, 10, 30, 90, 160, 250], houseCost: 50 },
+  { position: 2, name: 'COMMUNITY CHEST', landmark: 'Samaj Seva', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 3, name: 'AMRITSAR', landmark: 'Golden Temple', type: PropertyType.STREET, group: PropertyGroup.BROWN, price: 60, rent: [4, 20, 60, 180, 320, 450], houseCost: 50 },
+  { position: 4, name: 'INCOME TAX', landmark: 'Pay ₹200', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 5, name: 'DELHI JN.', landmark: 'Indian Railways', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
+  { position: 6, name: 'SHIMLA', landmark: 'Toy Train', type: PropertyType.STREET, group: PropertyGroup.LIGHT_BLUE, price: 100, rent: [6, 30, 90, 270, 400, 550], houseCost: 50 },
+  { position: 7, name: 'CHANCE', landmark: 'Kismat', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 8, name: 'CHANDIGARH', landmark: 'Open Hand', type: PropertyType.STREET, group: PropertyGroup.LIGHT_BLUE, price: 100, rent: [6, 30, 90, 270, 400, 550], houseCost: 50 },
+  { position: 9, name: 'RISHIKESH', landmark: 'Lakshman Jhula', type: PropertyType.STREET, group: PropertyGroup.LIGHT_BLUE, price: 120, rent: [8, 40, 100, 300, 450, 600], houseCost: 50 },
+  { position: 10, name: 'JAIL', landmark: 'Just Visiting', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 11, name: 'JAIPUR', landmark: 'Hawa Mahal', type: PropertyType.STREET, group: PropertyGroup.PINK, price: 140, rent: [10, 50, 150, 450, 625, 750], houseCost: 100 },
+  { position: 12, name: 'BIJLI BOARD', landmark: 'Power Grid', type: PropertyType.UTILITY, group: PropertyGroup.UTILITY, price: 150, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 13, name: 'UDAIPUR', landmark: 'Lake Palace', type: PropertyType.STREET, group: PropertyGroup.PINK, price: 140, rent: [10, 50, 150, 450, 625, 750], houseCost: 100 },
+  { position: 14, name: 'AHMEDABAD', landmark: 'Sabarmati', type: PropertyType.STREET, group: PropertyGroup.PINK, price: 160, rent: [12, 60, 180, 500, 700, 900], houseCost: 100 },
+  { position: 15, name: 'HOWRAH JN.', landmark: 'Indian Railways', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
+  { position: 16, name: 'VARANASI', landmark: 'Ganga Ghats', type: PropertyType.STREET, group: PropertyGroup.ORANGE, price: 180, rent: [14, 70, 200, 550, 750, 950], houseCost: 100 },
+  { position: 17, name: 'COMMUNITY CHEST', landmark: 'Samaj Seva', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 18, name: 'LUCKNOW', landmark: 'Rumi Darwaza', type: PropertyType.STREET, group: PropertyGroup.ORANGE, price: 180, rent: [14, 70, 200, 550, 750, 950], houseCost: 100 },
+  { position: 19, name: 'AGRA', landmark: 'Taj Mahal', type: PropertyType.STREET, group: PropertyGroup.ORANGE, price: 200, rent: [16, 80, 220, 600, 800, 1000], houseCost: 100 },
+  { position: 20, name: 'FREE PARKING', landmark: 'Chai & Club', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 21, name: 'NEW DELHI', landmark: 'India Gate', type: PropertyType.STREET, group: PropertyGroup.RED, price: 220, rent: [18, 90, 250, 700, 875, 1050], houseCost: 150 },
+  { position: 22, name: 'CHANCE', landmark: 'Kismat', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 23, name: 'PUNE', landmark: 'Shaniwar Wada', type: PropertyType.STREET, group: PropertyGroup.RED, price: 220, rent: [18, 90, 250, 700, 875, 1050], houseCost: 150 },
+  { position: 24, name: 'NAGPUR', landmark: 'Zero Mile', type: PropertyType.STREET, group: PropertyGroup.RED, price: 240, rent: [20, 100, 300, 750, 925, 1100], houseCost: 150 },
+  { position: 25, name: 'CHENNAI CENTRAL', landmark: 'Indian Railways', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
+  { position: 26, name: 'KOLKATA', landmark: 'Howrah Bridge', type: PropertyType.STREET, group: PropertyGroup.YELLOW, price: 260, rent: [22, 110, 330, 800, 975, 1150], houseCost: 150 },
+  { position: 27, name: 'DARJEELING', landmark: 'Tea Hills', type: PropertyType.STREET, group: PropertyGroup.YELLOW, price: 260, rent: [22, 110, 330, 800, 975, 1150], houseCost: 150 },
+  { position: 28, name: 'JAL BOARD', landmark: 'Water Works', type: PropertyType.UTILITY, group: PropertyGroup.UTILITY, price: 150, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 29, name: 'BHUBANESWAR', landmark: 'Konark Temple', type: PropertyType.STREET, group: PropertyGroup.YELLOW, price: 280, rent: [24, 120, 360, 850, 1025, 1200], houseCost: 150 },
+  { position: 30, name: 'GO TO JAIL', landmark: 'Lockup', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 31, name: 'HYDERABAD', landmark: 'Charminar', type: PropertyType.STREET, group: PropertyGroup.GREEN, price: 300, rent: [26, 130, 390, 900, 1100, 1275], houseCost: 200 },
+  { position: 32, name: 'BENGALURU', landmark: 'Vidhana Soudha', type: PropertyType.STREET, group: PropertyGroup.GREEN, price: 300, rent: [26, 130, 390, 900, 1100, 1275], houseCost: 200 },
+  { position: 33, name: 'COMMUNITY CHEST', landmark: 'Samaj Seva', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 34, name: 'CHENNAI', landmark: 'Marina Beach', type: PropertyType.STREET, group: PropertyGroup.GREEN, price: 320, rent: [28, 150, 450, 1000, 1200, 1400], houseCost: 200 },
+  { position: 35, name: 'MUMBAI CST', landmark: 'Indian Railways', type: PropertyType.RAILROAD, group: PropertyGroup.RAILROAD, price: 200, rent: [25, 50, 100, 200, 0, 0] },
+  { position: 36, name: 'CHANCE', landmark: 'Kismat', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 37, name: 'GOA', landmark: 'Beaches', type: PropertyType.STREET, group: PropertyGroup.DARK_BLUE, price: 350, rent: [35, 175, 500, 1100, 1300, 1500], houseCost: 200 },
+  { position: 38, name: 'LUXURY TAX', landmark: 'Pay ₹100', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
+  { position: 39, name: 'MUMBAI', landmark: 'Gateway of India', type: PropertyType.STREET, group: PropertyGroup.DARK_BLUE, price: 400, rent: [50, 200, 600, 1200, 1600, 2000], houseCost: 200 },
 ];
 
 // AI Difficulty Levels
@@ -299,4 +343,208 @@ export enum PluginType {
   PIECE_SET = 'pieceSet',
   AI_PERSONALITY = 'aiPersonality',
   GAME_MODE = 'gameMode',
+}
+
+export interface WorldEditionMeta {
+  id: 'classic' | 'indian' | 'london' | 'tokyo' | 'newyork' | 'dubai' | 'paris';
+  label: string;
+  flag: string;
+  subtitle: string;
+  centerTitle: string;
+}
+
+export const WORLD_EDITIONS: WorldEditionMeta[] = [
+  { id: 'classic', label: 'Classic', flag: '🌎', subtitle: 'GreedStreet', centerTitle: 'GREEDSTREET' },
+  { id: 'indian', label: 'India', flag: '🇮🇳', subtitle: 'Vyapar Bharat', centerTitle: 'VYAPAR INDIA' },
+  { id: 'london', label: 'London', flag: '🇬🇧', subtitle: 'Mayfair & Tube', centerTitle: 'LONDON' },
+  { id: 'tokyo', label: 'Tokyo', flag: '🇯🇵', subtitle: 'Shibuya & Ginza', centerTitle: 'TOKYO' },
+  { id: 'newyork', label: 'New York', flag: '🇺🇸', subtitle: 'Manhattan & SoHo', centerTitle: 'NEW YORK' },
+  { id: 'dubai', label: 'Dubai', flag: '🇦🇪', subtitle: 'Palm & Burj', centerTitle: 'DUBAI' },
+  { id: 'paris', label: 'Paris', flag: '🇫🇷', subtitle: 'Champs-Élysées', centerTitle: 'PARIS' },
+];
+
+function createEditionBoard(
+  overrides: Record<number, { name: string; landmark?: string }>
+) {
+  return STANDARD_BOARD.map((space) => {
+    const patch = overrides[space.position];
+    return patch ? { ...space, ...patch } : { ...space };
+  });
+}
+
+export const LONDON_BOARD = createEditionBoard({
+  1: { name: 'OLD KENT RD' },
+  3: { name: 'WHITECHAPEL' },
+  5: { name: 'KINGS CROSS' },
+  6: { name: 'THE ANGEL' },
+  8: { name: 'EUSTON RD' },
+  9: { name: 'PENTONVILLE' },
+  11: { name: 'PALL MALL' },
+  12: { name: 'LONDON POWER' },
+  13: { name: 'WHITEHALL' },
+  14: { name: 'NORTHUMBERLAND' },
+  15: { name: 'MARYLEBONE' },
+  16: { name: 'BOW STREET' },
+  18: { name: 'MARLBOROUGH' },
+  19: { name: 'VINE STREET' },
+  21: { name: 'STRAND' },
+  23: { name: 'FLEET ST' },
+  24: { name: 'TRAFALGAR SQ' },
+  25: { name: 'FENCHURCH ST' },
+  26: { name: 'LEICESTER SQ' },
+  27: { name: 'COVENTRY ST' },
+  28: { name: 'THAMES WATER' },
+  29: { name: 'PICCADILLY' },
+  31: { name: 'REGENT ST' },
+  32: { name: 'OXFORD ST' },
+  34: { name: 'BOND STREET' },
+  35: { name: 'LIVERPOOL ST' },
+  37: { name: 'PARK LANE' },
+  39: { name: 'MAYFAIR' },
+});
+
+export const TOKYO_BOARD = createEditionBoard({
+  1: { name: 'YANAKA' },
+  3: { name: 'ASAKUSA' },
+  5: { name: 'UENO STATION' },
+  6: { name: 'AKIHABARA' },
+  8: { name: 'UENO PARK' },
+  9: { name: 'IKEBUKURO' },
+  11: { name: 'HARAJUKU' },
+  12: { name: 'TEPCO GRID' },
+  13: { name: 'OMOTESANDO' },
+  14: { name: 'SHIBUYA' },
+  15: { name: 'SHINJUKU STA' },
+  16: { name: 'DAIKANYAMA' },
+  18: { name: 'EBISU' },
+  19: { name: 'ROPPONGI' },
+  21: { name: 'ODAIBA' },
+  23: { name: 'SHINAGAWA' },
+  24: { name: 'AOYAMA' },
+  25: { name: 'TOKYO STATION' },
+  26: { name: 'MARUNOUCHI' },
+  27: { name: 'NIHONBASHI' },
+  28: { name: 'TOKYO WATER' },
+  29: { name: 'AKASAKA' },
+  31: { name: 'AZABU' },
+  32: { name: 'TSUKIJI' },
+  34: { name: 'SHIOMI' },
+  35: { name: 'SHINKANSEN' },
+  37: { name: 'GINZA' },
+  39: { name: 'IMPERIAL PLAZA' },
+});
+
+export const NEWYORK_BOARD = createEditionBoard({
+  1: { name: 'CHINATOWN' },
+  3: { name: 'BOWERY' },
+  5: { name: 'PENN STATION' },
+  6: { name: 'HARLEM' },
+  8: { name: 'ASTORIA' },
+  9: { name: 'BROOKLYN' },
+  11: { name: 'GREENWICH' },
+  12: { name: 'CON EDISON' },
+  13: { name: 'CHELSEA' },
+  14: { name: 'TRIBECA' },
+  15: { name: 'GRAND CENTRAL' },
+  16: { name: 'SOHO' },
+  18: { name: 'NOLITA' },
+  19: { name: 'MIDTOWN' },
+  21: { name: 'TIMES SQUARE' },
+  23: { name: 'BROADWAY' },
+  24: { name: 'HERALD SQ' },
+  25: { name: 'JFK EXPRESS' },
+  26: { name: 'UNION SQUARE' },
+  27: { name: 'FLATIRON' },
+  28: { name: 'CROTON WATER' },
+  29: { name: 'GRAMERCY' },
+  31: { name: 'WALL STREET' },
+  32: { name: 'MADISON AVE' },
+  34: { name: 'CENTRAL PARK' },
+  35: { name: 'PATH RAIL' },
+  37: { name: 'PARK AVENUE' },
+  39: { name: 'FIFTH AVENUE' },
+});
+
+export const DUBAI_BOARD = createEditionBoard({
+  1: { name: 'DEIRA CREEK' },
+  3: { name: 'AL FAHIDI' },
+  5: { name: 'DUBAI METRO' },
+  6: { name: 'KARAMA' },
+  8: { name: 'AL RIGGA' },
+  9: { name: 'SATWA' },
+  11: { name: 'JUMEIRAH' },
+  12: { name: 'DEWA POWER' },
+  13: { name: 'CITY WALK' },
+  14: { name: 'LA MER' },
+  15: { name: 'ETIHAD RAIL' },
+  16: { name: 'AL BARSHA' },
+  18: { name: 'MEDIA CITY' },
+  19: { name: 'INTERNET CITY' },
+  21: { name: 'DUBAI MARINA' },
+  23: { name: 'JBR WALK' },
+  24: { name: 'BLUEWATERS' },
+  25: { name: 'PALM MONORAIL' },
+  26: { name: 'DIFC GATE' },
+  27: { name: 'BUSINESS BAY' },
+  28: { name: 'DUBAI WATER' },
+  29: { name: 'CREEK HARBOUR' },
+  31: { name: 'EMIRATES HILLS' },
+  32: { name: 'DUBAI HILLS' },
+  34: { name: 'DOWNTOWN' },
+  35: { name: 'DXB EXPRESS' },
+  37: { name: 'PALM JUMEIRAH' },
+  39: { name: 'BURJ KHALIFA' },
+});
+
+export const PARIS_BOARD = createEditionBoard({
+  1: { name: 'BELLEVILLE' },
+  3: { name: 'RUE ST-DENIS' },
+  5: { name: 'GARE DU NORD' },
+  6: { name: 'BASTILLE' },
+  8: { name: 'RÉPUBLIQUE' },
+  9: { name: 'CANAL ST-MARTIN' },
+  11: { name: 'MONTMARTRE' },
+  12: { name: 'EDF ÉNERGIE' },
+  13: { name: 'PIGALLE' },
+  14: { name: 'OPÉRA' },
+  15: { name: 'GARE DE LYON' },
+  16: { name: 'LE MARAIS' },
+  18: { name: 'QUARTIER LATIN' },
+  19: { name: 'ST-GERMAIN' },
+  21: { name: 'LOUVRE' },
+  23: { name: 'CONCORDE' },
+  24: { name: 'VENDÔME' },
+  25: { name: 'TGV EXPRESS' },
+  26: { name: 'TROCADÉRO' },
+  27: { name: 'INVALIDES' },
+  28: { name: 'EAU DE PARIS' },
+  29: { name: 'ÉTOILE' },
+  31: { name: 'MONTAIGNE' },
+  32: { name: 'FAUBOURG' },
+  34: { name: 'LA DÉFENSE' },
+  35: { name: 'ST-LAZARE' },
+  37: { name: 'CHAMPS-ÉLYSÉES' },
+  39: { name: 'TOUR EIFFEL' },
+});
+
+export function getBoardForEdition(
+  edition?: 'classic' | 'indian' | 'london' | 'tokyo' | 'newyork' | 'dubai' | 'paris'
+) {
+  switch (edition) {
+    case 'indian':
+      return INDIAN_BOARD;
+    case 'london':
+      return LONDON_BOARD;
+    case 'tokyo':
+      return TOKYO_BOARD;
+    case 'newyork':
+      return NEWYORK_BOARD;
+    case 'dubai':
+      return DUBAI_BOARD;
+    case 'paris':
+      return PARIS_BOARD;
+    case 'classic':
+    default:
+      return STANDARD_BOARD;
+  }
 }

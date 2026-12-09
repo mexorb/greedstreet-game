@@ -1,39 +1,98 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Bot, User, Plus, Trash2, Play as PlayIcon, Sparkles } from 'lucide-react';
-import { Button, Input } from '@monopoly/ui-components';
-import { AIDifficulty, DEFAULT_RULES_CONFIG } from '@monopoly/shared';
+import { Bot, User, Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Palette, Check, Users, Copy, Link2, Lock, Unlock } from 'lucide-react';
+import { Input } from '@monopoly/ui-components';
+import { AIDifficulty, DEFAULT_RULES_CONFIG, WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
+import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
+import { RulebookModal } from '../components/RulebookModal';
+import { useAuth } from '../hooks/useAuth';
+import {
+  TAB_CLIENT_ID,
+  generateRoomCode,
+  getRoomShareUrl,
+  loadRoomRoster,
+  saveRoomRoster,
+  saveRoomMeta,
+  loadRoomMeta,
+  listRooms,
+  verifyRoomPassword,
+  openRoomChannel,
+  broadcastRoomMessage,
+  type FriendLobbyMember,
+  type RoomMeta,
+} from '../services/friendLobby';
+import { saveGameOffline } from '../services/storage';
 import {
   DEFAULT_PLAYER_COLORS,
+  PLAYER_COLOR_CATALOG,
   useGameStore,
   type LocalPlayerConfig,
 } from '../store/gameStore';
 
 export function Play() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { user } = useAuth();
   const startLocalGame = useGameStore((s) => s.startLocalGame);
+  const setActiveRoomCode = useGameStore((s) => s.setActiveRoomCode);
 
+  const initialRoom = searchParams.get('room')?.trim().toUpperCase() || '';
+  const [roomCode, setRoomCode] = useState<string>(initialRoom);
+  const [joinCodeInput, setJoinCodeInput] = useState<string>(initialRoom);
+  const [isHost, setIsHost] = useState<boolean>(false);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
+  const [showCreateRoom, setShowCreateRoom] = useState<boolean>(false);
+  const [roomVisibility, setRoomVisibility] = useState<'public' | 'private'>('public');
+  const [newRoomName, setNewRoomName] = useState<string>('');
+  const [newRoomPassword, setNewRoomPassword] = useState<string>('');
+  const [joinPasswordInput, setJoinPasswordInput] = useState<string>('');
+  const [roomError, setRoomError] = useState<string | null>(null);
+  const [publicRooms, setPublicRooms] = useState<RoomMeta[]>(() =>
+    listRooms().filter((r) => r.visibility === 'public')
+  );
+  const [friendNameInput, setFriendNameInput] = useState<string>(
+    () => user?.username || localStorage.getItem('greedstreet_player_name') || ''
+  );
+  const [joinedRoom, setJoinedRoom] = useState<boolean>(false);
+  const [roomMembers, setRoomMembers] = useState<FriendLobbyMember[]>(() =>
+    initialRoom ? loadRoomRoster(initialRoom) : []
+  );
+  const activeRoomMeta = roomCode ? loadRoomMeta(roomCode) : null;
+
+  const [boardEdition, setBoardEdition] = useState<BoardEdition>('classic');
+  const [openColorPickerIdx, setOpenColorPickerIdx] = useState<number | null>(null);
   const [players, setPlayers] = useState<LocalPlayerConfig[]>([
-    { name: 'Player 1', isAI: false, color: DEFAULT_PLAYER_COLORS[0] },
+    { name: user?.username || 'Player 1', isAI: false, color: '#10B981' },
     {
-      name: 'AI Bot 1',
+      name: 'Mr. Bot',
       isAI: true,
       aiDifficulty: AIDifficulty.MEDIUM,
-      color: DEFAULT_PLAYER_COLORS[1],
+      color: '#F59E0B',
+    },
+    {
+      name: 'Player 3',
+      isAI: true,
+      aiDifficulty: AIDifficulty.MEDIUM,
+      color: '#2563EB',
+    },
+    {
+      name: 'Player 4',
+      isAI: true,
+      aiDifficulty: AIDifficulty.MEDIUM,
+      color: '#EF4444',
     },
   ]);
 
   const [startingMoney, setStartingMoney] = useState(DEFAULT_RULES_CONFIG.startingMoney);
-  const [freeParkingJackpot, setFreeParkingJackpot] = useState(
-    DEFAULT_RULES_CONFIG.freeParkingJackpot
-  );
+  const [freeParkingJackpot, setFreeParkingJackpot] = useState(true);
+  const [freeParkingJackpotAmount, setFreeParkingJackpotAmount] = useState(500);
   const [auctionOnDecline, setAuctionOnDecline] = useState(
     DEFAULT_RULES_CONFIG.auctionOnDecline
   );
-  const [freeParkingCollectsTaxes, setFreeParkingCollectsTaxes] = useState(
-    DEFAULT_RULES_CONFIG.freeParkingCollectsTaxes
-  );
+  const [freeParkingCollectsTaxes, setFreeParkingCollectsTaxes] = useState(true);
+  const [incomeTaxMode, setIncomeTaxMode] = useState<'flat' | 'classic10Percent'>('flat');
+  const [showRulebook, setShowRulebook] = useState(false);
 
   const addPlayer = () => {
     if (players.length >= 6) return;
@@ -58,187 +117,742 @@ export function Play() {
     setPlayers(players.map((p, i) => (i === index ? { ...p, ...patch } : p)));
   };
 
+  // Subscribe to live friend room updates when a room code is active
+  useEffect(() => {
+    if (!roomCode) return;
+    setRoomMembers(loadRoomRoster(roomCode));
+
+    const unsubscribe = openRoomChannel(roomCode, async (msg) => {
+      if (msg.type === 'LOBBY_ROSTER') {
+        setRoomMembers(msg.members);
+        saveRoomRoster(roomCode, msg.members);
+      } else if (msg.type === 'JOIN_REQUEST' && isHost) {
+        setRoomMembers((prev) => {
+          const exists = prev.some((m) => m.id === msg.member.id);
+          const next = exists ? prev : [...prev, msg.member];
+          saveRoomRoster(roomCode, next);
+          broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
+          return next;
+        });
+      } else if (msg.type === 'START_GAME') {
+        await saveGameOffline(msg.gameState.id, msg.gameState);
+        setActiveRoomCode(roomCode);
+        navigate(`/game/${msg.gameId}?room=${encodeURIComponent(roomCode)}`);
+      }
+    });
+
+    return unsubscribe;
+  }, [roomCode, isHost, navigate, setActiveRoomCode]);
+
+  const handleCreateFriendRoom = () => {
+    setRoomError(null);
+    if (roomVisibility === 'private' && (!newRoomName.trim() || !newRoomPassword.trim())) {
+      setRoomError('Private rooms require both a Room Name and a Password.');
+      return;
+    }
+    const code = generateRoomCode();
+    const hostName = players[0]?.name?.trim() || user?.username || 'Host Player';
+    const meta: RoomMeta = {
+      code,
+      name: newRoomName.trim() || `${hostName}'s Table`,
+      visibility: roomVisibility,
+      password: roomVisibility === 'private' ? newRoomPassword.trim() : undefined,
+      hostName,
+      createdAt: Date.now(),
+    };
+    saveRoomMeta(meta);
+    setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
+
+    const hostMember: FriendLobbyMember = {
+      id: TAB_CLIENT_ID,
+      name: hostName,
+      color: players[0]?.color || '#10B981',
+      isHost: true,
+      joinedAt: Date.now(),
+    };
+    const nextRoster = [hostMember];
+    setRoomCode(code);
+    setJoinCodeInput(code);
+    setIsHost(true);
+    setJoinedRoom(true);
+    setShowCreateRoom(false);
+    setRoomMembers(nextRoster);
+    saveRoomRoster(code, nextRoster);
+    setSearchParams({ room: code });
+    broadcastRoomMessage(code, { type: 'LOBBY_ROSTER', members: nextRoster });
+  };
+
+  const handleJoinFriendRoom = (targetCode?: string) => {
+    setRoomError(null);
+    const cleanCode = (targetCode ?? joinCodeInput).trim().toUpperCase();
+    if (!cleanCode) return;
+
+    const meta = loadRoomMeta(cleanCode);
+    if (meta?.visibility === 'private' && !verifyRoomPassword(cleanCode, joinPasswordInput)) {
+      setRoomError('Incorrect room password. Please check with the host.');
+      return;
+    }
+
+    const myMember: FriendLobbyMember = {
+      id: TAB_CLIENT_ID,
+      name: friendNameInput.trim() || user?.username || `Friend ${roomMembers.length + 1}`,
+      color: PLAYER_COLOR_CATALOG[roomMembers.length % PLAYER_COLOR_CATALOG.length].hex,
+      isHost: false,
+      joinedAt: Date.now(),
+    };
+    const existing = loadRoomRoster(cleanCode);
+    const nextRoster = existing.some((m) => m.id === myMember.id)
+      ? existing
+      : [...existing, myMember];
+    setRoomCode(cleanCode);
+    setJoinCodeInput(cleanCode);
+    setIsHost(false);
+    setJoinedRoom(true);
+    setRoomMembers(nextRoster);
+    saveRoomRoster(cleanCode, nextRoster);
+    setSearchParams({ room: cleanCode });
+    broadcastRoomMessage(cleanCode, { type: 'JOIN_REQUEST', member: myMember });
+  };
+
+  const handleCopyShareLink = async () => {
+    if (!roomCode) return;
+    const url = getRoomShareUrl(roomCode);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      // ignore clipboard restrictions
+    }
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2200);
+  };
+
   const handleStart = async () => {
-    const gameId = await startLocalGame(players, {
+    let finalPlayers = players;
+    if (roomCode && roomMembers.length > 0) {
+      const friendHumans: LocalPlayerConfig[] = roomMembers.map((m) => ({
+        name: m.name,
+        isAI: false,
+        color: m.color,
+      }));
+      const aiFillers = players.filter((p) => p.isAI);
+      finalPlayers = [...friendHumans, ...aiFillers].slice(0, 6);
+      if (finalPlayers.length < 2) {
+        finalPlayers.push({
+          name: 'Mr. Bot',
+          isAI: true,
+          aiDifficulty: AIDifficulty.MEDIUM,
+          color: '#F59E0B',
+        });
+      }
+      setActiveRoomCode(roomCode);
+    } else {
+      setActiveRoomCode(null);
+    }
+
+    const gameId = await startLocalGame(finalPlayers, {
       startingMoney,
       freeParkingJackpot,
+      freeParkingJackpotAmount,
       auctionOnDecline,
       freeParkingCollectsTaxes,
+      incomeTaxMode,
+      boardEdition,
     });
+
+    if (roomCode) {
+      const createdState = useGameStore.getState().gameState;
+      if (createdState) {
+        broadcastRoomMessage(roomCode, {
+          type: 'START_GAME',
+          gameId,
+          gameState: createdState,
+        });
+      }
+      navigate(`/game/${gameId}?room=${encodeURIComponent(roomCode)}`);
+      return;
+    }
+
     navigate(`/game/${gameId}`);
   };
 
   return (
-    <div className="py-10 px-4">
-      <div className="max-w-3xl mx-auto space-y-6">
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-          <h1 className="font-serif text-4xl font-black text-white tracking-wide mb-2">
-            Game Setup
-          </h1>
-          <p className="text-emerald-100/75">
-            Configure 2–6 players (Pass-and-Play or AI Bots) and choose your house rules.
-          </p>
+    <div className="relative min-h-[calc(100vh-64px)] py-6 px-4 overflow-hidden">
+      <GreedStreetBackdrop />
+      <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
+
+      <div className="relative z-10 max-w-5xl mx-auto space-y-5">
+        <motion.div
+          className="flex flex-wrap items-center justify-between gap-3"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <div>
+            <h1 className="font-['Lilita_One',sans-serif] text-3xl sm:text-4xl tracking-wide text-amber-300 drop-shadow-[0_3px_0_#0f172a]">
+              GREEDSTREET MATCH SETUP
+            </h1>
+            <p className="font-['Fredoka',sans-serif] text-xs sm:text-sm text-slate-200">
+              Pick your world city, squad up (2–6 players), and roll out!
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowRulebook(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 border-2 border-white/30 border-b-4 text-white font-['Fredoka',sans-serif] text-sm font-bold shadow-lg active:translate-y-0.5 transition-all"
+            >
+              <BookOpen className="w-4 h-4 text-amber-300" />
+              Rulebook
+            </button>
+            <button
+              type="button"
+              onClick={handleStart}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 hover:brightness-105 text-slate-950 font-['Lilita_One',sans-serif] text-base tracking-wide border-2 border-slate-950 border-b-4 shadow-xl active:translate-y-0.5 transition-all"
+            >
+              <PlayIcon className="w-4 h-4 fill-current" />
+              START MATCH
+            </button>
+          </div>
         </motion.div>
 
-        {/* Players */}
-        <section className="bg-[#0b2117]/90 border border-emerald-800/50 rounded-2xl p-6 space-y-4 shadow-xl">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold text-white">
-              Players ({players.length}/6)
-            </h2>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={addPlayer}
-              disabled={players.length >= 6}
-            >
-              <Plus className="w-4 h-4 mr-1" />
-              Add Player
-            </Button>
-          </div>
-
-          <div className="space-y-3">
-            {players.map((player, index) => (
-              <div
-                key={index}
-                className="flex flex-wrap items-center gap-3 p-3.5 bg-black/25 border border-emerald-800/40 rounded-xl"
-              >
-                <span
-                  className="w-5 h-5 rounded-full border-2 border-white/80 shadow flex-shrink-0"
-                  style={{
-                    backgroundColor:
-                      player.color || DEFAULT_PLAYER_COLORS[index % DEFAULT_PLAYER_COLORS.length],
-                  }}
-                />
-                <div className="flex-1 min-w-[160px]">
-                  <Input
-                    value={player.name}
-                    onChange={(e) => updatePlayer(index, { name: e.target.value })}
-                    placeholder={`Player ${index + 1}`}
-                  />
-                </div>
-
-                <Button
-                  variant={player.isAI ? 'outline' : 'primary'}
-                  size="sm"
-                  onClick={() => updatePlayer(index, { isAI: false })}
-                >
-                  <User className="w-4 h-4 mr-1" />
-                  Human
-                </Button>
-                <Button
-                  variant={player.isAI ? 'primary' : 'outline'}
-                  size="sm"
-                  onClick={() =>
-                    updatePlayer(index, {
-                      isAI: true,
-                      aiDifficulty: player.aiDifficulty || AIDifficulty.MEDIUM,
-                    })
-                  }
-                >
-                  <Bot className="w-4 h-4 mr-1" />
-                  AI
-                </Button>
-
-                {player.isAI && (
-                  <select
-                    value={player.aiDifficulty || AIDifficulty.MEDIUM}
-                    onChange={(e) =>
-                      updatePlayer(index, {
-                        aiDifficulty: e.target.value as AIDifficulty,
-                      })
-                    }
-                    className="bg-[#071510] border border-emerald-700/60 text-white text-sm rounded-lg px-2.5 py-1.5"
-                  >
-                    <option value={AIDifficulty.EASY}>Easy</option>
-                    <option value={AIDifficulty.MEDIUM}>Medium</option>
-                    <option value={AIDifficulty.HARD}>Hard</option>
-                  </select>
-                )}
-
-                {players.length > 2 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => removePlayer(index)}
-                    aria-label="Remove player"
-                  >
-                    <Trash2 className="w-4 h-4 text-red-400" />
-                  </Button>
-                )}
+        <div className="grid lg:grid-cols-12 gap-4 items-start">
+          {/* Left: Players + Friend Multiplayer Lobby */}
+          <div className="lg:col-span-7 space-y-4">
+          {/* Multiplayer With Friends (Create Public/Private Room & Share Link) */}
+          <section className="backdrop-blur-2xl bg-[#1b223d]/80 border-2 border-sky-400/35 rounded-3xl p-4 space-y-3 shadow-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-sky-300" />
+                <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300">
+                  Play With Friends (Rooms &amp; Share Link)
+                </h2>
               </div>
-            ))}
-          </div>
-        </section>
-
-        {/* House Rules */}
-        <section className="bg-[#0b2117]/90 border border-emerald-800/50 rounded-2xl p-6 space-y-4 shadow-xl">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-amber-300" />
-            <h2 className="text-xl font-bold text-white">House Rules</h2>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div className="bg-black/25 border border-emerald-800/40 rounded-xl p-4">
-              <label className="block text-sm font-medium text-emerald-100 mb-2">
-                Starting Money ($)
-              </label>
-              <Input
-                type="number"
-                value={startingMoney}
-                min={500}
-                max={5000}
-                step={100}
-                onChange={(e) => setStartingMoney(Number(e.target.value) || 1500)}
-              />
+              {!roomCode ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoomError(null);
+                    setShowCreateRoom((prev) => !prev);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-sky-400 to-blue-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-blue-700 shadow hover:brightness-105 whitespace-nowrap"
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                  {showCreateRoom ? 'Close' : 'Create Room'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 border border-emerald-300 text-emerald-200 font-['Fredoka',sans-serif] text-xs font-bold whitespace-nowrap"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  {copiedLink ? 'Link Copied!' : `Copy Link (${roomCode})`}
+                </button>
+              )}
             </div>
 
-            <label className="flex items-center justify-between bg-black/25 border border-emerald-800/40 rounded-xl p-4 cursor-pointer">
-              <div>
-                <p className="font-medium text-white">Free Parking Jackpot</p>
-                <p className="text-xs text-emerald-200/70">Collect taxes &amp; fines on Free Parking</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={freeParkingJackpot}
-                onChange={(e) => setFreeParkingJackpot(e.target.checked)}
-                className="w-5 h-5 accent-red-600"
-              />
-            </label>
+            {roomError && (
+              <p className="text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-400/40 rounded-xl px-3 py-1.5">
+                {roomError}
+              </p>
+            )}
 
-            <label className="flex items-center justify-between bg-black/25 border border-emerald-800/40 rounded-xl p-4 cursor-pointer">
-              <div>
-                <p className="font-medium text-white">Auction on Decline</p>
-                <p className="text-xs text-emerald-200/70">Auction unbought properties</p>
-              </div>
-              <input
-                type="checkbox"
-                checked={auctionOnDecline}
-                onChange={(e) => setAuctionOnDecline(e.target.checked)}
-                className="w-5 h-5 accent-red-600"
-              />
-            </label>
+            {!roomCode && showCreateRoom && (
+              <div className="bg-black/30 border border-sky-400/35 rounded-2xl p-3 space-y-2.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoomVisibility('public');
+                      setRoomError(null);
+                    }}
+                    className={`py-1.5 px-3 rounded-full font-['Fredoka',sans-serif] text-xs font-bold flex items-center justify-center gap-1.5 border transition-all ${
+                      roomVisibility === 'public'
+                        ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
+                        : 'bg-white/10 text-slate-200 border-white/15'
+                    }`}
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    Public (Open)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoomVisibility('private');
+                      setRoomError(null);
+                    }}
+                    className={`py-1.5 px-3 rounded-full font-['Fredoka',sans-serif] text-xs font-bold flex items-center justify-center gap-1.5 border transition-all ${
+                      roomVisibility === 'private'
+                        ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                        : 'bg-white/10 text-slate-200 border-white/15'
+                    }`}
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    Private (Name + Pass)
+                  </button>
+                </div>
 
-            <label className="flex items-center justify-between bg-black/25 border border-emerald-800/40 rounded-xl p-4 cursor-pointer">
-              <div>
-                <p className="font-medium text-white">Free Parking Taxes</p>
-                <p className="text-xs text-emerald-200/70">Add paid taxes into Free Parking pool</p>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={newRoomName}
+                    onChange={(e) => setNewRoomName(e.target.value)}
+                    placeholder={
+                      roomVisibility === 'private'
+                        ? 'Private Room Name (Required)'
+                        : 'Room Name (Optional)'
+                    }
+                    className="flex-1 min-w-[150px] px-3.5 py-1.5 rounded-full bg-black/35 border border-white/20 text-white text-xs focus:outline-none focus:border-sky-400"
+                  />
+                  {roomVisibility === 'private' && (
+                    <input
+                      type="password"
+                      value={newRoomPassword}
+                      onChange={(e) => setNewRoomPassword(e.target.value)}
+                      placeholder="Room Password (Required)"
+                      className="flex-1 min-w-[150px] px-3.5 py-1.5 rounded-full bg-black/35 border border-amber-300/40 text-white text-xs focus:outline-none focus:border-amber-300"
+                    />
+                  )}
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleCreateFriendRoom}
+                    className="px-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-green-700"
+                  >
+                    Launch {roomVisibility === 'private' ? 'Private' : 'Public'} Room
+                  </button>
+                </div>
               </div>
-              <input
-                type="checkbox"
-                checked={freeParkingCollectsTaxes}
-                onChange={(e) => setFreeParkingCollectsTaxes(e.target.checked)}
-                className="w-5 h-5 accent-red-600"
-              />
-            </label>
+            )}
+
+            {!roomCode ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={joinCodeInput}
+                    onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                    placeholder="Room code (e.g. GR-4F8K)"
+                    className="flex-1 min-w-[150px] px-3.5 py-1.5 rounded-full bg-black/30 border border-white/20 text-white font-['Fredoka',sans-serif] text-xs focus:outline-none focus:border-sky-400"
+                  />
+                  {loadRoomMeta(joinCodeInput.trim().toUpperCase())?.visibility === 'private' && (
+                    <input
+                      type="password"
+                      value={joinPasswordInput}
+                      onChange={(e) => setJoinPasswordInput(e.target.value)}
+                      placeholder="Room Password"
+                      className="w-36 px-3.5 py-1.5 rounded-full bg-black/35 border border-amber-300/40 text-white text-xs"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleJoinFriendRoom()}
+                    className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white font-['Fredoka',sans-serif] text-xs font-bold whitespace-nowrap"
+                  >
+                    Join Room
+                  </button>
+                </div>
+
+                {publicRooms.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[10px] font-bold uppercase text-slate-400">
+                      Open Public Rooms:
+                    </span>
+                    {publicRooms.slice(0, 4).map((rm) => (
+                      <button
+                        key={rm.code}
+                        type="button"
+                        onClick={() => handleJoinFriendRoom(rm.code)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/40 text-[11px] font-bold text-emerald-200"
+                      >
+                        <Unlock className="w-3 h-3" />
+                        {rm.name} ({rm.code})
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2.5 bg-black/25 border border-white/15 rounded-2xl p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-white flex items-center gap-1.5">
+                    {activeRoomMeta?.visibility === 'private' ? (
+                      <Lock className="w-3.5 h-3.5 text-amber-300" />
+                    ) : (
+                      <Unlock className="w-3.5 h-3.5 text-emerald-300" />
+                    )}
+                    {activeRoomMeta?.name || `Room ${roomCode}`}
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-slate-200 uppercase">
+                      {activeRoomMeta?.visibility ?? 'public'}
+                    </span>
+                  </span>
+                  <span className="text-slate-300">
+                    Link:{' '}
+                    <code className="text-amber-300 font-bold break-all">
+                      {getRoomShareUrl(roomCode)}
+                    </code>
+                  </span>
+                </div>
+
+                {!joinedRoom && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <input
+                      type="text"
+                      value={friendNameInput}
+                      onChange={(e) => setFriendNameInput(e.target.value)}
+                      placeholder="Your Name to Join"
+                      className="flex-1 min-w-[140px] px-3 py-1.5 rounded-full bg-black/40 border border-white/25 text-white text-xs"
+                    />
+                    {activeRoomMeta?.visibility === 'private' && (
+                      <input
+                        type="password"
+                        value={joinPasswordInput}
+                        onChange={(e) => setJoinPasswordInput(e.target.value)}
+                        placeholder="Enter Room Password"
+                        className="flex-1 min-w-[140px] px-3 py-1.5 rounded-full bg-black/40 border border-amber-300/45 text-white text-xs"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleJoinFriendRoom(roomCode)}
+                      className="px-4 py-1.5 rounded-full bg-emerald-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold"
+                    >
+                      Join as Friend
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {roomMembers.map((m) => (
+                    <span
+                      key={m.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-white"
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-white"
+                        style={{ backgroundColor: m.color }}
+                      />
+                      {m.name} {m.isHost ? '(Host)' : ''}
+                    </span>
+                  ))}
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Friends opening your share link in another tab/window sync live into this lobby and game.
+                </p>
+              </div>
+            )}
+          </section>
+
+          <section className="backdrop-blur-2xl bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h2 className="font-['Fredoka',sans-serif] text-base font-bold uppercase tracking-wider text-amber-300">
+                Players ({players.length}/6)
+              </h2>
+              <button
+                type="button"
+                onClick={addPlayer}
+                disabled={players.length >= 6}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 disabled:opacity-40 border border-amber-300/60 border-b-2 text-amber-200 font-['Fredoka',sans-serif] text-xs font-bold transition-all"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Player
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {players.map((player, index) => {
+                const activeHex =
+                  player.color || DEFAULT_PLAYER_COLORS[index % DEFAULT_PLAYER_COLORS.length];
+                const isPickerOpen = openColorPickerIdx === index;
+                return (
+                <div
+                  key={index}
+                  className="relative flex flex-wrap items-center gap-2 p-2.5 bg-black/25 border border-white/15 rounded-2xl"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenColorPickerIdx(isPickerOpen ? null : index)}
+                    title="Choose pawn color"
+                    aria-label={`Choose pawn color for ${player.name || `Player ${index + 1}`}`}
+                    className="w-8 h-8 rounded-full border-2 border-white shadow-[0_0_0_2px_#0f172a] flex-shrink-0 flex items-center justify-center hover:scale-110 transition-transform"
+                    style={{ backgroundColor: activeHex }}
+                  >
+                    <Palette className="w-3.5 h-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)]" />
+                  </button>
+
+                  {isPickerOpen && (
+                    <div className="absolute left-2 top-12 z-30 w-64 p-3 rounded-2xl bg-[#11162b]/95 backdrop-blur-2xl border-2 border-amber-300/70 shadow-2xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-['Fredoka',sans-serif] text-xs font-bold text-amber-200">
+                          Pick Pawn Color
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setOpenColorPickerIdx(null)}
+                          className="text-[11px] font-bold text-slate-300 hover:text-white px-2 py-0.5 rounded-full bg-white/10"
+                        >
+                          Done
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-6 gap-2">
+                        {PLAYER_COLOR_CATALOG.map((swatch) => {
+                          const isSelected = activeHex.toLowerCase() === swatch.hex.toLowerCase();
+                          const takenBy = players.find(
+                            (p, pi) => pi !== index && p.color?.toLowerCase() === swatch.hex.toLowerCase()
+                          );
+                          return (
+                            <button
+                              key={swatch.hex}
+                              type="button"
+                              title={takenBy ? `${swatch.name} (Used by ${takenBy.name})` : swatch.name}
+                              onClick={() => {
+                                updatePlayer(index, { color: swatch.hex });
+                                setOpenColorPickerIdx(null);
+                              }}
+                              className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-transform hover:scale-110 ${
+                                isSelected
+                                  ? 'border-white ring-2 ring-amber-300 scale-110'
+                                  : takenBy
+                                    ? 'border-white/40 opacity-55'
+                                    : 'border-white/80'
+                              }`}
+                              style={{ backgroundColor: swatch.hex }}
+                            >
+                              {isSelected && <Check className="w-4 h-4 text-white drop-shadow" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <label className="flex items-center justify-between pt-1.5 border-t border-white/10 cursor-pointer">
+                        <span className="font-['Fredoka',sans-serif] text-[11px] text-slate-300">
+                          Custom Color
+                        </span>
+                        <input
+                          type="color"
+                          value={activeHex}
+                          onChange={(e) => updatePlayer(index, { color: e.target.value })}
+                          className="w-8 h-6 rounded cursor-pointer bg-transparent border-0"
+                        />
+                      </label>
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-[130px]">
+                    <Input
+                      value={player.name}
+                      onChange={(e) => updatePlayer(index, { name: e.target.value })}
+                      placeholder={`Player ${index + 1}`}
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => updatePlayer(index, { isAI: false })}
+                      className={`px-3 py-1.5 rounded-full text-xs font-['Fredoka',sans-serif] font-bold flex items-center gap-1 border-b-2 transition-all ${
+                        !player.isAI
+                          ? 'bg-emerald-500 border-emerald-700 text-white shadow'
+                          : 'bg-white/10 border-white/15 text-slate-300'
+                      }`}
+                    >
+                      <User className="w-3.5 h-3.5" />
+                      Human
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePlayer(index, {
+                          isAI: true,
+                          aiDifficulty: player.aiDifficulty || AIDifficulty.MEDIUM,
+                        })
+                      }
+                      className={`px-3 py-1.5 rounded-full text-xs font-['Fredoka',sans-serif] font-bold flex items-center gap-1 border-b-2 transition-all ${
+                        player.isAI
+                          ? 'bg-sky-500 border-sky-700 text-white shadow'
+                          : 'bg-white/10 border-white/15 text-slate-300'
+                      }`}
+                    >
+                      <Bot className="w-3.5 h-3.5" />
+                      AI
+                    </button>
+                  </div>
+
+                  {player.isAI && (
+                    <select
+                      value={player.aiDifficulty || AIDifficulty.MEDIUM}
+                      onChange={(e) =>
+                        updatePlayer(index, {
+                          aiDifficulty: e.target.value as AIDifficulty,
+                        })
+                      }
+                      className="bg-slate-900 border border-white/25 text-white text-xs rounded-lg px-2 py-1.5"
+                    >
+                      <option value={AIDifficulty.EASY}>Easy</option>
+                      <option value={AIDifficulty.MEDIUM}>Medium</option>
+                      <option value={AIDifficulty.HARD}>Hard</option>
+                    </select>
+                  )}
+
+                  {players.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => removePlayer(index)}
+                      aria-label="Remove player"
+                      className="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                );
+              })}
+            </div>
+          </section>
           </div>
-        </section>
 
-        <div className="flex justify-end">
-          <Button size="xl" onClick={handleStart}>
-            <PlayIcon className="w-5 h-5 mr-2 fill-current" />
-            Start Monopoly Game
-          </Button>
+          {/* Right: Board Edition Theme + Compact House Rules */}
+          <div className="lg:col-span-5 space-y-4">
+            <section className="backdrop-blur-2xl bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-2xl">
+              <div className="flex items-center gap-2">
+                <Globe2 className="w-4 h-4 text-sky-300" />
+                <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300">
+                  Board Theme / Edition
+                </h2>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {WORLD_EDITIONS.map((ed) => (
+                  <button
+                    key={ed.id}
+                    type="button"
+                    onClick={() => setBoardEdition(ed.id)}
+                    className={`p-2.5 rounded-2xl border-2 text-left transition-all ${
+                      boardEdition === ed.id
+                        ? 'bg-gradient-to-br from-sky-500/40 to-amber-500/35 border-amber-300 ring-2 ring-amber-300/40'
+                        : 'bg-black/25 border-white/15 hover:bg-white/10'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 mb-0.5">
+                      <span className="text-sm leading-none">{ed.flag}</span>
+                      <p className="font-['Fredoka',sans-serif] text-xs font-bold text-white truncate">{ed.label}</p>
+                    </div>
+                    <p className="text-[10px] text-slate-300 truncate">{ed.subtitle}</p>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="backdrop-blur-2xl bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-2.5 shadow-2xl">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                <h2 className="text-sm font-extrabold uppercase tracking-wider text-amber-300">
+                  House Rules
+                </h2>
+              </div>
+
+              <div className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-3 py-2">
+                <span className="text-xs font-semibold text-slate-200">Starting Cash</span>
+                <div className="w-24">
+                  <Input
+                    type="number"
+                    value={startingMoney}
+                    min={500}
+                    max={5000}
+                    step={100}
+                    onChange={(e) => setStartingMoney(Number(e.target.value) || 1500)}
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-2xl px-3.5 py-2.5 cursor-pointer">
+                <span className="font-['Fredoka',sans-serif] text-xs font-semibold text-slate-200">Free Parking Jackpot</span>
+                <input
+                  type="checkbox"
+                  checked={freeParkingJackpot}
+                  onChange={(e) => setFreeParkingJackpot(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-500"
+                />
+              </label>
+
+              {freeParkingJackpot && (
+                <div className="bg-black/30 border border-amber-300/30 rounded-2xl px-3.5 py-2.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-['Fredoka',sans-serif] text-xs font-semibold text-amber-200">
+                      Starting Jackpot Pot
+                    </span>
+                    <span className="text-xs font-extrabold text-amber-300">
+                      ${freeParkingJackpotAmount}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[0, 250, 500, 1000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setFreeParkingJackpotAmount(amt)}
+                        className={`py-1.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${
+                          freeParkingJackpotAmount === amt
+                            ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                            : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
+                        }`}
+                      >
+                        {amt === 0 ? '$0' : `$${amt}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
+                <span className="text-xs font-semibold text-slate-200">Auction on Decline</span>
+                <input
+                  type="checkbox"
+                  checked={auctionOnDecline}
+                  onChange={(e) => setAuctionOnDecline(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-500"
+                />
+              </label>
+
+              <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
+                <span className="text-xs font-semibold text-slate-200">Taxes to Free Parking</span>
+                <input
+                  type="checkbox"
+                  checked={freeParkingCollectsTaxes}
+                  onChange={(e) => setFreeParkingCollectsTaxes(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-500"
+                />
+              </label>
+
+              <div className="bg-black/25 border border-white/15 rounded-2xl px-3.5 py-2.5 space-y-1.5">
+                <span className="block font-['Fredoka',sans-serif] text-xs font-semibold text-slate-200">
+                  Income Tax Rule (Paid to Bank)
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setIncomeTaxMode('flat')}
+                    className={`py-1.5 px-2 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${
+                      incomeTaxMode === 'flat'
+                        ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
+                        : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
+                    }`}
+                  >
+                    Official Flat $200
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIncomeTaxMode('classic10Percent')}
+                    className={`py-1.5 px-2 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${
+                      incomeTaxMode === 'classic10Percent'
+                        ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                        : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
+                    }`}
+                  >
+                    Classic 10% Worth
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
       </div>
     </div>

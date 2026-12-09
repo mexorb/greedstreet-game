@@ -1,33 +1,35 @@
-// Authentic Monopoly Board Components
+// GREEDSTREET - Exact 1990s Painted 2.5D Board Components
 
-import React, { useMemo } from 'react';
-import { motion } from 'framer-motion';
+import React, { useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Dice1,
-  Dice2,
-  Dice3,
-  Dice4,
-  Dice5,
-  Dice6,
-  Lock,
-  Train,
-  Zap,
+  Lightbulb,
   Droplets,
-  HelpCircle,
-  Package,
-  Car,
   Gem,
   Coins,
   ArrowLeft,
   ShieldAlert,
+  RotateCcw,
+  Sparkles,
+  Car,
 } from 'lucide-react';
 import type { Property, Player, GameState, PropertyGroup, UUID } from '@monopoly/shared';
 import {
   PropertyType as PropertyTypeEnum,
   PropertyGroup as PropertyGroupEnum,
+  WORLD_EDITIONS,
   formatMoney,
 } from '@monopoly/shared';
+import {
+  CubeDice3D,
+  MiniHouse3D,
+  MiniHotel3D,
+  TreasureChestSVG,
+  SteamTrainSVG,
+} from './greedstreet-art';
 import './board.css';
+
+export type FlippedBoardCardType = 'chance' | 'communityChest' | 'incomeTax' | 'luxuryTax';
 
 interface BoardProps {
   gameState: GameState;
@@ -36,26 +38,44 @@ interface BoardProps {
   onActionClick?: (action: string, data?: unknown) => void;
   highlightedProperties?: UUID[];
   showAnimations?: boolean;
+  diceRolling?: boolean;
+  floatingCashEvents?: { id: string; text: string }[];
+  externalFlippedDeck?: FlippedBoardCardType | null;
+  onFlippedDeckChange?: (deck: FlippedBoardCardType | null) => void;
+  animatedPositions?: Record<string, number>;
+  canRollDice?: boolean;
+  canEndTurn?: boolean;
+  isMyTurn?: boolean;
+  boardNotification?: { id: string; text: string; tone: 'chance' | 'chest' | 'tax' } | null;
+  activeRentAlert?: {
+    id: string;
+    propertyId: UUID;
+    boardPosition: number;
+    visitorName: string;
+    ownerName: string;
+    amount: number;
+  } | null;
+  onDismissRentAlert?: () => void;
 }
 
 const GROUP_COLORS: Record<PropertyGroup, string> = {
-  [PropertyGroupEnum.BROWN]: '#8B4513',
-  [PropertyGroupEnum.LIGHT_BLUE]: '#7CC9F2',
-  [PropertyGroupEnum.PINK]: '#D93870',
-  [PropertyGroupEnum.ORANGE]: '#F28C28',
-  [PropertyGroupEnum.RED]: '#D92B2B',
-  [PropertyGroupEnum.YELLOW]: '#F2D024',
-  [PropertyGroupEnum.GREEN]: '#1E8E4E',
-  [PropertyGroupEnum.DARK_BLUE]: '#1E3A8A',
-  [PropertyGroupEnum.RAILROAD]: '#1F2937',
-  [PropertyGroupEnum.UTILITY]: '#475569',
+  [PropertyGroupEnum.BROWN]: '#7C3F1D',
+  [PropertyGroupEnum.LIGHT_BLUE]: '#38BDF8',
+  [PropertyGroupEnum.PINK]: '#EC4899',
+  [PropertyGroupEnum.ORANGE]: '#F97316',
+  [PropertyGroupEnum.RED]: '#EF4444',
+  [PropertyGroupEnum.YELLOW]: '#FACC15',
+  [PropertyGroupEnum.GREEN]: '#22C55E',
+  [PropertyGroupEnum.DARK_BLUE]: '#1D6FB8',
+  [PropertyGroupEnum.RAILROAD]: '#0F172A',
+  [PropertyGroupEnum.UTILITY]: '#0EA5E9',
 };
 
 const GROUP_TEXT_COLORS: Record<PropertyGroup, string> = {
   [PropertyGroupEnum.BROWN]: '#FFFFFF',
   [PropertyGroupEnum.LIGHT_BLUE]: '#0F172A',
   [PropertyGroupEnum.PINK]: '#FFFFFF',
-  [PropertyGroupEnum.ORANGE]: '#0F172A',
+  [PropertyGroupEnum.ORANGE]: '#FFFFFF',
   [PropertyGroupEnum.RED]: '#FFFFFF',
   [PropertyGroupEnum.YELLOW]: '#0F172A',
   [PropertyGroupEnum.GREEN]: '#FFFFFF',
@@ -63,6 +83,71 @@ const GROUP_TEXT_COLORS: Record<PropertyGroup, string> = {
   [PropertyGroupEnum.RAILROAD]: '#FFFFFF',
   [PropertyGroupEnum.UTILITY]: '#FFFFFF',
 };
+
+function getContrastTextColor(hex: string): string {
+  const cleaned = hex.replace('#', '');
+  if (cleaned.length !== 6) return '#ffffff';
+  const r = parseInt(cleaned.slice(0, 2), 16);
+  const g = parseInt(cleaned.slice(2, 4), 16);
+  const b = parseInt(cleaned.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.68 ? '#0f172a' : '#ffffff';
+}
+
+/**
+ * Exact (x%, y%) center coordinates inside the 1.55fr + 9*1fr + 1.55fr grid (total 12.1 units)
+ * so persistent overlay pawns glide smoothly from space to space without DOM unmounting.
+ */
+function getTokenBoardPercent(
+  pos: number,
+  inJail: boolean,
+  stackIndex: number,
+  stackTotal: number
+): { xPct: number; yPct: number } {
+  const TOTAL = 12.1;
+  const CORNER_CENTER = 0.775;
+  const cornerLow = (CORNER_CENTER / TOTAL) * 100; // ~6.40%
+  const cornerHigh = 100 - cornerLow; // ~93.60%
+  const slotPct = (slot: number) => ((1.55 + (slot - 0.5)) / TOTAL) * 100;
+
+  let xPct = cornerHigh;
+  let yPct = cornerHigh;
+
+  if (pos === 0) {
+    xPct = cornerHigh;
+    yPct = cornerHigh;
+  } else if (pos > 0 && pos < 10) {
+    xPct = slotPct(10 - pos);
+    yPct = cornerHigh;
+  } else if (pos === 10) {
+    xPct = inJail ? cornerLow + 1.2 : cornerLow - 1.6;
+    yPct = inJail ? cornerHigh - 1.2 : cornerHigh + 1.8;
+  } else if (pos > 10 && pos < 20) {
+    xPct = cornerLow;
+    yPct = slotPct(20 - pos);
+  } else if (pos === 20) {
+    xPct = cornerLow;
+    yPct = cornerLow;
+  } else if (pos > 20 && pos < 30) {
+    xPct = slotPct(pos - 20);
+    yPct = cornerLow;
+  } else if (pos === 30) {
+    xPct = cornerHigh;
+    yPct = cornerLow;
+  } else {
+    xPct = cornerHigh;
+    yPct = slotPct(pos - 30);
+  }
+
+  if (stackTotal > 1) {
+    const angle = (stackIndex / stackTotal) * Math.PI * 2 - Math.PI / 4;
+    const radius = stackTotal > 3 ? 1.55 : 1.2;
+    xPct += Math.cos(angle) * radius;
+    yPct += Math.sin(angle) * radius;
+  }
+
+  return { xPct, yPct };
+}
 
 type BoardEdge = 'bottom' | 'left' | 'top' | 'right' | 'corner';
 
@@ -81,29 +166,39 @@ function getGridPlacement(pos: number): {
   return { gridColumn: 11, gridRow: 1 + (pos - 30), edge: 'right' };
 }
 
-function getSpecialIcon(property: Property) {
+function getSpecialIcon(property: Property, edge: BoardEdge) {
   const name = property.name.toLowerCase();
   if (property.type === PropertyTypeEnum.RAILROAD) {
-    return <Train className="space-icon space-icon-railroad" size={16} />;
+    return <SteamTrainSVG size={20} />;
   }
   if (property.type === PropertyTypeEnum.UTILITY) {
-    return name.includes('electric') ? (
-      <Zap className="space-icon space-icon-electric" size={16} />
+    return name.includes('power') || name.includes('electric') ? (
+      <Lightbulb className="space-icon space-icon-electric" size={18} />
     ) : (
-      <Droplets className="space-icon space-icon-water" size={16} />
+      <Droplets className="space-icon space-icon-water" size={17} />
     );
   }
   if (name.includes('chance')) {
-    return <HelpCircle className="space-icon space-icon-chance" size={18} />;
+    const colorClass =
+      edge === 'bottom'
+        ? 'text-pink-600'
+        : edge === 'top'
+          ? 'text-sky-600'
+          : 'text-orange-500';
+    return (
+      <span className={`font-['Lilita_One',sans-serif] text-xl leading-none ${colorClass}`}>
+        ?
+      </span>
+    );
   }
   if (name.includes('community')) {
-    return <Package className="space-icon space-icon-chest" size={16} />;
+    return <TreasureChestSVG size={20} />;
   }
   if (name.includes('luxury')) {
-    return <Gem className="space-icon space-icon-tax" size={16} />;
+    return <Gem className="space-icon space-icon-tax" size={17} />;
   }
   if (name.includes('income')) {
-    return <Coins className="space-icon space-icon-tax" size={16} />;
+    return <Coins className="space-icon space-icon-tax" size={17} />;
   }
   return null;
 }
@@ -111,47 +206,26 @@ function getSpecialIcon(property: Property) {
 interface BoardTileProps {
   property: Property;
   edge: BoardEdge;
-  playersOnSpace: Player[];
   allPlayers: Player[];
-  currentPlayerId: UUID;
   freeParkingJackpot: number;
   highlighted: boolean;
+  isStanding: boolean;
   onClick: () => void;
 }
 
 const BoardTile: React.FC<BoardTileProps> = ({
   property,
   edge,
-  playersOnSpace,
   allPlayers,
-  currentPlayerId,
   freeParkingJackpot,
   highlighted,
+  isStanding,
   onClick,
 }) => {
   const owner = property.ownerId
     ? allPlayers.find((p) => p.id === property.ownerId)
     : undefined;
   const groupColor = property.group ? GROUP_COLORS[property.group] : undefined;
-
-  const renderTokens = () =>
-    playersOnSpace.length > 0 && (
-      <div className="tile-tokens">
-        {playersOnSpace.map((player) => (
-          <motion.div
-            key={player.id}
-            className={`tile-token ${player.id === currentPlayerId ? 'is-active' : ''}`}
-            style={{ backgroundColor: player.color }}
-            title={`${player.name} (${formatMoney(player.money)})`}
-            initial={{ scale: 0.6 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-          >
-            {player.name.charAt(0).toUpperCase()}
-          </motion.div>
-        ))}
-      </div>
-    );
 
   // Corner spaces
   if (edge === 'corner') {
@@ -160,28 +234,33 @@ const BoardTile: React.FC<BoardTileProps> = ({
       <button
         type="button"
         onClick={onClick}
-        className={`monopoly-tile is-corner corner-${pos} ${highlighted ? 'is-highlighted' : ''}`}
+        className={`monopoly-tile is-corner corner-${pos} ${highlighted ? 'is-highlighted' : ''} ${
+          isStanding ? 'is-standing' : ''
+        }`}
       >
         {pos === 0 && (
           <div className="corner-content corner-go">
             <span className="corner-sub">COLLECT $200</span>
             <span className="corner-go-title">GO</span>
-            <ArrowLeft className="corner-go-arrow" size={20} />
+            <ArrowLeft className="corner-go-arrow" size={20} strokeWidth={3} />
           </div>
         )}
         {pos === 10 && (
           <div className="corner-content corner-jail">
+            <span className="jail-side-label">JUST</span>
             <div className="jail-box">
-              <Lock size={14} />
-              <span>IN JAIL</span>
+              <div className="jail-bars-overlay" />
+              <span className="relative z-10 text-[9px] font-black">IN JAIL</span>
             </div>
-            <span className="jail-visiting">JUST VISITING</span>
+            <span className="jail-visiting">VISITING</span>
           </div>
         )}
         {pos === 20 && (
           <div className="corner-content corner-parking">
             <span className="corner-sub">FREE</span>
-            <Car size={20} className="corner-parking-icon" />
+            <div className="w-7 h-7 rounded-lg bg-rose-500 border-2 border-slate-950 flex items-center justify-center shadow-sm">
+              <Car size={16} className="text-white" />
+            </div>
             <span className="corner-sub">PARKING</span>
             {freeParkingJackpot > 0 && (
               <span className="jackpot-pill">{formatMoney(freeParkingJackpot)}</span>
@@ -191,11 +270,12 @@ const BoardTile: React.FC<BoardTileProps> = ({
         {pos === 30 && (
           <div className="corner-content corner-gotojail">
             <span className="corner-sub">GO TO</span>
-            <ShieldAlert size={20} className="corner-gotojail-icon" />
+            <div className="w-7 h-7 rounded-lg bg-blue-600 border-2 border-slate-950 flex items-center justify-center shadow-sm">
+              <ShieldAlert size={16} className="text-white" />
+            </div>
             <span className="corner-sub">JAIL</span>
           </div>
         )}
-        {renderTokens()}
       </button>
     );
   }
@@ -208,19 +288,49 @@ const BoardTile: React.FC<BoardTileProps> = ({
       onClick={onClick}
       className={`monopoly-tile edge-${edge} ${property.isMortgaged ? 'is-mortgaged' : ''} ${
         highlighted ? 'is-highlighted' : ''
-      }`}
+      } ${isStanding ? 'is-standing' : ''}`}
     >
-      {/* Color Band for Streets */}
+      {/* Bold Color Header with Crisp Wobble 2.5D Mini Houses / Hotel */}
       {isStreet && groupColor && (
         <div className="tile-color-bar" style={{ backgroundColor: groupColor }}>
           {property.houses > 0 && (
-            <div className="tile-buildings">
+            <div
+              className="tile-buildings"
+              title={property.houses === 5 ? 'Hotel / Motel' : `${property.houses} House(s)`}
+            >
               {property.houses === 5 ? (
-                <span className="tile-hotel" title="Hotel" />
+                <motion.span
+                  key={`hotel-${property.id}`}
+                  className="building-pop-wobble inline-flex items-center justify-center"
+                  initial={{ scale: 0.2, y: -14, rotate: -14 }}
+                  animate={{
+                    scale: [0.3, 1.4, 0.88, 1.12, 1],
+                    y: [-14, 0, -4, 0],
+                    rotate: [-14, 12, -8, 4, 0],
+                  }}
+                  transition={{ duration: 0.62, ease: 'easeOut' }}
+                >
+                  <MiniHotel3D size={16} />
+                </motion.span>
               ) : (
-                Array.from({ length: property.houses }, (_, idx) => (
-                  <span key={idx} className="tile-house" title="House" />
-                ))
+                <motion.span
+                  key={`houses-${property.id}-${property.houses}`}
+                  className="building-pop-wobble tile-house-row"
+                  initial={{ scale: 0.2, y: -12, rotate: -10 }}
+                  animate={{
+                    scale: [0.35, 1.32, 0.9, 1.08, 1],
+                    y: [-12, 0, -4, 0],
+                    rotate: [-10, 8, -5, 2, 0],
+                  }}
+                  transition={{ duration: 0.52, ease: 'easeOut' }}
+                >
+                  {Array.from({ length: property.houses }, (_, idx) => (
+                    <MiniHouse3D
+                      key={idx}
+                      size={property.houses >= 4 ? 10 : property.houses === 3 ? 12 : 13}
+                    />
+                  ))}
+                </motion.span>
               )}
             </div>
           )}
@@ -239,16 +349,19 @@ const BoardTile: React.FC<BoardTileProps> = ({
       <div className="tile-inner">
         <span className="tile-name">{property.name}</span>
 
-        {!isStreet && <div className="tile-icon-wrap">{getSpecialIcon(property)}</div>}
+        {!isStreet && <div className="tile-icon-wrap">{getSpecialIcon(property, edge)}</div>}
 
-        {property.price > 0 && (
+        {property.price > 0 ? (
           <span className="tile-price">{formatMoney(property.price)}</span>
+        ) : (
+          property.landmark &&
+          (property.name.includes('TAX') ? (
+            <span className="tile-tax-amount">{property.landmark}</span>
+          ) : null)
         )}
 
         {property.isMortgaged && <span className="tile-mortgaged-tag">MORTGAGED</span>}
       </div>
-
-      {renderTokens()}
     </button>
   );
 };
@@ -257,8 +370,34 @@ export const Board: React.FC<BoardProps> = ({
   gameState,
   currentPlayer,
   onPropertyClick,
+  onActionClick,
   highlightedProperties = [],
+  diceRolling = false,
+  floatingCashEvents = [],
+  externalFlippedDeck,
+  onFlippedDeckChange,
+  animatedPositions,
+  canRollDice = false,
+  canEndTurn = false,
+  isMyTurn = true,
+  boardNotification = null,
+  activeRentAlert = null,
+  onDismissRentAlert,
 }) => {
+  const [internalFlippedDeck, setInternalFlippedDeck] =
+    useState<FlippedBoardCardType | null>(null);
+
+  const flippedDeck =
+    externalFlippedDeck !== undefined ? externalFlippedDeck : internalFlippedDeck;
+
+  const setFlippedDeck = (deck: FlippedBoardCardType | null) => {
+    if (onFlippedDeckChange) {
+      onFlippedDeckChange(deck);
+    } else {
+      setInternalFlippedDeck(deck);
+    }
+  };
+
   const placedSpaces = useMemo(
     () =>
       gameState.board.map((property) => ({
@@ -268,50 +407,250 @@ export const Board: React.FC<BoardProps> = ({
     [gameState.board]
   );
 
+  const handleTileClick = (property: Property) => {
+    const lower = property.name.toLowerCase();
+    if (lower.includes('community chest')) {
+      setFlippedDeck(flippedDeck === 'communityChest' ? null : 'communityChest');
+      return;
+    }
+    if (lower.includes('chance')) {
+      setFlippedDeck(flippedDeck === 'chance' ? null : 'chance');
+      return;
+    }
+    if (lower.includes('income tax')) {
+      setFlippedDeck(flippedDeck === 'incomeTax' ? null : 'incomeTax');
+      return;
+    }
+    if (lower.includes('luxury tax')) {
+      setFlippedDeck(flippedDeck === 'luxuryTax' ? null : 'luxuryTax');
+      return;
+    }
+    onPropertyClick?.(property);
+  };
+
+  const activeDeckCard =
+    flippedDeck === 'chance'
+      ? (gameState.chanceDiscard[gameState.chanceDiscard.length - 1] ?? gameState.chanceDeck[0])
+      : flippedDeck === 'communityChest'
+        ? (gameState.communityChestDiscard[gameState.communityChestDiscard.length - 1] ??
+          gameState.communityChestDeck[0])
+        : null;
+
+  const die1 = gameState.diceRoll?.die1 ?? 5;
+  const die2 = gameState.diceRoll?.die2 ?? 4;
+
   return (
     <div className="monopoly-board-frame">
       <div className="monopoly-board-grid">
-        {/* Center Felt */}
+        {/* Center Mint-Cream Felt matching Reference Screenshot */}
         <div className="monopoly-center">
-          <div className="center-deck center-deck-chest">
-            <Package size={20} />
-            <span>COMMUNITY CHEST</span>
-          </div>
+          {/* Top-Left Tilted Blue Community Chest Card (Logo + Name) */}
+          <button
+            type="button"
+            onClick={() =>
+              setFlippedDeck(flippedDeck === 'communityChest' ? null : 'communityChest')
+            }
+            className="center-deck center-deck-chest"
+            title="Tap to flip Community Chest card"
+          >
+            <div className="center-deck-inner-chest">
+              <TreasureChestSVG size={22} />
+              <span className="center-deck-label">COMMUNITY CHEST</span>
+            </div>
+          </button>
 
+          {/* Restored Earlier GREEDSTREET Logo with Skyline & 4 Stars */}
           <div className="center-brand-wrap">
-            <div className="center-brand-banner">
-              <span className="center-brand-text">MONOPOLY</span>
+            <div className="relative flex items-end justify-center gap-1 -mb-3 pointer-events-none">
+              <div className="w-3 h-7 bg-pink-500 border-2 border-slate-950 rounded-t-sm" />
+              <div className="w-3.5 h-10 bg-sky-500 border-2 border-slate-950 rounded-t-sm" />
+              <div className="w-3 h-8 bg-amber-400 border-2 border-slate-950 rounded-t-sm" />
+              <div className="w-3.5 h-9 bg-violet-500 border-2 border-slate-950 rounded-t-sm" />
             </div>
-            <div className="center-hud">
-              <span className="hud-pill">Turn {gameState.turn}</span>
-              <span className="hud-pill hud-pill-active">
-                {currentPlayer.name}&apos;s Turn
+
+            <div className="relative flex items-center justify-center">
+              <span className="absolute -left-5 -top-3 text-amber-400 text-xl drop-shadow-[0_1px_0_#0f172a] pointer-events-none">
+                ★
               </span>
-              {gameState.rulesConfig.freeParkingJackpot &&
-                gameState.freeParkingJackpot > 0 && (
-                  <span className="hud-pill hud-pill-gold">
-                    Jackpot: {formatMoney(gameState.freeParkingJackpot)}
-                  </span>
-                )}
+              <span className="absolute -right-5 -top-2 text-amber-400 text-xl drop-shadow-[0_1px_0_#0f172a] pointer-events-none">
+                ★
+              </span>
+              <div className="center-brand-banner">
+                <span className="center-brand-text">
+                  {WORLD_EDITIONS.find((e) => e.id === gameState.rulesConfig.boardEdition)
+                    ?.centerTitle ?? 'GREEDSTREET'}
+                </span>
+              </div>
+              <span className="absolute -left-4 -bottom-3 text-amber-400 text-lg drop-shadow-[0_1px_0_#0f172a] pointer-events-none">
+                ★
+              </span>
+              <span className="absolute -right-4 -bottom-3 text-amber-400 text-lg drop-shadow-[0_1px_0_#0f172a] pointer-events-none">
+                ★
+              </span>
             </div>
-            {gameState.diceRoll && (
-              <div className="center-dice-summary">
-                <DiceDisplay diceRoll={gameState.diceRoll} />
+
+            {/* Real 6-Faced Shiny Dropping 3D Cube Dice */}
+            <div className="flex items-center justify-center gap-5 my-2">
+              <CubeDice3D
+                value={die1}
+                rolling={diceRolling}
+                size={46}
+                rollKey={`${gameState.turn}-${gameState.diceRoll?.die1 ?? 0}-${gameState.diceRoll?.die2 ?? 0}`}
+              />
+              <CubeDice3D
+                value={die2}
+                rolling={diceRolling}
+                size={46}
+                rollKey={`${gameState.turn}-${gameState.diceRoll?.die2 ?? 0}-${gameState.diceRoll?.die1 ?? 0}`}
+              />
+            </div>
+
+            {/* Center Board Turn Button: ROLL DICE -> END TURN */}
+            {isMyTurn && (canRollDice || canEndTurn) ? (
+              <button
+                type="button"
+                disabled={diceRolling}
+                onClick={() =>
+                  onActionClick?.(canRollDice ? 'rollDice' : 'endTurn')
+                }
+                className={`center-turn-btn ${
+                  canRollDice ? 'is-roll' : 'is-end'
+                } disabled:opacity-60`}
+              >
+                {diceRolling
+                  ? 'ROLLING...'
+                  : canRollDice
+                    ? currentPlayer.inJail
+                      ? 'ROLL DOUBLES (JAIL)'
+                      : 'ROLL DICE'
+                    : 'END TURN'}
+              </button>
+            ) : (
+              <div className="center-turn-status">
+                {currentPlayer.isAI
+                  ? `${currentPlayer.name} thinking...`
+                  : `${currentPlayer.name}'s Turn`}
               </div>
             )}
+
+            {/* Floating +$200 Cash Effects */}
+            <AnimatePresence>
+              {floatingCashEvents.map((ev) => (
+                <motion.div
+                  key={ev.id}
+                  className="floating-cash-burst"
+                  initial={{ opacity: 0, y: 12, scale: 0.7 }}
+                  animate={{ opacity: 1, y: -26, scale: 1.15 }}
+                  exit={{ opacity: 0, y: -48, scale: 0.95 }}
+                  transition={{ duration: 1.1, ease: 'easeOut' }}
+                >
+                  <Sparkles size={13} />
+                  <span>{ev.text}</span>
+                </motion.div>
+              ))}
+            </AnimatePresence>
           </div>
 
-          <div className="center-deck center-deck-chance">
-            <HelpCircle size={20} />
-            <span>CHANCE</span>
-          </div>
+          {/* Bottom-Right Tilted Orange Chance Card (Logo + Name) */}
+          <button
+            type="button"
+            onClick={() => setFlippedDeck(flippedDeck === 'chance' ? null : 'chance')}
+            className="center-deck center-deck-chance"
+            title="Tap to flip Chance card"
+          >
+            <div className="center-deck-inner-chance">
+              <span className="font-['Lilita_One',sans-serif] text-2xl leading-none text-white drop-shadow-[0_2px_0_#0f172a]">
+                ?
+              </span>
+              <span className="center-deck-label">CHANCE</span>
+            </div>
+          </button>
+
+          {/* Smooth Non-Blocking Event Notification Pill for All Players */}
+          <AnimatePresence>
+            {boardNotification && (
+              <motion.div
+                key={boardNotification.id}
+                className={`board-event-toast is-${boardNotification.tone}`}
+                initial={{ opacity: 0, y: -14, scale: 0.92 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                transition={{ duration: 0.28, ease: 'easeOut' }}
+              >
+                <span>{boardNotification.text}</span>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* In-Place Overturning Card (at Chest top-left, Chance bottom-right, or Tax top-right) */}
+          <AnimatePresence>
+            {flippedDeck && (
+              <motion.div
+                key={flippedDeck}
+                className={`flipped-card-inplace ${
+                  flippedDeck === 'chance'
+                    ? 'is-chance'
+                    : flippedDeck === 'communityChest'
+                      ? 'is-chest'
+                      : 'is-tax'
+                }`}
+                initial={{ rotateY: 180, scale: 0.55, opacity: 0 }}
+                animate={{ rotateY: 0, scale: 1, opacity: 1 }}
+                exit={{ rotateY: -180, scale: 0.55, opacity: 0 }}
+                transition={{ duration: 0.42, type: 'spring', stiffness: 260, damping: 22 }}
+              >
+                <div className="flipped-card-header">
+                  <span className="flipped-card-badge">
+                    {flippedDeck === 'chance'
+                      ? 'CHANCE'
+                      : flippedDeck === 'communityChest'
+                        ? 'COMMUNITY CHEST'
+                        : flippedDeck === 'incomeTax'
+                          ? 'INCOME TAX'
+                          : 'LUXURY TAX'}
+                  </span>
+                  <button
+                    type="button"
+                    className="flipped-card-close"
+                    onClick={() => setFlippedDeck(null)}
+                    aria-label="Flip card back"
+                  >
+                    <RotateCcw size={12} />
+                  </button>
+                </div>
+
+                <p className="flipped-card-rule-lead">
+                  {flippedDeck === 'incomeTax'
+                    ? `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Income Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.incomeTaxAmount)} Income Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`
+                    : flippedDeck === 'luxuryTax'
+                      ? `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Luxury Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.luxuryTaxAmount)} Luxury Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`
+                      : activeDeckCard?.text ??
+                        (flippedDeck === 'chance'
+                          ? 'Bank pays you dividend of $50'
+                          : 'Advance to GO (Collect $200)')}
+                </p>
+
+                <div className="flipped-card-meta">
+                  <span>
+                    <strong>Player:</strong> {currentPlayer.name}
+                  </span>
+                  <span>
+                    {flippedDeck === 'incomeTax' || flippedDeck === 'luxuryTax'
+                      ? 'Auto-deducted'
+                      : 'Resolved automatically'}
+                  </span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* 40 Board Spaces */}
         {placedSpaces.map(({ property, gridColumn, gridRow, edge }) => {
-          const playersOnSpace = gameState.players.filter(
-            (p) => p.position === property.boardPosition && !p.isBankrupt
-          );
+          const activePos = animatedPositions?.[currentPlayer.id] ?? currentPlayer.position;
+          const isStanding =
+            property.boardPosition === activePos ||
+            gameState.activeAuction?.propertyId === property.id;
           return (
             <div
               key={property.id}
@@ -321,16 +660,100 @@ export const Board: React.FC<BoardProps> = ({
               <BoardTile
                 property={property}
                 edge={edge}
-                playersOnSpace={playersOnSpace}
                 allPlayers={gameState.players}
-                currentPlayerId={currentPlayer.id}
                 freeParkingJackpot={gameState.freeParkingJackpot}
                 highlighted={highlightedProperties.includes(property.id)}
-                onClick={() => onPropertyClick?.(property)}
+                isStanding={isStanding}
+                onClick={() => handleTileClick(property)}
               />
             </div>
           );
         })}
+
+        {/* Persistent High-Contrast Smooth-Gliding Pawn Overlay (Zero unmount jitter!) */}
+        <div className="board-tokens-overlay" aria-label="Player pawns">
+          {gameState.players
+            .filter((p) => !p.isBankrupt)
+            .map((player) => {
+              const pos = animatedPositions?.[player.id] ?? player.position;
+              const sameSpot = gameState.players.filter((other) => {
+                if (other.isBankrupt) return false;
+                const otherPos = animatedPositions?.[other.id] ?? other.position;
+                return otherPos === pos && other.inJail === player.inJail;
+              });
+              const stackIdx = Math.max(0, sameSpot.findIndex((o) => o.id === player.id));
+              const { xPct, yPct } = getTokenBoardPercent(
+                pos,
+                player.inJail,
+                stackIdx,
+                sameSpot.length
+              );
+              const isActive = player.id === currentPlayer.id;
+              const textColor = getContrastTextColor(player.color);
+
+              return (
+                <motion.div
+                  key={player.id}
+                  className={`board-pawn-marker ${isActive ? 'is-active' : ''}`}
+                  style={{
+                    backgroundColor: player.color,
+                    color: textColor,
+                  }}
+                  animate={{
+                    left: `${xPct}%`,
+                    top: `${yPct}%`,
+                    scale: isActive ? 1.14 : 1,
+                  }}
+                  transition={{
+                    left: { type: 'tween', duration: 0.145, ease: [0.22, 1, 0.36, 1] },
+                    top: { type: 'tween', duration: 0.145, ease: [0.22, 1, 0.36, 1] },
+                    scale: { type: 'spring', stiffness: 420, damping: 24 },
+                  }}
+                  title={`${player.name} • ${formatMoney(player.money)}${player.inJail ? ' (In Jail)' : ''}`}
+                >
+                  <span className="board-pawn-gloss" />
+                  <span className="board-pawn-initial">
+                    {player.name.charAt(0).toUpperCase()}
+                  </span>
+                </motion.div>
+              );
+            })}
+        </div>
+
+        {/* 15s Yellow "COLLECT RENT" Popup Beside the Visited Property (wobble + drop on collect) */}
+        <AnimatePresence>
+          {activeRentAlert && (() => {
+            const { xPct, yPct } = getTokenBoardPercent(
+              activeRentAlert.boardPosition,
+              false,
+              0,
+              1
+            );
+            // Offset inward toward the center felt so it sits right beside the property without clipping
+            const inwardX = xPct > 75 ? xPct - 15 : xPct < 25 ? xPct + 15 : xPct;
+            const inwardY = yPct > 75 ? yPct - 11 : yPct < 25 ? yPct + 11 : yPct;
+
+            return (
+              <motion.button
+                key={activeRentAlert.id}
+                type="button"
+                onClick={() => onDismissRentAlert?.()}
+                style={{ left: `${inwardX}%`, top: `${inwardY}%` }}
+                className="board-rent-popup"
+                initial={{ opacity: 0, scale: 0.65, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, y: 28, scale: 0.68, rotate: [0, -10, 12, -8, 14] }}
+                transition={{ duration: 0.42, ease: 'easeIn' }}
+                title="Click to collect rent"
+              >
+                <span className="board-rent-popup-tag">COLLECT RENT</span>
+                <span className="board-rent-popup-detail">
+                  +{formatMoney(activeRentAlert.amount)} • {activeRentAlert.visitorName}
+                </span>
+              </motion.button>
+            );
+          })()}
+        </AnimatePresence>
       </div>
     </div>
   );
@@ -342,24 +765,19 @@ export const Board: React.FC<BoardProps> = ({
 
 interface DiceDisplayProps {
   diceRoll: { die1: number; die2: number; isDouble: boolean; total: number };
+  rolling?: boolean;
 }
 
-export const DiceDisplay: React.FC<DiceDisplayProps> = ({ diceRoll }) => {
-  const DiceIcons = [null, Dice1, Dice2, Dice3, Dice4, Dice5, Dice6];
-  const Die1Icon = DiceIcons[diceRoll.die1];
-  const Die2Icon = DiceIcons[diceRoll.die2];
-
-  return (
-    <div className="dice-display">
-      <div className="dice-pair">
-        {Die1Icon && <Die1Icon className="dice-icon" size={26} />}
-        {Die2Icon && <Die2Icon className="dice-icon" size={26} />}
-      </div>
-      <div className="dice-total">Total: {diceRoll.total}</div>
-      {diceRoll.isDouble && <div className="double-badge">DOUBLES!</div>}
+export const DiceDisplay: React.FC<DiceDisplayProps> = ({ diceRoll, rolling = false }) => (
+  <div className="dice-display">
+    <div className="dice-pair">
+      <CubeDice3D value={diceRoll.die1} rolling={rolling} size={28} />
+      <CubeDice3D value={diceRoll.die2} rolling={rolling} size={28} />
     </div>
-  );
-};
+    <div className="dice-total">Total: {diceRoll.total}</div>
+    {diceRoll.isDouble && <div className="double-badge">DOUBLES!</div>}
+  </div>
+);
 
 // ============================================
 // Property Detail Title Deed Card
@@ -383,20 +801,152 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
   const owner = gameState.players.find((p) => p.id === property.ownerId);
   const isOwner = owner?.id === currentPlayer.id;
   const canBuy = !property.ownerId && currentPlayer.money >= property.price && property.price > 0;
-  const headerBg = property.group ? GROUP_COLORS[property.group] : '#1E293B';
+  const headerBg = property.group ? GROUP_COLORS[property.group] : '#1D6FB8';
   const headerText = property.group ? GROUP_TEXT_COLORS[property.group] : '#FFFFFF';
+  const groupProps = property.group
+    ? gameState.board.filter((p) => p.group === property.group)
+    : [];
+  const ownerGroupCount = owner
+    ? groupProps.filter((p) => p.ownerId === owner.id).length
+    : 0;
+  const hasMonopolySet =
+    owner !== undefined &&
+    groupProps.length > 0 &&
+    ownerGroupCount === groupProps.length;
 
   return (
     <div className="title-deed-card">
       <div
-        className="title-deed-header"
+        className="title-deed-header relative overflow-hidden"
         style={{ backgroundColor: headerBg, color: headerText }}
       >
-        <span className="title-deed-subtitle">TITLE DEED</span>
-        <h3 className="title-deed-name">{property.name}</h3>
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close Title Deed"
+          className="absolute right-2 top-2 z-30 w-6 h-6 rounded-full bg-black/45 hover:bg-black/70 text-white text-xs font-black flex items-center justify-center cursor-pointer"
+        >
+          ✕
+        </button>
+        <span className="title-deed-subtitle relative z-10">TITLE DEED:</span>
+        <h3 className="title-deed-name relative z-10">{property.name}</h3>
+        {property.landmark && (
+          <span className="block text-[10px] font-bold opacity-85 relative z-10 mt-0.5">
+            {property.landmark}
+          </span>
+        )}
       </div>
 
       <div className="title-deed-body">
+        {(() => {
+          const visitorsHere = gameState.players.filter(
+            (p) =>
+              !p.isBankrupt &&
+              p.id !== property.ownerId &&
+              p.position === property.boardPosition
+          );
+          const recentRent =
+            gameState.lastRentEvent?.propertyId === property.id
+              ? gameState.lastRentEvent
+              : undefined;
+          if (visitorsHere.length === 0 && !recentRent) return null;
+          return (
+            <div className="rounded-lg bg-amber-300/90 border-2 border-slate-950 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 flex items-center justify-between gap-2 shadow">
+              <span>
+                Visitor:{' '}
+                {visitorsHere.length > 0
+                  ? visitorsHere.map((v) => v.name).join(', ')
+                  : recentRent?.visitorName}
+              </span>
+              {recentRent && (
+                <span className="px-1.5 py-0.5 rounded-full bg-slate-950 text-amber-300 text-[10px]">
+                  COLLECT RENT +{formatMoney(recentRent.amount)}
+                </span>
+              )}
+            </div>
+          );
+        })()}
+
+        {groupProps.length > 0 && (
+          <div className="flex items-center justify-between text-[10px] font-extrabold px-2 py-1 rounded-lg bg-amber-100/75 border border-amber-300/70 text-amber-950">
+            <span>
+              Set Progress: {owner ? `${ownerGroupCount}/${groupProps.length} Owned` : `0/${groupProps.length} Unowned`}
+            </span>
+            {hasMonopolySet && property.type === PropertyTypeEnum.STREET && (
+              <span className="text-emerald-700 font-black">2× MONOPOLY!</span>
+            )}
+          </div>
+        )}
+
+        {property.type === PropertyTypeEnum.STREET ? (
+          <div className="deed-rent-table">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-0.5">
+              Official Rent Schedule
+            </span>
+            <div
+              className={`deed-rent-row ${
+                owner && property.houses === 0 && !property.isMortgaged ? 'is-current-tier' : ''
+              }`}
+            >
+              <span>Base Rent (Unimproved)</span>
+              <span>{formatMoney(property.rent[0])}</span>
+            </div>
+            <div className={`deed-rent-row ${property.houses === 1 ? 'is-current-tier' : ''}`}>
+              <span className="flex items-center gap-1.5">
+                With 1 House <MiniHouse3D size={11} />
+              </span>
+              <span>{formatMoney(property.rent[1])}</span>
+            </div>
+            <div className={`deed-rent-row ${property.houses === 2 ? 'is-current-tier' : ''}`}>
+              <span className="flex items-center gap-1">
+                With 2 Houses <MiniHouse3D size={11} />
+                <MiniHouse3D size={11} />
+              </span>
+              <span>{formatMoney(property.rent[2])}</span>
+            </div>
+            <div className={`deed-rent-row ${property.houses === 3 ? 'is-current-tier' : ''}`}>
+              <span className="flex items-center gap-1">
+                With 3 Houses <MiniHouse3D size={11} />
+                <MiniHouse3D size={11} />
+                <MiniHouse3D size={11} />
+              </span>
+              <span>{formatMoney(property.rent[3])}</span>
+            </div>
+            <div className={`deed-rent-row ${property.houses === 4 ? 'is-current-tier' : ''}`}>
+              <span className="flex items-center gap-1">
+                With 4 Houses <MiniHouse3D size={11} />
+                <MiniHouse3D size={11} />
+                <MiniHouse3D size={11} />
+                <MiniHouse3D size={11} />
+              </span>
+              <span>{formatMoney(property.rent[4])}</span>
+            </div>
+            <div className={`deed-rent-row is-hotel ${property.houses === 5 ? 'is-current-tier' : ''}`}>
+              <span className="flex items-center gap-1">
+                With HOTEL <MiniHotel3D size={13} />
+              </span>
+              <span>{formatMoney(property.rent[5])}</span>
+            </div>
+          </div>
+        ) : property.type === PropertyTypeEnum.RAILROAD ? (
+          <div className="deed-rent-table">
+            <div className="deed-rent-row"><span>1 Railroad</span><span>$25</span></div>
+            <div className="deed-rent-row"><span>2 Railroads</span><span>$50</span></div>
+            <div className="deed-rent-row"><span>3 Railroads</span><span>$100</span></div>
+            <div className="deed-rent-row"><span>4 Railroads</span><span>$200</span></div>
+          </div>
+        ) : property.type === PropertyTypeEnum.UTILITY ? (
+          <div className="deed-rent-table">
+            <div className="deed-rent-row"><span>1 Utility</span><span>4× Dice Roll</span></div>
+            <div className="deed-rent-row"><span>2 Utilities</span><span>10× Dice Roll</span></div>
+          </div>
+        ) : (
+          <div className="deed-rent-table">
+            <div className="deed-rent-row"><span>Space Type</span><span>Special</span></div>
+          </div>
+        )}
+
         <div className="deed-stats-grid">
           <div className="deed-stat">
             <span>Price</span>
@@ -414,112 +964,59 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
           )}
           <div className="deed-stat">
             <span>Owner</span>
-            <strong>{owner ? owner.name : 'Unowned'}</strong>
+            <strong className="inline-flex items-center gap-1">
+              {owner && (
+                <span
+                  className="inline-block w-2.5 h-2.5 rounded-full border border-slate-900"
+                  style={{ backgroundColor: owner.color }}
+                />
+              )}
+              {owner ? owner.name : 'Bank'}
+            </strong>
           </div>
         </div>
 
-        {property.type === PropertyTypeEnum.STREET && (
-          <div className="deed-rent-table">
-            <div className="deed-rent-row">
-              <span>Rent</span>
-              <span>{formatMoney(property.rent[0])}</span>
-            </div>
-            <div className="deed-rent-row">
-              <span>With 1 House</span>
-              <span>{formatMoney(property.rent[1])}</span>
-            </div>
-            <div className="deed-rent-row">
-              <span>With 2 Houses</span>
-              <span>{formatMoney(property.rent[2])}</span>
-            </div>
-            <div className="deed-rent-row">
-              <span>With 3 Houses</span>
-              <span>{formatMoney(property.rent[3])}</span>
-            </div>
-            <div className="deed-rent-row">
-              <span>With 4 Houses</span>
-              <span>{formatMoney(property.rent[4])}</span>
-            </div>
-            <div className="deed-rent-row is-hotel">
-              <span>With HOTEL</span>
-              <span>{formatMoney(property.rent[5])}</span>
-            </div>
-          </div>
-        )}
-
-        {property.type === PropertyTypeEnum.RAILROAD && (
-          <div className="deed-rent-table">
-            <div className="deed-rent-row"><span>1 Railroad</span><span>$25</span></div>
-            <div className="deed-rent-row"><span>2 Railroads</span><span>$50</span></div>
-            <div className="deed-rent-row"><span>3 Railroads</span><span>$100</span></div>
-            <div className="deed-rent-row"><span>4 Railroads</span><span>$200</span></div>
-          </div>
-        )}
-
-        {property.type === PropertyTypeEnum.UTILITY && (
-          <div className="deed-rent-table">
-            <div className="deed-rent-row"><span>1 Utility</span><span>4× Dice Roll</span></div>
-            <div className="deed-rent-row"><span>2 Utilities</span><span>10× Dice Roll</span></div>
-          </div>
-        )}
-
         {property.isMortgaged && (
           <div className="deed-mortgaged-banner">
-            <Lock size={14} /> Mortgaged — no rent collected
+            Mortgaged — no rent collected
           </div>
         )}
       </div>
 
       <div className="title-deed-actions">
-        {canBuy && gameState.phase === 'auction' && (
+        <button
+          type="button"
+          className="deed-btn deed-btn-primary disabled:opacity-45"
+          disabled={!canBuy || gameState.phase !== 'auction'}
+          onClick={() => {
+            onAction('buyProperty', { propertyId: property.id });
+            onClose();
+          }}
+        >
+          BUY
+        </button>
+
+        {isOwner && property.type === PropertyTypeEnum.STREET && !property.isMortgaged && property.houses < 5 && (
           <button
-            className="deed-btn deed-btn-primary"
-            onClick={() => {
-              onAction('buyProperty', { propertyId: property.id });
-              onClose();
-            }}
+            type="button"
+            className="deed-btn deed-btn-success"
+            onClick={() => onAction('buildHouse', { propertyId: property.id })}
           >
-            Buy for {formatMoney(property.price)}
+            BUILD
           </button>
         )}
-        {isOwner && property.type === PropertyTypeEnum.STREET && !property.isMortgaged && (
-          <>
-            {property.houses < 5 && (
-              <button
-                className="deed-btn deed-btn-success"
-                onClick={() => onAction('buildHouse', { propertyId: property.id })}
-              >
-                Build House ({formatMoney(property.houseCost)})
-              </button>
-            )}
-            {property.houses > 0 && (
-              <button
-                className="deed-btn deed-btn-secondary"
-                onClick={() => onAction('sellHouse', { propertyId: property.id })}
-              >
-                Sell House ({formatMoney(Math.floor(property.houseCost / 2))})
-              </button>
-            )}
-          </>
-        )}
-        {isOwner && !property.isMortgaged && property.houses === 0 && (
-          <button
-            className="deed-btn deed-btn-warning"
-            onClick={() => onAction('mortgageProperty', { propertyId: property.id })}
-          >
-            Mortgage ({formatMoney(property.mortgageValue)})
-          </button>
-        )}
-        {isOwner && property.isMortgaged && (
-          <button
-            className="deed-btn deed-btn-primary"
-            onClick={() => onAction('unmortgageProperty', { propertyId: property.id })}
-          >
-            Unmortgage ({formatMoney(Math.ceil(property.mortgageValue * 1.1))})
-          </button>
-        )}
-        <button className="deed-btn deed-btn-ghost" onClick={onClose}>
-          Close
+
+        <button
+          type="button"
+          className="deed-btn deed-btn-warning disabled:opacity-45"
+          disabled={!isOwner || property.houses > 0}
+          onClick={() =>
+            onAction(property.isMortgaged ? 'unmortgageProperty' : 'mortgageProperty', {
+              propertyId: property.id,
+            })
+          }
+        >
+          {property.isMortgaged ? 'UNMORTGAGE' : 'MORTGAGE'}
         </button>
       </div>
     </div>

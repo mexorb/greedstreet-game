@@ -1,13 +1,41 @@
-# 🎲 Advanced Monopoly Game
+# 🎲 GREEDSTREET — Browser Monopoly Game
 
-> A modern, full-featured Monopoly implementation with real-time multiplayer, AI opponents, custom rules, tournaments, modding, and cross-platform sync.
+> **100% Browser-Ready Monopoly**: Play Pass & Play or against dynamic AI opponents across 7 World Editions — no backend server, database, or Docker setup required. See [Agent.md](./Agent.md) for the low-token developer & AI architecture map and [docs/OFFICIAL_MONOPOLY_RULEBOOK.md](./docs/OFFICIAL_MONOPOLY_RULEBOOK.md) for exact rules.
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.3-blue)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-18-61dafb)](https://react.dev/)
-[![Fastify](https://img.shields.io/badge/Fastify-4-black)](https://fastify.dev/)
-[![Socket.io](https://img.shields.io/badge/Socket.io-4-black)](https://socket.io/)
-[![Turborepo](https://img.shields.io/badge/Turborepo-1.12-ef4444)](https://turbo.build/)
-[![Prisma](https://img.shields.io/badge/Prisma-5-2d3748)](https://prisma.io/)
+---
+
+## 🚀 Quick Run & Build Steps (Local Browser Mode)
+
+> Windows PowerShell: run `pnpm.cmd` instead of `pnpm`, and pass `--ignore-scripts` when installing to skip the unused native `isolated-vm` package in `packages/modding`.
+
+```powershell
+# 1. Install dependencies
+pnpm.cmd install --ignore-scripts
+
+# 2. Start Vite dev server (http://127.0.0.1:5173/)
+pnpm.cmd --filter @monopoly/frontend dev --port 5173 --host 127.0.0.1
+
+# 3. Run Vitest unit suite
+pnpm.cmd --filter @monopoly/frontend test -- --run
+
+# 4. Typecheck engine + build static bundle (apps/frontend/dist)
+pnpm.cmd --filter @monopoly/game-engine typecheck
+pnpm.cmd --filter @monopoly/frontend build
+```
+
+---
+
+## 🎯 Current Implemented Features
+
+| Category | Features |
+| --- | --- |
+| **Gameplay & Rules** | Full Parker Brothers / Hasbro official rulebook engine (`@monopoly/game-engine`): Jail & Go To Jail, 3-doubles rule, Flat `$200` or Classic `10%` net-worth Income Tax, 2× Railroad / 10× Utility Chance cards, even building, unmortgaged set guards |
+| **7 World Editions** | Classic GREEDSTREET, Indian Edition (Vyapar India), London, Tokyo, New York, Dubai, and Paris |
+| **Dynamic AI Players** | Unpredictable live Auction bidding (Human vs AI & AI vs AI), dynamic Trade negotiation & occasional Counter-Offers, autonomous mortgaging/selling/bankruptcy recovery, auto rent collection, and realistic human-like mistakes |
+| **Board & Audio Polish** | Smooth overlay pawn gliding, 12-color interactive player pawn catalog, crisp white-halo 2.5D houses & bouncy hotels (both on board tiles and in Build modal), 15s `COLLECT RENT` wobble-drop popup, in-place Chance/Chest flips (auto-close after 2 rolls), modular `AuctionModal` & `TradeModals`, and WebAudio RE4 note/card/tax SFX |
+| **Rooms, Auth & Persistence** | Public/Private friend lobbies with shareable invite links, single-line Google/Guest login, IndexedDB game saves (`storage.ts`), and `localStorage` preferences |
+
+*(Legacy architecture roadmap sections below describe future optional multiplayer/backend packages.)*
 
 ---
 

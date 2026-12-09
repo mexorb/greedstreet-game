@@ -1,7 +1,10 @@
 import {
+  Auction,
   GamePhase,
   PlayerAction,
+  Property,
   PropertyType,
+  TradeOffer,
   hasMonopoly,
   type GameState,
   type Player,
@@ -13,19 +16,396 @@ export interface AIDecision {
     | 'rollDice'
     | 'buyProperty'
     | 'passAuction'
+    | 'startAuction'
     | 'buildHouse'
+    | 'sellHouse'
+    | 'mortgageProperty'
+    | 'unmortgageProperty'
     | 'payJailBail'
     | 'useGOOJF'
     | 'acceptTrade'
     | 'rejectTrade'
+    | 'counterTrade'
+    | 'proposeTrade'
     | 'endTurn'
     | 'declareBankruptcy';
   propertyId?: UUID;
   tradeId?: UUID;
+  reason?: string;
+  tradeData?: Omit<TradeOffer, 'id' | 'status' | 'createdAt' | 'expiresAt'>;
+}
+
+export type AIAuctionDecision =
+  | { action: 'bid'; amount: number }
+  | { action: 'pass' };
+
+export type AITradeEvaluation =
+  | { decision: 'accept'; reason: string }
+  | { decision: 'reject'; reason: string }
+  | {
+      decision: 'counter';
+      reason: string;
+      counterOffer: Omit<TradeOffer, 'id' | 'status' | 'createdAt' | 'expiresAt'>;
+    };
+
+/**
+ * Score how much a property is worth to a given player considering set completion & opponent blocking.
+ */
+function scorePropertyForPlayer(
+  state: GameState,
+  player: Player,
+  prop: Property,
+  forGivingUp = false
+): number {
+  let value = prop.isMortgaged ? Math.floor(prop.price * 0.55) : prop.price;
+
+  if (prop.group) {
+    const groupProps = state.board.filter((p) => p.group === prop.group);
+    const ownedInGroup = groupProps.filter((p) => p.ownerId === player.id).length;
+
+    if (forGivingUp) {
+      // Giving up part of a set or full monopoly carries a heavy strategic premium
+      if (ownedInGroup === groupProps.length) value += 420;
+      else if (ownedInGroup >= 2) value += 220;
+      else if (ownedInGroup === 1) value += 40;
+    } else {
+      // Completing a monopoly or pairing up adds strong incentive
+      if (ownedInGroup === groupProps.length - 1) value += 340;
+      else if (ownedInGroup >= 1) value += 120;
+    }
+
+    // Check if an opponent is 1 away from a monopoly (blocking / enabling risk)
+    const opponentNearSet = state.players.some(
+      (op) =>
+        op.id !== player.id &&
+        !op.isBankrupt &&
+        groupProps.filter((p) => p.ownerId === op.id).length === groupProps.length - 1
+    );
+    if (opponentNearSet) {
+      value += forGivingUp ? 250 : 140;
+    }
+  }
+
+  return value;
 }
 
 /**
- * Compute the next move for an AI player in local browser mode.
+ * Dynamic, unpredictable AI auction bidder for Human vs AI and AI vs AI bidding wars.
+ */
+export function evaluateAIAuctionBid(
+  state: GameState,
+  aiPlayer: Player,
+  property: Property,
+  auction: Auction,
+  randomFn: () => number = Math.random
+): AIAuctionDecision {
+  if (
+    aiPlayer.isBankrupt ||
+    auction.currentBidderId === aiPlayer.id ||
+    !auction.bidders.includes(aiPlayer.id)
+  ) {
+    return { action: 'pass' };
+  }
+
+  const reserve =
+    aiPlayer.aiDifficulty === 'hard'
+      ? 35
+      : aiPlayer.aiDifficulty === 'easy'
+        ? 110
+        : 70;
+  const maxAffordable = aiPlayer.money - reserve;
+  if (maxAffordable <= auction.currentBid + 5) {
+    return { action: 'pass' };
+  }
+
+  // Strategic appraisal
+  let strategicMult = 1.0;
+  if (property.group) {
+    const groupProps = state.board.filter((p) => p.group === property.group);
+    const aiOwned = groupProps.filter((p) => p.ownerId === aiPlayer.id).length;
+    if (aiOwned === groupProps.length - 1) {
+      strategicMult = 1.68; // Completes monopoly!
+    } else if (aiOwned > 0) {
+      strategicMult = 1.28;
+    } else {
+      const oppNeedsOne = state.players.some(
+        (op) =>
+          op.id !== aiPlayer.id &&
+          !op.isBankrupt &&
+          groupProps.filter((p) => p.ownerId === op.id).length === groupProps.length - 1
+      );
+      if (oppNeedsOne) strategicMult = 1.32; // Block opponent monopoly!
+    }
+  }
+
+  // Unpredictable mood factor + occasional human-like ego-overbid or cautious fold
+  const mistakeChance = aiPlayer.aiDifficulty === 'easy' ? 0.16 : aiPlayer.aiDifficulty === 'medium' ? 0.09 : 0.03;
+  const isImpulsiveOverbid = randomFn() < mistakeChance;
+  const mood = isImpulsiveOverbid ? 1.38 + randomFn() * 0.2 : 0.72 + randomFn() * 0.56;
+  const maxWillingness = Math.min(
+    maxAffordable,
+    Math.floor(property.price * strategicMult * mood)
+  );
+
+  const stepOptions = [10, 15, 20, 25, 35];
+  const step = stepOptions[Math.floor(randomFn() * stepOptions.length)];
+  const nextBid =
+    auction.currentBid === 0
+      ? Math.max(10, Math.floor(property.price * (0.42 + randomFn() * 0.25)))
+      : auction.currentBid + step;
+
+  if (nextBid <= maxWillingness) {
+    return { action: 'bid', amount: nextBid };
+  }
+
+  return { action: 'pass' };
+}
+
+/**
+ * Evaluate incoming TradeOffer dynamically; can Accept, Counter-Offer (sometimes), or Reject.
+ */
+export function evaluateAITradeOffer(
+  state: GameState,
+  aiPlayer: Player,
+  trade: TradeOffer,
+  randomFn: () => number = Math.random
+): AITradeEvaluation {
+  const proposer = state.players.find((p) => p.id === trade.fromPlayerId);
+  if (!proposer) {
+    return { decision: 'reject', reason: `${aiPlayer.name} couldn't find the trading partner.` };
+  }
+
+  // Score incoming value to AI vs outgoing value from AI
+  let gainScore = trade.offeredMoney + trade.offeredGetOutOfJailFree * 50;
+  for (const propId of trade.offeredProperties) {
+    const prop = state.board.find((p) => p.id === propId);
+    if (prop) gainScore += scorePropertyForPlayer(state, aiPlayer, prop, false);
+  }
+
+  let loseScore = trade.requestedMoney + trade.requestedGetOutOfJailFree * 50;
+  for (const propId of trade.requestedProperties) {
+    const prop = state.board.find((p) => p.id === propId);
+    if (prop) loseScore += scorePropertyForPlayer(state, aiPlayer, prop, true);
+  }
+
+  // Unpredictable AI valuation factor + occasional human-like misjudgment
+  const misjudgeChance = aiPlayer.aiDifficulty === 'easy' ? 0.14 : aiPlayer.aiDifficulty === 'medium' ? 0.07 : 0.02;
+  const moodThreshold =
+    randomFn() < misjudgeChance
+      ? 0.72 + randomFn() * 0.12 // Occasional generous / misjudged deal like a real human!
+      : aiPlayer.aiDifficulty === 'hard'
+        ? 1.05 + randomFn() * 0.14
+        : aiPlayer.aiDifficulty === 'easy'
+          ? 0.85 + randomFn() * 0.18
+          : 0.94 + randomFn() * 0.16;
+
+  // Cannot pay more money than AI owns
+  const cashShortfall = trade.requestedMoney > aiPlayer.money;
+
+  if (!cashShortfall && gainScore >= loseScore * moodThreshold && (gainScore > 0 || loseScore === 0)) {
+    return {
+      decision: 'accept',
+      reason: `${aiPlayer.name} accepted your trade deal!`,
+    };
+  }
+
+  // Consider countering when deal has real substance (sometimes, ~55% chance when not completely absurd)
+  const fairTarget = Math.max(25, Math.round((loseScore * 1.08 - gainScore) / 5) * 5);
+  const canCounter =
+    (trade.requestedProperties.length > 0 || trade.offeredProperties.length > 0) &&
+    (gainScore >= loseScore * 0.42 || cashShortfall) &&
+    randomFn() < 0.62;
+
+  if (canCounter) {
+    // Reversed perspective: AI becomes fromPlayerId, original proposer becomes toPlayerId
+    let newOfferedCash = trade.requestedMoney;
+    let newRequestedCash = trade.offeredMoney;
+
+    if (cashShortfall) {
+      newOfferedCash = Math.max(0, Math.floor(aiPlayer.money * 0.75));
+    }
+
+    if (fairTarget > 0) {
+      // Ask for extra cash from the proposer (within proposer's cash limit) or reduce cash AI gives
+      const reduceGive = Math.min(newOfferedCash, Math.ceil(fairTarget * 0.6));
+      newOfferedCash -= reduceGive;
+      const remainingGap = Math.max(0, fairTarget - reduceGive);
+      newRequestedCash = Math.min(proposer.money, newRequestedCash + remainingGap);
+    }
+
+    // Ensure counter actually asks for or adjusts something non-trivial
+    if (newRequestedCash > trade.offeredMoney || newOfferedCash < trade.requestedMoney) {
+      return {
+        decision: 'counter',
+        reason: `${aiPlayer.name} countered your offer!`,
+        counterOffer: {
+          fromPlayerId: aiPlayer.id,
+          toPlayerId: proposer.id,
+          offeredMoney: newOfferedCash,
+          requestedMoney: newRequestedCash,
+          offeredProperties: [...trade.requestedProperties],
+          requestedProperties: [...trade.offeredProperties],
+          offeredGetOutOfJailFree: trade.requestedGetOutOfJailFree,
+          requestedGetOutOfJailFree: trade.offeredGetOutOfJailFree,
+        },
+      };
+    }
+  }
+
+  return {
+    decision: 'reject',
+    reason: cashShortfall
+      ? `${aiPlayer.name} declined (not enough cash).`
+      : `${aiPlayer.name} declined — looking for a better offer!`,
+  };
+}
+
+/**
+ * Occasionally let an AI proactively propose a fair trade to complete a color set.
+ */
+export function maybeProposeAITrade(
+  state: GameState,
+  aiPlayer: Player,
+  randomFn: () => number = Math.random
+): Omit<TradeOffer, 'id' | 'status' | 'createdAt' | 'expiresAt'> | null {
+  // Don't propose multiple trades on the exact same turn
+  const alreadyTradedThisTurn = state.moveLog.some(
+    (m) => m.turn === state.turn && m.action === PlayerAction.PROPOSE_TRADE && m.playerId === aiPlayer.id
+  );
+  if (alreadyTradedThisTurn || randomFn() > 0.26) return null;
+
+  // Cash-strapped AI may offer a non-monopoly property for cash ("share/sell")
+  if (aiPlayer.money < 220) {
+    const spare = state.board.find(
+      (p) =>
+        p.ownerId === aiPlayer.id &&
+        p.houses === 0 &&
+        !p.isMortgaged &&
+        (!p.group || !hasMonopoly(state.board, aiPlayer.id, p.group))
+    );
+    const richOpponent = state.players.find(
+      (op) => op.id !== aiPlayer.id && !op.isBankrupt && spare && op.money >= spare.price * 1.25
+    );
+    if (spare && richOpponent) {
+      return {
+        fromPlayerId: aiPlayer.id,
+        toPlayerId: richOpponent.id,
+        offeredMoney: 0,
+        requestedMoney: Math.round((spare.price * 1.15) / 10) * 10,
+        offeredProperties: [spare.id],
+        requestedProperties: [],
+        offeredGetOutOfJailFree: 0,
+        requestedGetOutOfJailFree: 0,
+      };
+    }
+  }
+
+  if (aiPlayer.money < 260) return null;
+
+  // Find a color group where AI owns at least one street and another single street is owned by a target
+  const aiStreets = state.board.filter(
+    (p) => p.ownerId === aiPlayer.id && p.type === PropertyType.STREET && p.group
+  );
+
+  for (const owned of aiStreets) {
+    const groupProps = state.board.filter((p) => p.group === owned.group);
+    const missing = groupProps.filter((p) => p.ownerId !== aiPlayer.id);
+    if (missing.length === 1 && missing[0].ownerId) {
+      const targetProp = missing[0];
+      const targetOwner = state.players.find(
+        (p) => p.id === targetProp.ownerId && !p.isBankrupt
+      );
+      if (!targetOwner || targetProp.houses > 0) continue;
+
+      const bidPrice = Math.round((targetProp.price * (1.3 + randomFn() * 0.35)) / 10) * 10;
+      if (aiPlayer.money >= bidPrice + 120) {
+        return {
+          fromPlayerId: aiPlayer.id,
+          toPlayerId: targetOwner.id,
+          offeredMoney: bidPrice,
+          requestedMoney: 0,
+          offeredProperties: [],
+          requestedProperties: [targetProp.id],
+          offeredGetOutOfJailFree: 0,
+          requestedGetOutOfJailFree: 0,
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Smart liquidation planner when an AI is short on cash or in debt:
+ * 1. Computes total recoverable cash (unmortgaged mortgage values + 50% house refunds).
+ * 2. If even full liquidation cannot cover debt (< targetMinCash), declares bankruptcy immediately.
+ * 3. Otherwise sells houses evenly or mortgages unimproved properties safely (non-monopolies first).
+ */
+export function findBestLiquidationMove(
+  state: GameState,
+  aiPlayer: Player,
+  targetMinCash = 0
+): AIDecision {
+  const owned = state.board.filter((p) => p.ownerId === aiPlayer.id);
+
+  let recoverable = 0;
+  for (const prop of owned) {
+    if (prop.houses > 0) {
+      recoverable += prop.houses * Math.floor(prop.houseCost / 2);
+    }
+    if (!prop.isMortgaged) {
+      recoverable += prop.mortgageValue;
+    }
+  }
+
+  // If even liquidating every building and deed can't cover debt -> declare bankruptcy
+  if (aiPlayer.money + recoverable < targetMinCash) {
+    return { type: 'declareBankruptcy' };
+  }
+
+  // 1. Prefer mortgaging unimproved, unmortgaged properties that are NOT part of a monopoly first
+  const mortgageCandidates = owned.filter((prop) => {
+    if (prop.isMortgaged || prop.houses > 0) return false;
+    if (prop.type === PropertyType.STREET && prop.group) {
+      return !state.board.some((gp) => gp.group === prop.group && gp.houses > 0);
+    }
+    return true;
+  });
+
+  const nonMonopolyMortgage = mortgageCandidates.find(
+    (p) => !p.group || !hasMonopoly(state.board, aiPlayer.id, p.group)
+  );
+  if (nonMonopolyMortgage) {
+    return { type: 'mortgageProperty', propertyId: nonMonopolyMortgage.id };
+  }
+
+  // 2. Sell a house evenly from the lowest-cost developed set
+  const sellableHouses = owned
+    .filter((prop) => {
+      if (prop.houses <= 0 || !prop.group) return false;
+      const groupProps = state.board.filter(
+        (gp) => gp.group === prop.group && gp.type === PropertyType.STREET
+      );
+      const maxHouses = Math.max(...groupProps.map((gp) => gp.houses));
+      return prop.houses === maxHouses;
+    })
+    .sort((a, b) => a.houseCost - b.houseCost);
+
+  if (sellableHouses.length > 0) {
+    return { type: 'sellHouse', propertyId: sellableHouses[0].id };
+  }
+
+  // 3. Mortgage any remaining unimproved monopoly deed (now that buildings are cleared)
+  if (mortgageCandidates.length > 0) {
+    return { type: 'mortgageProperty', propertyId: mortgageCandidates[0].id };
+  }
+
+  return { type: 'declareBankruptcy' };
+}
+
+/**
+ * Compute the next main turn move for an AI player in local browser mode.
  */
 export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | null {
   if (state.phase === GamePhase.GAME_OVER || aiPlayer.isBankrupt) {
@@ -35,15 +415,22 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
   // Handle pending trade directed at this AI player
   if (state.phase === GamePhase.TRADING && state.activeTrade?.toPlayerId === aiPlayer.id) {
     const trade = state.activeTrade;
-    const offeredValue = trade.offeredMoney + trade.offeredProperties.length * 150;
-    const requestedValue = trade.requestedMoney + trade.requestedProperties.length * 150;
-    if (offeredValue >= requestedValue * 0.9) {
-      return { type: 'acceptTrade', tradeId: trade.id };
+    const evaluation = evaluateAITradeOffer(state, aiPlayer, trade);
+    if (evaluation.decision === 'accept') {
+      return { type: 'acceptTrade', tradeId: trade.id, reason: evaluation.reason };
     }
-    return { type: 'rejectTrade', tradeId: trade.id };
+    if (evaluation.decision === 'counter') {
+      return {
+        type: 'counterTrade',
+        tradeId: trade.id,
+        reason: evaluation.reason,
+        tradeData: evaluation.counterOffer,
+      };
+    }
+    return { type: 'rejectTrade', tradeId: trade.id, reason: evaluation.reason };
   }
 
-  // Handle jail decision phase
+  // Handle jail decision phase (try raising bail via mortgage/sell before declaring bankruptcy)
   if (state.phase === GamePhase.JAIL_DECISION && state.pendingJailDecisionPlayerId === aiPlayer.id) {
     if (aiPlayer.getOutOfJailFreeCards > 0) {
       return { type: 'useGOOJF' };
@@ -51,16 +438,22 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
     if (aiPlayer.money >= state.rulesConfig.bailAmount) {
       return { type: 'payJailBail' };
     }
-    return { type: 'declareBankruptcy' };
+    return findBestLiquidationMove(state, aiPlayer, state.rulesConfig.bailAmount);
   }
 
-  // Handle auction / buy-property decision
+  // Handle auction / initial buy decision when landing on unowned property
   if (state.phase === GamePhase.AUCTION && state.activeAuction) {
     const property = state.board.find((p) => p.id === state.activeAuction!.propertyId);
-    if (property && property.ownerId === null) {
-      const reserveCash = aiPlayer.aiDifficulty === 'hard' ? 200 : 100;
-      if (aiPlayer.money - property.price >= reserveCash) {
+    if (property && property.ownerId === null && state.activeAuction.currentBid === 0) {
+      const reserveCash = aiPlayer.aiDifficulty === 'hard' ? 140 : 90;
+      // Unpredictably either buy outright (~72% if affordable) OR kick it into an open auction fight!
+      const wantsOutright =
+        aiPlayer.money - property.price >= reserveCash && Math.random() > 0.25;
+      if (wantsOutright) {
         return { type: 'buyProperty', propertyId: property.id };
+      }
+      if (state.rulesConfig.auctionOnDecline) {
+        return { type: 'startAuction', propertyId: property.id };
       }
     }
     return { type: 'passAuction' };
@@ -85,26 +478,67 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
       return { type: 'rollDice' };
     }
 
-    // Optionally build a house if AI holds a monopoly and has spare cash
-    const buildable = state.board.find(
-      (prop) =>
-        prop.ownerId === aiPlayer.id &&
-        prop.type === PropertyType.STREET &&
-        !prop.isMortgaged &&
-        prop.houses < 5 &&
-        prop.group &&
-        hasMonopoly(state.board, aiPlayer.id, prop.group) &&
-        aiPlayer.money >= prop.houseCost + 250
-    );
+    // 1. Emergency liquidity management: mortgage, sell houses evenly, or declare bankruptcy
+    if (aiPlayer.money < 60) {
+      const liq = findBestLiquidationMove(state, aiPlayer, 0);
+      if (liq.type !== 'declareBankruptcy' || aiPlayer.money < 0) {
+        return liq;
+      }
+    }
 
-    if (buildable) {
+    // 2. Unmortgage mortgaged deeds when flush with cash
+    if (aiPlayer.money > 520) {
+      const mortgaged = state.board.find(
+        (prop) =>
+          prop.ownerId === aiPlayer.id &&
+          prop.isMortgaged &&
+          aiPlayer.money >= Math.ceil(prop.mortgageValue * (1 + state.rulesConfig.mortgageInterestRate)) + 180
+      );
+      if (mortgaged) {
+        return { type: 'unmortgageProperty', propertyId: mortgaged.id };
+      }
+    }
+
+    // 3. Optionally build a house if AI holds an unmortgaged monopoly and respects even building
+    const buildable = state.board.find((prop) => {
+      if (
+        prop.ownerId !== aiPlayer.id ||
+        prop.type !== PropertyType.STREET ||
+        prop.isMortgaged ||
+        prop.houses >= 5 ||
+        !prop.group ||
+        !hasMonopoly(state.board, aiPlayer.id, prop.group) ||
+        aiPlayer.money < prop.houseCost + 250
+      ) {
+        return false;
+      }
+      const groupProps = state.board.filter(
+        (gp) => gp.group === prop.group && gp.type === PropertyType.STREET
+      );
+      if (groupProps.some((gp) => gp.isMortgaged)) return false;
+      const minHouses = Math.min(...groupProps.map((gp) => gp.houses));
+      return prop.houses === minHouses;
+    });
+
+    if (buildable && (aiPlayer.aiDifficulty !== 'easy' || Math.random() > 0.15)) {
       return { type: 'buildHouse', propertyId: buildable.id };
+    }
+
+    // 4. Occasionally initiate an autonomous AI trade before ending turn
+    if (state.rulesConfig.allowTrading) {
+      const aiTrade = maybeProposeAITrade(state, aiPlayer);
+      if (aiTrade) {
+        return { type: 'proposeTrade', tradeData: aiTrade };
+      }
     }
 
     return { type: 'endTurn' };
   }
 
   if (state.phase === GamePhase.TURN_END) {
+    if (aiPlayer.money < 0) {
+      return findBestLiquidationMove(state, aiPlayer, 0);
+    }
     return { type: 'endTurn' };
   }
 

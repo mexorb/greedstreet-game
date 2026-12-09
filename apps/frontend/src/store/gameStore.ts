@@ -18,16 +18,37 @@ import {
 } from '@monopoly/shared';
 import { GameEngine, createRollDiceMove } from '@monopoly/game-engine';
 import { saveGameOffline, getGameOffline } from '../services/storage';
-import { decideAIMove } from '../services/localAI';
+import {
+  TAB_CLIENT_ID,
+  broadcastRoomMessage,
+} from '../services/friendLobby';
+import {
+  decideAIMove,
+  evaluateAIAuctionBid,
+  evaluateAITradeOffer,
+} from '../services/localAI';
 
-export const DEFAULT_PLAYER_COLORS = [
-  '#EF4444',
-  '#3B82F6',
-  '#10B981',
-  '#F59E0B',
-  '#8B5CF6',
-  '#EC4899',
+export interface PlayerColorOption {
+  name: string;
+  hex: string;
+}
+
+export const PLAYER_COLOR_CATALOG: PlayerColorOption[] = [
+  { name: 'Emerald', hex: '#10B981' },
+  { name: 'Crimson', hex: '#EF4444' },
+  { name: 'Royal Blue', hex: '#2563EB' },
+  { name: 'Amber Gold', hex: '#F59E0B' },
+  { name: 'Violet', hex: '#8B5CF6' },
+  { name: 'Hot Pink', hex: '#EC4899' },
+  { name: 'Cyan', hex: '#06B6D4' },
+  { name: 'Tangerine', hex: '#F97316' },
+  { name: 'Lime', hex: '#84CC16' },
+  { name: 'Indigo', hex: '#4F46E5' },
+  { name: 'Steel Slate', hex: '#64748B' },
+  { name: 'Rosewood', hex: '#BE123C' },
 ];
+
+export const DEFAULT_PLAYER_COLORS = PLAYER_COLOR_CATALOG.map((c) => c.hex);
 
 export interface GameStateExtended extends GameState {
   pendingMoves: Move[];
@@ -61,10 +82,16 @@ interface GameStore {
   activeTrade: TradeOffer | null;
   showAuctionModal: boolean;
   activeAuction: Auction | null;
+  auctionOpenBidding: boolean;
+  auctionPassedPlayerIds: UUID[];
+  aiTradeStatusMsg: string | null;
+  activeRoomCode: string | null;
   diceRolling: boolean;
-  lastDiceRoll: { die1: number; die2: number; isDouble: boolean; total: number } | null;
+  lastDiceRoll: { die1: number; die2: number; total: number } | null;
 
   // Local Game Lifecycle
+  setActiveRoomCode: (code: string | null) => void;
+  applyRemoteGameState: (state: GameState) => void;
   startLocalGame: (
     players: LocalPlayerConfig[],
     rulesConfig?: Partial<RulesConfig>
@@ -76,8 +103,9 @@ interface GameStore {
   makeMove: (move: Omit<Move, 'id' | 'timestamp'>) => Promise<void>;
   rollDice: () => Promise<void>;
   buyProperty: (propertyId: UUID) => Promise<void>;
-  passAuction: () => Promise<void>;
-  auctionBid: (auctionId: UUID, amount: number) => Promise<void>;
+  startOpenAuction: () => void;
+  passAuction: (forceFinalize?: boolean, passerId?: UUID) => Promise<void>;
+  auctionBid: (auctionId: UUID, amount: number, bidderId?: UUID) => Promise<void>;
   payJailBail: () => Promise<void>;
   useGetOutOfJailFree: () => Promise<void>;
   buildHouse: (propertyId: UUID) => Promise<void>;
@@ -85,10 +113,12 @@ interface GameStore {
   mortgageProperty: (propertyId: UUID) => Promise<void>;
   unmortgageProperty: (propertyId: UUID) => Promise<void>;
   proposeTrade: (
-    trade: Omit<TradeOffer, 'id' | 'status' | 'createdAt' | 'expiresAt'>
+    trade: Omit<TradeOffer, 'id' | 'status' | 'createdAt' | 'expiresAt'>,
+    proposerId?: UUID
   ) => Promise<void>;
-  acceptTrade: (tradeId: UUID) => Promise<void>;
-  rejectTrade: (tradeId: UUID) => Promise<void>;
+  acceptTrade: (tradeId: UUID, responderId?: UUID) => Promise<void>;
+  rejectTrade: (tradeId: UUID, responderId?: UUID) => Promise<void>;
+  clearTradeStatus: () => void;
   endTurn: () => Promise<void>;
   declareBankruptcy: () => Promise<void>;
 
@@ -126,16 +156,25 @@ function getPossibleActions(state: GameState, player: Player): string[] {
 
   switch (state.phase) {
     case GamePhase.PLAYING:
-      if (!state.diceRoll && !player.inJail) {
+      if (!state.diceRoll) {
         actions.push('rollDice');
       }
       if (player.inJail) {
         if (player.getOutOfJailFreeCards > 0) actions.push('useGOOJF');
         if (player.money >= state.rulesConfig.bailAmount) actions.push('payBail');
       }
-      if (state.diceRoll && !player.inJail) {
+      actions.push('manageProperties');
+      if (state.rulesConfig.allowTrading && (!player.inJail || state.rulesConfig.allowTradingWhileInJail)) {
+        actions.push('proposeTrade');
+      }
+      if (state.diceRoll) {
         actions.push('endTurn');
-        actions.push('manageProperties');
+      }
+      break;
+    case GamePhase.TURN_END:
+      actions.push('endTurn');
+      actions.push('manageProperties');
+      if (state.rulesConfig.allowTrading && (!player.inJail || state.rulesConfig.allowTradingWhileInJail)) {
         actions.push('proposeTrade');
       }
       break;
@@ -150,6 +189,7 @@ function getPossibleActions(state: GameState, player: Player): string[] {
     case GamePhase.JAIL_DECISION:
       if (player.getOutOfJailFreeCards > 0) actions.push('useGOOJF');
       if (player.money >= state.rulesConfig.bailAmount) actions.push('payBail');
+      actions.push('manageProperties');
       break;
   }
 
@@ -180,13 +220,21 @@ function buildPlayers(
 }
 
 export const useGameStore = create<GameStore>((set, get) => {
-  const syncFromEngine = (engine: GameEngine) => {
+  const syncFromEngine = (engine: GameEngine, broadcast = true) => {
     const state = engine.getState() as GameState;
     const activePlayer = state.players[state.currentPlayerIndex] || state.players[0];
     const activePlayerId = activePlayer?.id ?? null;
 
     // In local pass-and-play + AI mode, the active human player controls the UI
     const isHumanTurn = Boolean(activePlayer && !activePlayer.isAI && state.phase !== GamePhase.GAME_OVER);
+    const inAuction = state.phase === GamePhase.AUCTION && Boolean(state.activeAuction);
+    const prevAuctionId = get().activeAuction?.id;
+    const isSameAuction = inAuction && prevAuctionId === state.activeAuction?.id;
+    const auctionProp = inAuction
+      ? state.board.find((p) => p.id === state.activeAuction!.propertyId)
+      : undefined;
+    const cannotAffordOutright =
+      Boolean(inAuction && auctionProp && activePlayer && activePlayer.money < auctionProp.price);
 
     set({
       engine,
@@ -196,8 +244,14 @@ export const useGameStore = create<GameStore>((set, get) => {
       possibleActions: activePlayer ? getPossibleActions(state, activePlayer) : [],
       diceRolling: false,
       lastDiceRoll: state.diceRoll ?? null,
-      showAuctionModal: state.phase === GamePhase.AUCTION && Boolean(state.activeAuction),
+      showAuctionModal: inAuction,
       activeAuction: state.activeAuction ?? null,
+      auctionOpenBidding: inAuction
+        ? (isSameAuction ? get().auctionOpenBidding : false) ||
+          (state.activeAuction?.currentBid ?? 0) > 0 ||
+          cannotAffordOutright
+        : false,
+      auctionPassedPlayerIds: inAuction && isSameAuction ? get().auctionPassedPlayerIds : [],
       showTradeModal: state.phase === GamePhase.TRADING && Boolean(state.activeTrade),
       activeTrade: state.activeTrade ?? null,
       connectionError: null,
@@ -206,7 +260,17 @@ export const useGameStore = create<GameStore>((set, get) => {
     // Persist asynchronously in IndexedDB
     saveGameOffline(state.id, state).catch(() => {});
 
-    // Schedule AI turn if active player is AI
+    // Sync state to friend lobby room tabs if active
+    const roomCode = get().activeRoomCode;
+    if (broadcast && roomCode) {
+      broadcastRoomMessage(roomCode, {
+        type: 'STATE_SYNC',
+        gameState: state,
+        senderTabId: TAB_CLIENT_ID,
+      });
+    }
+
+    // Schedule AI turn / auction bidding / trade response if needed
     scheduleAIIfNeeded();
   };
 
@@ -218,8 +282,117 @@ export const useGameStore = create<GameStore>((set, get) => {
     const state = engine.getState() as GameState;
     if (state.phase === GamePhase.GAME_OVER) return;
 
+    // 1. Handle AI responding to a pending TradeOffer (even during a Human's turn!)
+    if (state.phase === GamePhase.TRADING && state.activeTrade) {
+      const recipient = state.players.find((p) => p.id === state.activeTrade!.toPlayerId);
+      if (!recipient || !recipient.isAI) return;
+
+      aiTimer = setTimeout(async () => {
+        const latestState = get().engine?.getState() as GameState | undefined;
+        if (!latestState || latestState.phase !== GamePhase.TRADING || !latestState.activeTrade) return;
+        const trade = latestState.activeTrade;
+        const aiRecip = latestState.players.find((p) => p.id === trade.toPlayerId);
+        if (!aiRecip || !aiRecip.isAI) return;
+
+        const evalRes = evaluateAITradeOffer(latestState, aiRecip, trade);
+        set({ aiTradeStatusMsg: evalRes.reason });
+
+        if (evalRes.decision === 'accept') {
+          await get().acceptTrade(trade.id, aiRecip.id);
+        } else if (evalRes.decision === 'counter') {
+          await get().proposeTrade(evalRes.counterOffer, aiRecip.id);
+        } else {
+          await get().rejectTrade(trade.id, aiRecip.id);
+        }
+      }, 850);
+      return;
+    }
+
+    // 2. Handle Open Live Auction Bidding (Human vs AI & AI vs AI fights!)
+    if (
+      state.phase === GamePhase.AUCTION &&
+      state.activeAuction &&
+      (get().auctionOpenBidding || state.activeAuction.currentBid > 0)
+    ) {
+      const passed = get().auctionPassedPlayerIds;
+      const auction = state.activeAuction;
+      const prop = state.board.find((p) => p.id === auction.propertyId);
+      if (!prop) return;
+
+      const eligibleAIs = state.players.filter(
+        (p) =>
+          p.isAI &&
+          !p.isBankrupt &&
+          p.id !== auction.currentBidderId &&
+          !passed.includes(p.id) &&
+          auction.bidders.includes(p.id)
+      );
+
+      if (eligibleAIs.length === 0) {
+        // Check if any human bidder other than leader is still in
+        const activeHumans = state.players.filter(
+          (p) =>
+            !p.isAI &&
+            !p.isBankrupt &&
+            p.id !== auction.currentBidderId &&
+            !passed.includes(p.id) &&
+            auction.bidders.includes(p.id)
+        );
+        if (activeHumans.length === 0) {
+          aiTimer = setTimeout(() => get().passAuction(true), 500);
+        }
+        return;
+      }
+
+      const randomDelay = 650 + Math.floor(Math.random() * 450);
+      aiTimer = setTimeout(async () => {
+        const latestState = get().engine?.getState() as GameState | undefined;
+        if (!latestState || latestState.phase !== GamePhase.AUCTION || !latestState.activeAuction) return;
+        const latestAuction = latestState.activeAuction;
+        const latestPassed = get().auctionPassedPlayerIds;
+        const candidates = latestState.players.filter(
+          (p) =>
+            p.isAI &&
+            !p.isBankrupt &&
+            p.id !== latestAuction.currentBidderId &&
+            !latestPassed.includes(p.id) &&
+            latestAuction.bidders.includes(p.id)
+        );
+        if (candidates.length === 0) return;
+
+        // Pick a random eligible AI bidder for unpredictable bidding fights
+        const chosenAI = candidates[Math.floor(Math.random() * candidates.length)];
+        const bidDecision = evaluateAIAuctionBid(latestState, chosenAI, prop, latestAuction);
+
+        if (bidDecision.action === 'bid') {
+          await get().auctionBid(latestAuction.id, bidDecision.amount, chosenAI.id);
+        } else {
+          const nextPassed = [...latestPassed, chosenAI.id];
+          set({ auctionPassedPlayerIds: nextPassed });
+          const remaining = latestState.players.filter(
+            (p) =>
+              !p.isBankrupt &&
+              p.id !== latestAuction.currentBidderId &&
+              !nextPassed.includes(p.id) &&
+              latestAuction.bidders.includes(p.id)
+          );
+          if (remaining.length === 0) {
+            await get().passAuction(true);
+          } else {
+            scheduleAIIfNeeded();
+          }
+        }
+      }, randomDelay);
+      return;
+    }
+
     const activePlayer = state.players[state.currentPlayerIndex];
     if (!activePlayer || !activePlayer.isAI) return;
+
+    // Wait until pawn hop animation finishes (~total * 115ms) before AI follows up
+    const aiDelayMs = state.diceRoll
+      ? Math.max(750, state.diceRoll.total * 120 + 250)
+      : 650;
 
     aiTimer = setTimeout(async () => {
       const latestEngine = get().engine;
@@ -238,11 +411,23 @@ export const useGameStore = create<GameStore>((set, get) => {
         case 'buyProperty':
           if (decision.propertyId) await get().buyProperty(decision.propertyId);
           break;
+        case 'startAuction':
+          get().startOpenAuction();
+          break;
         case 'passAuction':
-          await get().passAuction();
+          await get().passAuction(true);
           break;
         case 'buildHouse':
           if (decision.propertyId) await get().buildHouse(decision.propertyId);
+          break;
+        case 'sellHouse':
+          if (decision.propertyId) await get().sellHouse(decision.propertyId);
+          break;
+        case 'mortgageProperty':
+          if (decision.propertyId) await get().mortgageProperty(decision.propertyId);
+          break;
+        case 'unmortgageProperty':
+          if (decision.propertyId) await get().unmortgageProperty(decision.propertyId);
           break;
         case 'payJailBail':
           await get().payJailBail();
@@ -251,10 +436,13 @@ export const useGameStore = create<GameStore>((set, get) => {
           await get().useGetOutOfJailFree();
           break;
         case 'acceptTrade':
-          if (decision.tradeId) await get().acceptTrade(decision.tradeId);
+          if (decision.tradeId) await get().acceptTrade(decision.tradeId, latestAI.id);
           break;
         case 'rejectTrade':
-          if (decision.tradeId) await get().rejectTrade(decision.tradeId);
+          if (decision.tradeId) await get().rejectTrade(decision.tradeId, latestAI.id);
+          break;
+        case 'proposeTrade':
+          if (decision.tradeData) await get().proposeTrade(decision.tradeData, latestAI.id);
           break;
         case 'endTurn':
           await get().endTurn();
@@ -263,7 +451,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           await get().declareBankruptcy();
           break;
       }
-    }, 650);
+    }, aiDelayMs);
   };
 
   return {
@@ -283,8 +471,20 @@ export const useGameStore = create<GameStore>((set, get) => {
     activeTrade: null,
     showAuctionModal: false,
     activeAuction: null,
+    auctionOpenBidding: false,
+    auctionPassedPlayerIds: [],
+    aiTradeStatusMsg: null,
+    activeRoomCode: null,
     diceRolling: false,
     lastDiceRoll: null,
+
+    setActiveRoomCode: (code: string | null) => set({ activeRoomCode: code }),
+
+    applyRemoteGameState: (remoteState: GameState) => {
+      const updatedEngine = new GameEngine(remoteState);
+      set({ currentGameId: remoteState.id });
+      syncFromEngine(updatedEngine, false);
+    },
 
     startLocalGame: async (playerConfigs, rulesOverrides) => {
       clearAITimer();
@@ -360,6 +560,26 @@ export const useGameStore = create<GameStore>((set, get) => {
         engine.applyMove(move);
         syncFromEngine(engine);
       } catch (err: any) {
+        const state = engine.getState() as GameState;
+        const actor = state.players.find((p) => p.id === move.playerId);
+        // Never leave an AI turn frozen if a move is rejected
+        if (actor?.isAI && move.action !== PlayerAction.DECLARE_BANKRUPTCY) {
+          try {
+            const fallbackAction =
+              actor.money < 0 ? PlayerAction.DECLARE_BANKRUPTCY : PlayerAction.END_TURN;
+            engine.applyMove({
+              playerId: actor.id,
+              turn: state.turn,
+              phase: state.phase,
+              action: fallbackAction,
+              data: {},
+            });
+            syncFromEngine(engine);
+            return;
+          } catch {
+            // ignore secondary fallback error
+          }
+        }
         set({
           diceRolling: false,
           connectionError: err?.message || 'Invalid move',
@@ -388,11 +608,46 @@ export const useGameStore = create<GameStore>((set, get) => {
       });
     },
 
-    passAuction: async () => {
+    startOpenAuction: () => {
       const { engine } = get();
+      if (!engine) return;
+      const state = engine.getState() as GameState;
+      if (state.phase !== GamePhase.AUCTION || !state.activeAuction) return;
+      const nextState: GameState = structuredClone(state);
+      // Include all non-bankrupt players (even the player who declined to buy at printed price!)
+      nextState.activeAuction!.bidders = nextState.players
+        .filter((p) => !p.isBankrupt)
+        .map((p) => p.id);
+      const updatedEngine = new GameEngine(nextState);
+      set({ auctionOpenBidding: true, auctionPassedPlayerIds: [] });
+      syncFromEngine(updatedEngine);
+    },
+
+    passAuction: async (forceFinalize = false, passerId?: UUID) => {
+      const { engine, currentPlayerId, auctionOpenBidding, auctionPassedPlayerIds } = get();
       if (!engine) return;
       const currentState = engine.getState() as GameState;
       if (currentState.phase !== GamePhase.AUCTION || !currentState.activeAuction) return;
+
+      // If in the middle of open bidding and one bidder passes -> remove them from remaining bidders unless none left
+      if (!forceFinalize && auctionOpenBidding) {
+        const pid = passerId || currentPlayerId;
+        const nextPassed = pid && !auctionPassedPlayerIds.includes(pid)
+          ? [...auctionPassedPlayerIds, pid]
+          : auctionPassedPlayerIds;
+        set({ auctionPassedPlayerIds: nextPassed });
+        const remaining = currentState.players.filter(
+          (p) =>
+            !p.isBankrupt &&
+            p.id !== currentState.activeAuction!.currentBidderId &&
+            !nextPassed.includes(p.id) &&
+            currentState.activeAuction!.bidders.includes(p.id)
+        );
+        if (remaining.length > 0) {
+          scheduleAIIfNeeded();
+          return;
+        }
+      }
 
       const auction = currentState.activeAuction;
       const nextState: GameState = structuredClone(currentState);
@@ -408,15 +663,18 @@ export const useGameStore = create<GameStore>((set, get) => {
       nextState.phase = GamePhase.PLAYING;
       nextState.activeAuction = undefined;
 
+      set({ auctionOpenBidding: false, auctionPassedPlayerIds: [] });
       const updatedEngine = new GameEngine(nextState);
       syncFromEngine(updatedEngine);
     },
 
-    auctionBid: async (auctionId: UUID, amount: number) => {
+    auctionBid: async (auctionId: UUID, amount: number, bidderId?: UUID) => {
       const { currentPlayerId, gameState, makeMove } = get();
-      if (!currentPlayerId || !gameState) return;
+      const actorId = bidderId || currentPlayerId;
+      if (!actorId || !gameState) return;
+      set({ auctionOpenBidding: true });
       await makeMove({
-        playerId: currentPlayerId,
+        playerId: actorId,
         turn: gameState.turn,
         phase: GamePhase.AUCTION,
         action: PlayerAction.AUCTION_BID,
@@ -496,11 +754,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       });
     },
 
-    proposeTrade: async (trade) => {
+    proposeTrade: async (trade, proposerId) => {
       const { currentPlayerId, gameState, makeMove } = get();
-      if (!currentPlayerId || !gameState) return;
+      const actorId = proposerId || currentPlayerId;
+      if (!actorId || !gameState) return;
       await makeMove({
-        playerId: currentPlayerId,
+        playerId: actorId,
         turn: gameState.turn,
         phase: GamePhase.TRADING,
         action: PlayerAction.PROPOSE_TRADE,
@@ -508,11 +767,13 @@ export const useGameStore = create<GameStore>((set, get) => {
       });
     },
 
-    acceptTrade: async (tradeId: UUID) => {
+    acceptTrade: async (tradeId: UUID, responderId?: UUID) => {
       const { currentPlayerId, gameState, makeMove } = get();
-      if (!currentPlayerId || !gameState) return;
+      const actorId =
+        responderId || gameState?.activeTrade?.toPlayerId || currentPlayerId;
+      if (!actorId || !gameState) return;
       await makeMove({
-        playerId: currentPlayerId,
+        playerId: actorId,
         turn: gameState.turn,
         phase: GamePhase.TRADING,
         action: PlayerAction.ACCEPT_TRADE,
@@ -520,17 +781,21 @@ export const useGameStore = create<GameStore>((set, get) => {
       });
     },
 
-    rejectTrade: async (tradeId: UUID) => {
+    rejectTrade: async (tradeId: UUID, responderId?: UUID) => {
       const { currentPlayerId, gameState, makeMove } = get();
-      if (!currentPlayerId || !gameState) return;
+      const actorId =
+        responderId || gameState?.activeTrade?.toPlayerId || currentPlayerId;
+      if (!actorId || !gameState) return;
       await makeMove({
-        playerId: currentPlayerId,
+        playerId: actorId,
         turn: gameState.turn,
         phase: GamePhase.TRADING,
         action: PlayerAction.REJECT_TRADE,
         data: { tradeId },
       });
     },
+
+    clearTradeStatus: () => set({ aiTradeStatusMsg: null }),
 
     endTurn: async () => {
       const { currentPlayerId, gameState, makeMove } = get();

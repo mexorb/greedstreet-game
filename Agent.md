@@ -1,78 +1,56 @@
-# Note
-Always keep updating these these files:
-1. ARCHITECTURE.md
-2. DEVELOPMENT_GUIDE.md
-3. PROJECT_PLAN.md
+# GREEDSTREET — Low-Token Developer & AI Guide
+
+> **Architecture**: 100% Browser-Only Monopoly (`React 18 + Vite + Tailwind + Framer Motion + Zustand + IndexedDB`). Zero backend, PostgreSQL, Redis, Docker, or native addons required to build or play.  
+> **Keep in sync**: [README.md](./README.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [DEVELOPMENT_GUIDE.md](./DEVELOPMENT_GUIDE.md), [PROJECT_PLAN.md](./PROJECT_PLAN.md), [docs/OFFICIAL_MONOPOLY_RULEBOOK.md](./docs/OFFICIAL_MONOPOLY_RULEBOOK.md).
 
 ---
 
-# Browser-Only Hosting Audit & Simplification Plan
+## 1. Fast Build, Test & Run Commands
 
-> **Goal**: Host and play the Monopoly game directly in a web browser (static hosting like GitHub Pages, Vercel, Netlify, or Cloudflare Pages) with **zero backend servers, databases, or Docker complexity**.
+*(Windows PowerShell 5.1: use `pnpm.cmd` instead of `pnpm`, and `--ignore-scripts` on install to skip `packages/modding`'s unused native `isolated-vm` C++ build.)*
 
-## 1. Current Codebase Reality Check
+```powershell
+# 1. Install workspace dependencies (skip unused native C++ addon in packages/modding)
+pnpm.cmd install --ignore-scripts
 
-- **What exists**:
-  - `apps/frontend`: React 18 + TypeScript + Vite + Tailwind + Zustand + Framer Motion.
-  - `packages/shared`: Pure TS types, constants, board/card data, utilities, error classes, Zod schemas (browser-safe).
-  - `packages/game-engine`: Pure TS `GameEngine` state machine, move builders, rules, serialization (browser-safe).
-  - `packages/rules-engine`: Custom/house rules registry, processor, DSL, built-in rules (browser-safe).
-  - `packages/ui-components`: Board, pieces, cards, dice, modals, and shared UI primitives (browser-safe).
-- **What does NOT exist**:
-  - `apps/backend` and `apps/ai-worker` referenced in `ARCHITECTURE.md` and `PROJECT_PLAN.md` do not exist.
-- **What is broken/blocked right now for browser hosting**:
-  - `apps/frontend/src/store/gameStore.ts` requires `MonopolyClient` (`@monopoly/networking`) connected to a WebSocket server (`http://localhost:4000`) to join games or make any move.
-  - `apps/frontend/src/App.tsx` gates `/lobbies`, `/game/:gameId`, etc. behind `<PrivateRoute>`, redirecting to `/login` (`api.ts` -> `http://localhost:4000/api`).
-  - `packages/modding` depends on `isolated-vm` (a native C++ Node.js addon that cannot run in browsers).
-  - `packages/networking` exports `server.ts` and depends on `socket.io` (server-side).
-  - `apps/frontend/vite.config.ts` uses `vite-plugin-node-polyfills` (`buffer`, `process`, `util`) to work around Node-oriented imports.
+# 2. Run dev server (http://127.0.0.1:5173/)
+pnpm.cmd --filter @monopoly/frontend dev --port 5173 --host 127.0.0.1
+
+# 3. Run unit tests (Vitest)
+pnpm.cmd --filter @monopoly/frontend test -- --run
+
+# 4. Typecheck shared engine + production Vite build (dist/)
+pnpm.cmd --filter @monopoly/game-engine typecheck
+pnpm.cmd --filter @monopoly/frontend build
+```
 
 ---
 
-## 2. What Is NOT Required (Remove / Disable for Browser Hosting)
+## 2. Low-Token Architecture & File Map
 
-1. **Backend Infrastructure & Config**:
-   - Fastify API server, PostgreSQL/Prisma, Redis, JWT auth, Dockerfiles/compose, and `db:*` / `docker:*` root scripts.
-   - `apps/frontend/src/services/api.ts` and `apps/frontend/src/services/socket.ts` (HTTP/WebSocket calls to `localhost:4000`).
-   - Vite dev proxies (`/api`, `/socket.io`) in `apps/frontend/vite.config.ts` and proxy blocks in `apps/frontend/nginx.conf`.
-2. **Auth & SaaS Account Flows**:
-   - `Login.tsx`, `Register.tsx`, `ForgotPassword.tsx`, `Profile.tsx`, `Privacy.tsx`, `Terms.tsx`, and `<PrivateRoute>` in `App.tsx`.
-3. **Server-Dependent Social / Modding Features**:
-   - `Tournament.tsx` (leaderboards, Glicko-2 ratings, seasons).
-   - `Modding.tsx` and `@monopoly/modding` (`isolated-vm` sandbox).
-   - `@monopoly/networking` server/client WebSocket layer (`socket.io`, `socket.io-client`) and `vite-plugin-node-polyfills` (`buffer`, `process`).
-   - Remote `LobbyList.tsx` / `Lobby.tsx` matchmaking (can be replaced by a local game setup screen).
+Read **only** the file owning your task instead of scanning the whole monorepo:
 
----
-
-## 3. What Changes ARE Needed (To Run 100% in the Browser)
-
-1. **Local-First `GameEngine` Integration (`apps/frontend/src/store/gameStore.ts`)**:
-   - Instantiate `@monopoly/game-engine` (`GameEngine`) directly inside `gameStore` instead of `MonopolyClient`.
-   - Route `rollDice`, `buyProperty`, `auctionBid`, `payJailBail`, `useGetOutOfJailFree`, `buildHouse`, `sellHouse`, `mortgageProperty`, `unmortgageProperty`, `proposeTrade`, `acceptTrade`, `rejectTrade`, `endTurn`, and `declareBankruptcy` directly to `engine.applyMove(...)`.
-   - Persist active game state and settings locally using `localStorage` or IndexedDB (`apps/frontend/src/services/storage.ts` already uses `idb`).
-2. **Direct "New Game" Setup & Local Play Modes**:
-   - Replace `/login` + `/lobbies` flow with a direct **"Play Local Game"** setup page (2–6 players, Pass-and-Play humans + AI bots, house rules toggles from `@monopoly/rules-engine`).
-   - Remove `<PrivateRoute>` from `App.tsx` and trim `Layout.tsx` navigation to core pages (Home, Play / New Game, Active Game, Settings).
-3. **Browser-Side AI Opponent Runner**:
-   - Implement a lightweight client-side AI controller (main thread async or Web Worker) that reads `GameState` on AI turns and dispatches valid moves via `engine.applyMove(...)`.
-4. **Clean Build & Static Deployment**:
-   - Remove `@monopoly/modding`, `@monopoly/networking`, `socket.io-client`, `buffer`, `process`, and `vite-plugin-node-polyfills` from `apps/frontend`.
-   - Verify `vite build` produces a clean static `apps/frontend/dist/` bundle.
-   - Configure SPA routing fallback (or `HashRouter` for zero-config static hosts like GitHub Pages).
-   - *(Optional later)*: If online multiplayer is wanted without a backend server, add P2P WebRTC (e.g., PeerJS / Trystero) on top of the same `GameEngine` move log.
+| Area | File Path | What Lives Here |
+| --- | --- | --- |
+| **Boards, Cards & World Editions** | `packages/shared/src/constants.ts` | 7 World Editions (`classic`, `indian`, `london`, `tokyo`, `newyork`, `dubai`, `paris`), `WORLD_EDITIONS`, `getBoardForEdition()`, Chance/Community Chest card definitions |
+| **Types & Rules Defaults** | `packages/shared/src/types.ts` | `GameState`, `Player`, `Property`, `RulesConfig` (`incomeTaxMode`, `freeParkingJackpotAmount`, `boardEdition`), `BoardEdition` |
+| **Rent, Net Worth & Setup** | `packages/shared/src/utils.ts` | `createInitialGameState`, `calculateRent`, `hasMonopoly`, `calculateNetWorth`, `formatMoney` |
+| **Official Monopoly Rules Engine** | `packages/game-engine/src/state-machine.ts` | `GameEngine.applyMove` (Jail entry/exit, 3rd failed roll bail+move, doubles out of jail, flat/$200 vs 10% net worth taxes, 2× RR / 10× Utility Chance cards, even building/unmortgaged sets, trading/counter-offers) |
+| **Board, Smooth Pawns & Deeds** | `packages/ui-components/src/board.tsx` + `board.css` | 11×11 CSS Grid board, persistent smooth-sliding `.board-pawn-marker` overlay, crisp white-halo 1–4 `MiniHouse3D` row & `MiniHotel3D` wobble (`.building-pop-wobble`), in-place card flips, immersive `.title-deed-card` |
+| **3D Dice, Avatars & SVGs** | `packages/ui-components/src/greedstreet-art.tsx` | `CubeDice3D`, `PlayerAvatar`, `MiniHouse3D`, `MiniHotel3D`, `TreasureChestSVG`, `SteamTrainSVG` |
+| **Autonomous AI Brain** | `apps/frontend/src/services/localAI.ts` | `decideAIMove`, `evaluateAIAuctionBid` (unpredictable Human-vs-AI & AI-vs-AI bidding), `evaluateAITradeOffer` (dynamic + occasional counter-offers), `maybeProposeAITrade`, human-like mistakes & mortgage/unmortgage/sell |
+| **Browser Store & Timers** | `apps/frontend/src/store/gameStore.ts` | Zustand `useGameStore`, IndexedDB offline persistence, `PLAYER_COLOR_CATALOG`, live auction loop, AI trade scheduler |
+| **Active Game UI & Modals** | `apps/frontend/src/pages/Game.tsx` + `apps/frontend/src/components/game/AuctionModal.tsx`, `TradeModals.tsx` | Pawn hop delay (`isPawnMoving` before buy modal), modular Live Auction & Trade modals, `COLLECT RENT` wobble-drop & AI auto-collection, RE4/Chance/Tax sounds (`services/sound.ts`), 20s/25s turn timer, Rulebook/Victory modals |
+| **Home / Lobby / Auth / Settings** | `apps/frontend/src/pages/Landing.tsx`, `Play.tsx`, `Lobby.tsx`, `Settings.tsx`, `components/AuthBar.tsx` | Quick Match, Public/Private room creation with invite links, single-line Google/Guest sign-in, 12-color pawn catalog, Free Parking pot, Income Tax mode, World Editions, `localStorage` settings |
+| **Rulebook Spec & Tests** | `docs/OFFICIAL_MONOPOLY_RULEBOOK.md`, `apps/frontend/src/store/gameStore.test.ts` | Hasbro rulebook reference + Vitest suite for engine rules, AI bidding/trading, and board UI |
 
 ---
 
-## 4. Implementation Status (Browser-Only Refactor)
+## 3. Critical Engine Rules & UI Quirks (Don't Break!)
 
-- [x] Removed Node-only dependencies (`@monopoly/modding`, `@monopoly/networking`, `vite-plugin-node-polyfills`, `buffer`, `process`, `socket.io-client`) from `apps/frontend/package.json` and `apps/frontend/vite.config.ts`.
-- [x] Refactored `apps/frontend/src/store/gameStore.ts` and `apps/frontend/src/hooks/useGame.ts` to run `GameEngine` locally in-browser with IndexedDB (`storage.ts`) persistence.
-- [x] Implemented client-side AI turn execution in `apps/frontend/src/services/localAI.ts`.
-- [x] Added local game setup page `apps/frontend/src/pages/Play.tsx` (2–6 players, Pass-and-Play + AI bots + house rules) and removed `<PrivateRoute>` / auth gating in `apps/frontend/src/App.tsx`, `Landing.tsx`, and `Layout.tsx`.
-- [x] Cleaned `apps/frontend/nginx.conf` to serve the static SPA without backend `/api` or `/socket.io` proxies.
-- [x] Run `vite build` and verify the static bundle (`apps/frontend/dist/` built cleanly with zero TypeScript errors).
-- [x] Redesigned `packages/ui-components/src/board.tsx` & `board.css` into an authentic 11×11 CSS Grid Monopoly board (4 corners, 36 edge-oriented property/railroad/utility/tax/card spaces, mint-sage felt center with Community Chest & Chance decks, houses/hotels, owner strips, and Title Deed modal).
-- [x] Wired `Game.tsx` turn controls, property management actions (`buildHouse`, `sellHouse`, `mortgageProperty`, `unmortgageProperty`), and Game Over winner banner, and removed stale `/login` & `/register` header links in `Layout.tsx`.
-- [x] Added and ran Vitest integration tests (`apps/frontend/src/store/gameStore.test.ts` — 3/3 passing).
-- [ ] Update `ARCHITECTURE.md`, `DEVELOPMENT_GUIDE.md`, and `PROJECT_PLAN.md` to reflect the browser-first architecture.
+1. **Pawn Movement Before Buy Modal**: `Game.tsx` sets `isPawnMoving` during the `130ms/tile` glide (`board-tokens-overlay`) so buy/auction popups wait until the pawn arrives.
+2. **Smooth Pawns**: Tokens live in `.board-tokens-overlay` (never mounted per-tile) using CSS `translate: -50% -50%` so Framer Motion `left`/`top`/`scale` transitions stay jitter-free.
+3. **Out-of-Turn Auctions & Trade Counter-Offers**: `gameStore.ts` passes `bidderId` / `responderId` explicitly; `state-machine.ts` permits `activeTrade.toPlayerId` to send a `PROPOSE_TRADE` counter-offer during `GamePhase.TRADING`.
+4. **Vitest `framer-motion` Mock**: `apps/frontend/src/test/setup.tsx` stubs motion elements to plain DOM nodes; avoid passing boolean `layout` / `initial={false}` props on `<motion.div>` elements.
+5. **COLLECT RENT Popup & AI Collection**: `board.tsx` renders `.board-rent-popup` for 15s beside visited owned tiles; clicking it plays the cash chime and triggers a wobble-drop exit, and AI owners auto-collect after ~1.35s.
+6. **House & Hotel Contrast**: `MiniHouse3D` and `MiniHotel3D` use a white outer halo so green houses stay crisp even on green street headers, and `board.tsx` renders 1–4 distinct houses in `.tile-house-row` (`size` 13→10px) without overlapping/clipping.

@@ -1,6 +1,8 @@
 # Monopoly Game - Development Setup Guide
 
-> Complete step-by-step guide to run the Monopoly Game locally
+> **Note (Current Browser-Only Mode)**: `apps/frontend` runs completely in the browser with no Docker, PostgreSQL, or backend server needed! For fast install/dev/test/build steps see [Agent.md](./Agent.md).
+
+> Full optional stack guide below (if running future backend/worker services).
 
 ---
 

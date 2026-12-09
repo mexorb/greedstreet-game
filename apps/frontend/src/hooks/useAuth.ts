@@ -13,6 +13,7 @@ export function useAuth() {
     login,
     register,
     guestLogin,
+    googleLogin,
     logout,
     initializeAuth,
     refreshToken,
@@ -32,6 +33,10 @@ export function useAuth() {
     await guestLogin(username);
   }, [guestLogin]);
 
+  const handleGoogleLogin = useCallback(async (name: string, email: string) => {
+    await googleLogin(name, email);
+  }, [googleLogin]);
+
   const handleLogout = useCallback(() => {
     logout();
   }, [logout]);
@@ -50,6 +55,7 @@ export function useAuth() {
     login: handleLogin,
     register: handleRegister,
     guestLogin: handleGuestLogin,
+    googleLogin: handleGoogleLogin,
     logout: handleLogout,
     initializeAuth,
     refreshToken,

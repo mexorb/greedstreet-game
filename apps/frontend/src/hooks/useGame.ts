@@ -17,6 +17,9 @@ export function useGame() {
     activeTrade,
     showAuctionModal,
     activeAuction,
+    auctionOpenBidding,
+    auctionPassedPlayerIds,
+    aiTradeStatusMsg,
     diceRolling,
     lastDiceRoll,
     startLocalGame,
@@ -25,6 +28,7 @@ export function useGame() {
     makeMove,
     rollDice,
     buyProperty,
+    startOpenAuction,
     passAuction,
     auctionBid,
     payJailBail,
@@ -36,6 +40,7 @@ export function useGame() {
     proposeTrade,
     acceptTrade,
     rejectTrade,
+    clearTradeStatus,
     endTurn,
     declareBankruptcy,
     selectProperty,
@@ -58,13 +63,16 @@ export function useGame() {
     [buyProperty]
   );
 
-  const handlePassAuction = useCallback(async () => {
-    await passAuction();
-  }, [passAuction]);
+  const handlePassAuction = useCallback(
+    async (forceFinalize?: boolean, passerId?: string) => {
+      await passAuction(forceFinalize, passerId);
+    },
+    [passAuction]
+  );
 
   const handleAuctionBid = useCallback(
-    async (auctionId: string, amount: number) => {
-      await auctionBid(auctionId, amount);
+    async (auctionId: string, amount: number, bidderId?: string) => {
+      await auctionBid(auctionId, amount, bidderId);
     },
     [auctionBid]
   );
@@ -106,22 +114,22 @@ export function useGame() {
   );
 
   const handleProposeTrade = useCallback(
-    async (trade: any) => {
-      await proposeTrade(trade);
+    async (trade: any, proposerId?: string) => {
+      await proposeTrade(trade, proposerId);
     },
     [proposeTrade]
   );
 
   const handleAcceptTrade = useCallback(
-    async (tradeId: string) => {
-      await acceptTrade(tradeId);
+    async (tradeId: string, responderId?: string) => {
+      await acceptTrade(tradeId, responderId);
     },
     [acceptTrade]
   );
 
   const handleRejectTrade = useCallback(
-    async (tradeId: string) => {
-      await rejectTrade(tradeId);
+    async (tradeId: string, responderId?: string) => {
+      await rejectTrade(tradeId, responderId);
     },
     [rejectTrade]
   );
@@ -151,6 +159,9 @@ export function useGame() {
     activeTrade,
     showAuctionModal,
     activeAuction,
+    auctionOpenBidding,
+    auctionPassedPlayerIds,
+    aiTradeStatusMsg,
     diceRolling,
     lastDiceRoll,
     startLocalGame,
@@ -159,6 +170,7 @@ export function useGame() {
     makeMove,
     rollDice: handleRollDice,
     buyProperty: handleBuyProperty,
+    startOpenAuction,
     passAuction: handlePassAuction,
     auctionBid: handleAuctionBid,
     payJailBail: handlePayJailBail,
@@ -170,6 +182,7 @@ export function useGame() {
     proposeTrade: handleProposeTrade,
     acceptTrade: handleAcceptTrade,
     rejectTrade: handleRejectTrade,
+    clearTradeStatus,
     endTurn: handleEndTurn,
     declareBankruptcy: handleDeclareBankruptcy,
     selectProperty,

@@ -1,8 +1,8 @@
 # Advanced Monopoly Game - Project Plan & Progress Tracker
 
-> **Last Updated**: 2026-10-26  
-> **Status**: Core packages scaffolded, ready for implementation  
-> **Next Agent**: Continue from "Implementation Phase" section
+> **Last Updated**: 2026-12-09  
+> **Status**: Playable Browser-Only `GREEDSTREET` app complete (`apps/frontend`, `@monopoly/game-engine`, `@monopoly/ui-components`, `@monopoly/shared`). See [Agent.md](./Agent.md) for the low-token code map & build steps!  
+> **Rules Reference**: [docs/OFFICIAL_MONOPOLY_RULEBOOK.md](./docs/OFFICIAL_MONOPOLY_RULEBOOK.md).
 
 ---
 

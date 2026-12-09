@@ -109,7 +109,13 @@ export class GameEngine {
       PlayerActionEnum.AUCTION_BID,
     ];
 
-    if (!isCurrentPlayer && !outOfTurnActions.includes(move.action)) {
+    // Allow activeTrade recipient to send a counter-offer during TRADING
+    const isTradeCounterOffer =
+      state.phase === GamePhaseEnum.TRADING &&
+      move.action === PlayerActionEnum.PROPOSE_TRADE &&
+      state.activeTrade?.toPlayerId === move.playerId;
+
+    if (!isCurrentPlayer && !outOfTurnActions.includes(move.action) && !isTradeCounterOffer) {
       throw new NotYourTurnError(state.id, move.playerId, currentPlayer.id);
     }
 
@@ -138,13 +144,17 @@ export class GameEngine {
       case PlayerActionEnum.PROPOSE_TRADE:
       case PlayerActionEnum.ACCEPT_TRADE:
       case PlayerActionEnum.REJECT_TRADE:
-        if (phase !== GamePhaseEnum.TRADING && phase !== GamePhaseEnum.PLAYING) {
+        if (
+          phase !== GamePhaseEnum.TRADING &&
+          phase !== GamePhaseEnum.PLAYING &&
+          phase !== GamePhaseEnum.TURN_END
+        ) {
           throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.TRADING);
         }
         break;
       case PlayerActionEnum.PAY_JAIL_BAIL:
       case PlayerActionEnum.USE_GET_OUT_OF_JAIL_FREE:
-        if (phase !== GamePhaseEnum.JAIL_DECISION) {
+        if (phase !== GamePhaseEnum.JAIL_DECISION && phase !== GamePhaseEnum.PLAYING) {
           throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.JAIL_DECISION);
         }
         break;
@@ -220,9 +230,12 @@ export class GameEngine {
 
   private executeRollDice(state: GameState, move: Move): void {
     const player = state.players[state.currentPlayerIndex];
-    
-    // Check if already rolled (unless in jail)
-    if (state.diceRoll && !player.inJail) {
+    state.lastTaxPaid = undefined;
+    state.lastRentEvent = undefined;
+    state.gotOutOfJailWithDoubles = false;
+
+    // Check if already rolled this turn
+    if (state.diceRoll) {
       throw new AlreadyRolledError(player.id);
     }
 
@@ -230,64 +243,78 @@ export class GameEngine {
     const diceRoll = rollDice();
     state.diceRoll = diceRoll;
 
-    // Handle doubles
+    // Handle jail turn according to Official Monopoly Rulebook
+    if (player.inJail) {
+      state.doublesCount = 0;
+      if (diceRoll.isDouble) {
+        // Rolling doubles releases the player from Jail and moves them immediately,
+        // WITHOUT granting an extra turn.
+        player.inJail = false;
+        player.jailTurns = 0;
+        state.gotOutOfJailWithDoubles = true;
+        this.movePlayer(state, player, diceRoll.total);
+      } else {
+        player.jailTurns++;
+        if (player.jailTurns >= state.rulesConfig.maxJailTurns) {
+          // 3rd failed roll: must pay $50 bail (or use card) and immediately move by that roll
+          const bail = state.rulesConfig.bailAmount;
+          if (player.money >= bail) {
+            player.money -= bail;
+            if (state.rulesConfig.freeParkingCollectsTaxes) {
+              state.freeParkingJackpot += bail;
+            }
+            player.inJail = false;
+            player.jailTurns = 0;
+            state.phase = GamePhaseEnum.PLAYING;
+            this.movePlayer(state, player, diceRoll.total);
+          } else if (player.getOutOfJailFreeCards > 0) {
+            player.getOutOfJailFreeCards--;
+            player.inJail = false;
+            player.jailTurns = 0;
+            state.phase = GamePhaseEnum.PLAYING;
+            this.movePlayer(state, player, diceRoll.total);
+          } else {
+            // Player must raise bail (sell/mortgage) or declare bankruptcy
+            state.phase = GamePhaseEnum.JAIL_DECISION;
+            state.pendingJailDecisionPlayerId = player.id;
+          }
+        } else {
+          state.phase = GamePhaseEnum.TURN_END;
+        }
+      }
+      return;
+    }
+
+    // Handle consecutive doubles (3 doubles -> Go directly to Jail, turn ends)
     if (diceRoll.isDouble) {
       state.doublesCount++;
       if (state.doublesCount >= GAME_CONSTANTS.DOUBLES_MAX) {
-        // Go to jail
         this.sendToJail(state, player);
         state.doublesCount = 0;
-        state.phase = GamePhaseEnum.TURN_END;
         return;
       }
     } else {
       state.doublesCount = 0;
     }
 
-    // Handle jail
-    if (player.inJail) {
-      if (diceRoll.isDouble) {
-        // Doubles gets out of jail
-        player.inJail = false;
-        player.jailTurns = 0;
-        // Move normally
-        this.movePlayer(state, player, diceRoll.total);
-      } else {
-        player.jailTurns++;
-        if (player.jailTurns >= state.rulesConfig.maxJailTurns) {
-          // Must pay bail or use card
-          state.phase = GamePhaseEnum.JAIL_DECISION;
-          state.pendingJailDecisionPlayerId = player.id;
-        }
-        // Turn ends
-        state.phase = GamePhaseEnum.TURN_END;
-      }
-      return;
-    }
-
     // Normal movement
     this.movePlayer(state, player, diceRoll.total);
   }
 
-  private movePlayer(state: GameState, player: Player, spaces: number): void {
-    const oldPosition = player.position;
-    const newPosition = calculateNextPosition(oldPosition, spaces);
-    player.position = newPosition;
-
-    // Check if passed GO
-    if (didPassGo(oldPosition, newPosition)) {
-      player.money += state.rulesConfig.goSalary;
-    }
-
-    // Handle landing on space
-    const property = getPropertyAtPosition(state.board, newPosition);
+  private resolveLanding(
+    state: GameState,
+    player: Player,
+    position: number,
+    rentOptions?: { railroadMultiplier?: number; utilityMultiplier?: number }
+  ): void {
+    const property = getPropertyAtPosition(state.board, position);
     if (!property) return;
 
     switch (property.type) {
       case PropertyType.STREET:
       case PropertyType.RAILROAD:
       case PropertyType.UTILITY:
-        this.handlePropertyLanding(state, player, property);
+        this.handlePropertyLanding(state, player, property, rentOptions);
         break;
       case PropertyType.SPECIAL:
         this.handleSpecialSpace(state, player, property);
@@ -295,11 +322,28 @@ export class GameEngine {
     }
   }
 
-  private handlePropertyLanding(state: GameState, player: Player, property: Property): void {
+  private movePlayer(state: GameState, player: Player, spaces: number): void {
+    const oldPosition = player.position;
+    const newPosition = calculateNextPosition(oldPosition, spaces);
+    player.position = newPosition;
+
+    // Collect $200 salary when passing or landing on GO
+    if (didPassGo(oldPosition, newPosition)) {
+      player.money += state.rulesConfig.goSalary;
+    }
+
+    this.resolveLanding(state, player, newPosition);
+  }
+
+  private handlePropertyLanding(
+    state: GameState,
+    player: Player,
+    property: Property,
+    rentOptions?: { railroadMultiplier?: number; utilityMultiplier?: number }
+  ): void {
     if (property.ownerId === null) {
-      // Unowned - can buy or auction
+      // Unowned - offer to buy (or auction on decline)
       if (player.money >= property.price) {
-        // Player can choose to buy or auction
         state.phase = GamePhaseEnum.AUCTION;
         state.activeAuction = {
           id: generateUUID(),
@@ -312,17 +356,33 @@ export class GameEngine {
           status: 'active',
         };
       } else {
-        // Can't afford, must auction
+        // Can't afford printed price -> immediate auction
         this.startAuction(state, property);
       }
     } else if (property.ownerId !== player.id) {
-      // Owned by another player - pay rent
-      const rent = calculateRent(property, state.board, state.diceRoll);
+      // Owned by another player - collect rent unless mortgaged
+      if (property.isMortgaged) return;
+      let rent = calculateRent(property, state.board, state.diceRoll);
+      if (property.type === PropertyType.RAILROAD && rentOptions?.railroadMultiplier) {
+        rent *= rentOptions.railroadMultiplier;
+      } else if (property.type === PropertyType.UTILITY && rentOptions?.utilityMultiplier) {
+        rent = (state.diceRoll?.total ?? 7) * rentOptions.utilityMultiplier;
+      }
       if (rent > 0) {
         this.transferMoney(state, player.id, property.ownerId, rent);
+        state.lastRentEvent = {
+          id: generateUUID(),
+          propertyId: property.id,
+          propertyName: property.name,
+          boardPosition: property.boardPosition,
+          visitorId: player.id,
+          visitorName: player.name,
+          ownerId: property.ownerId,
+          amount: rent,
+          timestamp: Date.now(),
+        };
       }
     }
-    // If owned by self, nothing happens
   }
 
   private handleSpecialSpace(state: GameState, player: Player, property: Property): void {
@@ -342,22 +402,143 @@ export class GameEngine {
       case GAME_CONSTANTS.GO_TO_JAIL_POSITION:
         this.sendToJail(state, player);
         break;
-      // Income Tax and Luxury Tax handled by property price (0) and special logic
-      default:
-        // Tax spaces
-        if (property.name === 'Income Tax') {
-          const tax = Math.min(state.rulesConfig.incomeTaxAmount, Math.floor(player.money * 0.1));
+      // Income Tax, Luxury Tax, Chance, and Community Chest
+      default: {
+        const lowerName = property.name.toLowerCase();
+        if (lowerName.includes('income tax')) {
+          const flatAmount = state.rulesConfig.incomeTaxAmount;
+          const tax =
+            state.rulesConfig.incomeTaxMode === 'classic10Percent'
+              ? Math.min(flatAmount, Math.floor(calculateNetWorth(player, state.board) * 0.1))
+              : flatAmount;
           player.money -= tax;
           if (state.rulesConfig.freeParkingCollectsTaxes) {
             state.freeParkingJackpot += tax;
           }
-        } else if (property.name === 'Luxury Tax') {
-          player.money -= state.rulesConfig.luxuryTaxAmount;
+          state.lastTaxPaid = {
+            playerId: player.id,
+            taxName: 'Income Tax',
+            amount: tax,
+            toFreeParking: state.rulesConfig.freeParkingCollectsTaxes,
+          };
+        } else if (lowerName.includes('luxury tax')) {
+          const tax = state.rulesConfig.luxuryTaxAmount;
+          player.money -= tax;
           if (state.rulesConfig.freeParkingCollectsTaxes) {
-            state.freeParkingJackpot += state.rulesConfig.luxuryTaxAmount;
+            state.freeParkingJackpot += tax;
+          }
+          state.lastTaxPaid = {
+            playerId: player.id,
+            taxName: 'Luxury Tax',
+            amount: tax,
+            toFreeParking: state.rulesConfig.freeParkingCollectsTaxes,
+          };
+        } else if (lowerName.includes('chance')) {
+          this.drawAndResolveCard(state, player, 'chance');
+        } else if (lowerName.includes('community chest')) {
+          this.drawAndResolveCard(state, player, 'communityChest');
+        }
+        break;
+      }
+    }
+  }
+
+  private drawAndResolveCard(
+    state: GameState,
+    player: Player,
+    deckType: 'chance' | 'communityChest'
+  ): void {
+    const deck = deckType === 'chance' ? state.chanceDeck : state.communityChestDeck;
+    const discard = deckType === 'chance' ? state.chanceDiscard : state.communityChestDiscard;
+
+    if (deck.length === 0 && discard.length > 0) {
+      deck.push(...discard.splice(0, discard.length));
+    }
+    const card = deck.shift();
+    if (!card) return;
+    discard.push(card);
+
+    const action = card.action;
+    switch (action.type) {
+      case 'receiveMoney':
+        player.money += action.amount;
+        break;
+      case 'payMoney':
+        player.money -= action.amount;
+        if (state.rulesConfig.freeParkingCollectsTaxes) {
+          state.freeParkingJackpot += action.amount;
+        }
+        break;
+      case 'receiveFromEachPlayer':
+        for (const other of state.players) {
+          if (other.id !== player.id && !other.isBankrupt) {
+            other.money -= action.amount;
+            player.money += action.amount;
           }
         }
         break;
+      case 'payEachPlayer':
+        for (const other of state.players) {
+          if (other.id !== player.id && !other.isBankrupt) {
+            player.money -= action.amount;
+            other.money += action.amount;
+          }
+        }
+        break;
+      case 'getOutOfJailFree':
+        player.getOutOfJailFreeCards += 1;
+        break;
+      case 'goToJail':
+        this.sendToJail(state, player);
+        break;
+      case 'advanceTo': {
+        // Collect GO salary whenever advancing clockwise passes/lands on GO
+        if (action.target <= player.position) {
+          player.money += state.rulesConfig.goSalary;
+        }
+        player.position = action.target;
+        if (action.target !== GAME_CONSTANTS.GO_POSITION) {
+          this.resolveLanding(state, player, action.target);
+        }
+        break;
+      }
+      case 'moveRelative': {
+        const nextPos = (player.position + action.spaces + GAME_CONSTANTS.BOARD_SIZE) % GAME_CONSTANTS.BOARD_SIZE;
+        player.position = nextPos;
+        this.resolveLanding(state, player, nextPos);
+        break;
+      }
+      case 'payPerHouseHotel': {
+        let total = 0;
+        for (const prop of state.board) {
+          if (prop.ownerId === player.id) {
+            total += prop.houses === 5 ? action.perHotel : prop.houses * action.perHouse;
+          }
+        }
+        player.money -= total;
+        if (state.rulesConfig.freeParkingCollectsTaxes && total > 0) {
+          state.freeParkingJackpot += total;
+        }
+        break;
+      }
+      case 'advanceToNearest': {
+        const targets = state.board
+          .filter((p) => p.type === action.targetType)
+          .map((p) => p.boardPosition)
+          .sort((a, b) => a - b);
+        const next = targets.find((pos) => pos > player.position) ?? targets[0];
+        if (next !== undefined) {
+          if (next < player.position) {
+            player.money += state.rulesConfig.goSalary;
+          }
+          player.position = next;
+          this.resolveLanding(state, player, next, {
+            railroadMultiplier: action.targetType === PropertyType.RAILROAD ? action.multiplier : undefined,
+            utilityMultiplier: action.targetType === PropertyType.UTILITY ? action.multiplier : undefined,
+          });
+        }
+        break;
+      }
     }
   }
 
@@ -426,10 +607,18 @@ export class GameEngine {
     if (player.money < bail) throw new InsufficientFundsError(player.id, bail, player.money);
 
     player.money -= bail;
+    if (state.rulesConfig.freeParkingCollectsTaxes) {
+      state.freeParkingJackpot += bail;
+    }
     player.inJail = false;
     player.jailTurns = 0;
     state.phase = GamePhaseEnum.PLAYING;
     state.pendingJailDecisionPlayerId = undefined;
+
+    // If paid after failing the 3rd roll, immediately move forward by that roll
+    if (state.diceRoll) {
+      this.movePlayer(state, player, state.diceRoll.total);
+    }
   }
 
   private executeUseGetOutOfJailFree(state: GameState, move: Move): void {
@@ -442,6 +631,11 @@ export class GameEngine {
     player.jailTurns = 0;
     state.phase = GamePhaseEnum.PLAYING;
     state.pendingJailDecisionPlayerId = undefined;
+
+    // If played after failing the 3rd roll, immediately move forward by that roll
+    if (state.diceRoll) {
+      this.movePlayer(state, player, state.diceRoll.total);
+    }
   }
 
   private executeBuildHouse(state: GameState, move: Move): void {
@@ -455,14 +649,17 @@ export class GameEngine {
     const player = state.players[state.currentPlayerIndex];
     const houseCost = property.houseCost;
 
-    // Check monopoly
+    // Check monopoly & ensure NO property in the color group is mortgaged
     if (!hasMonopoly(state.board, player.id, property.group!)) {
       throw new InvalidTradeError('Must own all properties in group to build');
+    }
+    const groupProps = state.board.filter(p => p.group === property.group && p.type === PropertyType.STREET);
+    if (groupProps.some(p => p.isMortgaged)) {
+      throw new PropertyMortgagedError(propertyId);
     }
 
     // Check even building rule
     if (state.rulesConfig.mustBuildEvenly) {
-      const groupProps = state.board.filter(p => p.group === property.group && p.type === PropertyType.STREET);
       const minHouses = Math.min(...groupProps.map(p => p.houses));
       if (property.houses > minHouses) {
         throw new MustBuildEvenlyError(property.group!);
@@ -471,8 +668,8 @@ export class GameEngine {
 
     if (player.money < houseCost) throw new InsufficientFundsError(player.id, houseCost, player.money);
 
-    // Check house/hotel limits
-    const totalHouses = state.board.reduce((sum, p) => sum + (p.houses >= 1 && p.houses <= 4 ? 1 : 0), 0);
+    // Check Bank house/hotel supply limits (32 houses total, 12 hotels total)
+    const totalHouses = state.board.reduce((sum, p) => sum + (p.houses >= 1 && p.houses <= 4 ? p.houses : 0), 0);
     const totalHotels = state.board.filter(p => p.houses === 5).length;
 
     if (property.houses === 4) {
@@ -516,6 +713,14 @@ export class GameEngine {
     if (property.ownerId !== move.playerId) throw new PropertyNotOwnedError(propertyId);
     if (property.isMortgaged) throw new InvalidTradeError('Property already mortgaged');
     if (property.houses > 0) throw new CannotMortgageWithHousesError(propertyId);
+    if (property.type === PropertyType.STREET && property.group) {
+      const groupHasBuildings = state.board.some(
+        p => p.group === property.group && p.houses > 0
+      );
+      if (groupHasBuildings) {
+        throw new CannotMortgageWithHousesError(propertyId);
+      }
+    }
 
     const player = state.players[state.currentPlayerIndex];
     const mortgageValue = property.mortgageValue;
@@ -669,10 +874,10 @@ export class GameEngine {
       throw new MustResolveJailFirstError(player.id);
     }
 
-    // Check for doubles - if rolled doubles, player gets another turn
-    if (state.diceRoll?.isDouble && !player.inJail) {
-      // Player gets another turn, but dice roll is cleared
+    // Check for doubles - if rolled doubles normally (not out of Jail), player gets another roll
+    if (state.diceRoll?.isDouble && !player.inJail && !state.gotOutOfJailWithDoubles) {
       state.diceRoll = undefined;
+      state.lastTaxPaid = undefined;
       return;
     }
 
@@ -681,6 +886,8 @@ export class GameEngine {
     state.turn++;
     state.diceRoll = undefined;
     state.doublesCount = 0;
+    state.gotOutOfJailWithDoubles = false;
+    state.lastTaxPaid = undefined;
     state.phase = GamePhaseEnum.PLAYING;
 
     // Check game over
@@ -715,7 +922,17 @@ export class GameEngine {
       state.winnerId = winnerId;
       state.endedAt = Date.now();
     } else {
-      state.phase = GamePhaseEnum.TURN_END;
+      // Advance immediately to next solvent player (AI or Human) so match continues seamlessly
+      state.currentPlayerIndex = getNextPlayerIndex(state);
+      state.turn++;
+      state.diceRoll = undefined;
+      state.doublesCount = 0;
+      state.gotOutOfJailWithDoubles = false;
+      state.lastTaxPaid = undefined;
+      state.activeAuction = undefined;
+      state.activeTrade = undefined;
+      state.pendingJailDecisionPlayerId = undefined;
+      state.phase = GamePhaseEnum.PLAYING;
     }
   }
 
@@ -779,7 +996,7 @@ export class GameEngine {
 
     switch (state.phase) {
       case GamePhaseEnum.PLAYING:
-        if (!state.diceRoll && !player.inJail) {
+        if (!state.diceRoll) {
           actions.push(PlayerActionEnum.ROLL_DICE);
         }
         if (player.inJail) {
@@ -790,31 +1007,43 @@ export class GameEngine {
             actions.push(PlayerActionEnum.PAY_JAIL_BAIL);
           }
         }
-        // Building actions
-        if (!player.inJail && state.diceRoll) {
-          const ownedProps = getPlayerProperties(state.board, player.id);
-          for (const prop of ownedProps) {
-            if (prop.type === PropertyType.STREET && !prop.isMortgaged) {
-              if (hasMonopoly(state.board, player.id, prop.group!) && prop.houses < 5) {
-                actions.push(PlayerActionEnum.BUILD_HOUSE);
-              }
-              if (prop.houses > 0) {
-                actions.push(PlayerActionEnum.SELL_HOUSE);
-              }
+        // Official rules allow managing properties (build/sell/mortgage) before/after rolling & in Jail
+        const ownedProps = getPlayerProperties(state.board, player.id);
+        for (const prop of ownedProps) {
+          if (prop.type === PropertyType.STREET && !prop.isMortgaged) {
+            if (hasMonopoly(state.board, player.id, prop.group!) && prop.houses < 5) {
+              actions.push(PlayerActionEnum.BUILD_HOUSE);
             }
-            if (!prop.isMortgaged && prop.houses === 0) {
-              actions.push(PlayerActionEnum.MORTGAGE_PROPERTY);
+            if (prop.houses > 0) {
+              actions.push(PlayerActionEnum.SELL_HOUSE);
             }
-            if (prop.isMortgaged) {
-              actions.push(PlayerActionEnum.UNMORTGAGE_PROPERTY);
-            }
+          }
+          if (!prop.isMortgaged && prop.houses === 0) {
+            actions.push(PlayerActionEnum.MORTGAGE_PROPERTY);
+          }
+          if (prop.isMortgaged) {
+            actions.push(PlayerActionEnum.UNMORTGAGE_PROPERTY);
           }
         }
         // Trading
         if (state.rulesConfig.allowTrading && (!player.inJail || state.rulesConfig.allowTradingWhileInJail)) {
           actions.push(PlayerActionEnum.PROPOSE_TRADE);
         }
+        if (state.diceRoll) {
+          actions.push(PlayerActionEnum.END_TURN);
+        }
+        actions.push(PlayerActionEnum.DECLARE_BANKRUPTCY);
+        break;
+
+      case GamePhaseEnum.TURN_END:
         actions.push(PlayerActionEnum.END_TURN);
+        actions.push(PlayerActionEnum.BUILD_HOUSE);
+        actions.push(PlayerActionEnum.SELL_HOUSE);
+        actions.push(PlayerActionEnum.MORTGAGE_PROPERTY);
+        actions.push(PlayerActionEnum.UNMORTGAGE_PROPERTY);
+        if (state.rulesConfig.allowTrading && (!player.inJail || state.rulesConfig.allowTradingWhileInJail)) {
+          actions.push(PlayerActionEnum.PROPOSE_TRADE);
+        }
         actions.push(PlayerActionEnum.DECLARE_BANKRUPTCY);
         break;
 

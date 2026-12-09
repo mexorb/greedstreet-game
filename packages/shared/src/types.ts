@@ -72,6 +72,8 @@ export interface Property {
   id: UUID;
   boardPosition: number;
   name: string;
+  landmark?: string;
+  imageUrl?: string;
   type: PropertyType;
   group: PropertyGroup | null;
   price: number;
@@ -149,11 +151,29 @@ export interface GameState {
   turn: number;
   diceRoll?: DiceRoll;
   doublesCount: number;
+  gotOutOfJailWithDoubles?: boolean;
   chanceDeck: Card[];
   communityChestDeck: Card[];
   chanceDiscard: Card[];
   communityChestDiscard: Card[];
   freeParkingJackpot: number;
+  lastTaxPaid?: {
+    playerId: UUID;
+    taxName: string;
+    amount: number;
+    toFreeParking: boolean;
+  };
+  lastRentEvent?: {
+    id: string;
+    propertyId: UUID;
+    propertyName: string;
+    boardPosition: number;
+    visitorId: UUID;
+    visitorName: string;
+    ownerId: UUID;
+    amount: number;
+    timestamp: number;
+  };
   activeTrade?: TradeOffer;
   activeAuction?: Auction;
   pendingJailDecisionPlayerId?: UUID;
@@ -167,6 +187,15 @@ export interface GameState {
 // ============================================
 // Rules Configuration
 // ============================================
+
+export type BoardEdition =
+  | 'classic'
+  | 'indian'
+  | 'london'
+  | 'tokyo'
+  | 'newyork'
+  | 'dubai'
+  | 'paris';
 
 export interface RulesConfig {
   // Economy
@@ -206,6 +235,9 @@ export interface RulesConfig {
 
   // Custom Rules (House Rules)
   customRules: CustomRule[];
+  boardEdition?: BoardEdition;
+  freeParkingJackpotAmount?: number;
+  incomeTaxMode?: 'flat' | 'classic10Percent';
 }
 
 export interface CustomRule {
@@ -239,6 +271,8 @@ export const DEFAULT_RULES_CONFIG: RulesConfig = {
   tradeRequiresApproval: true,
   bankruptcyOnly: true,
   customRules: [],
+  boardEdition: 'classic',
+  incomeTaxMode: 'flat',
 };
 
 // ============================================
