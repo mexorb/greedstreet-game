@@ -1,12 +1,9 @@
-// Game Hook
-import { useCallback, useEffect } from 'react';
+// Game Hook (Local Browser Mode)
+import { useCallback } from 'react';
 import { useGameStore } from '../store/gameStore';
-import { useAuthStore } from '../store/authStore';
-import { socketService } from '../services/socket';
 
 export function useGame() {
   const {
-    client,
     isConnected,
     connectionError,
     currentGameId,
@@ -20,15 +17,19 @@ export function useGame() {
     activeTrade,
     showAuctionModal,
     activeAuction,
+    auctionOpenBidding,
+    auctionPassedPlayerIds,
+    aiTradeStatusMsg,
     diceRolling,
     lastDiceRoll,
-    initializeClient,
-    disconnect,
+    startLocalGame,
     joinGame,
     leaveGame,
     makeMove,
     rollDice,
     buyProperty,
+    startOpenAuction,
+    passAuction,
     auctionBid,
     payJailBail,
     useGetOutOfJailFree,
@@ -39,6 +40,7 @@ export function useGame() {
     proposeTrade,
     acceptTrade,
     rejectTrade,
+    clearTradeStatus,
     endTurn,
     declareBankruptcy,
     selectProperty,
@@ -47,45 +49,33 @@ export function useGame() {
     setShowAuctionModal,
     setDiceRolling,
     setLastDiceRoll,
+    clearError,
   } = useGameStore();
-
-  const { tokens } = useAuthStore();
-
-  // Initialize socket connection when auth token changes
-  useEffect(() => {
-    if (tokens?.accessToken) {
-      socketService.connect(tokens.accessToken);
-    } else {
-      socketService.disconnect();
-    }
-
-    return () => {
-      socketService.disconnect();
-    };
-  }, [tokens?.accessToken]);
-
-  // Initialize MonopolyClient when socket connects
-  useEffect(() => {
-    if (socketService.isConnected() && !client) {
-      const socket = socketService.getSocket();
-      if (socket) {
-        // We can't directly use the socket.io client here since we're using our wrapper
-        // The gameStore handles socket events via socketService
-      }
-    }
-  }, [socketService.isConnected(), client]);
 
   const handleRollDice = useCallback(async () => {
     await rollDice();
   }, [rollDice]);
 
-  const handleBuyProperty = useCallback(async (propertyId: string) => {
-    await buyProperty(propertyId);
-  }, [buyProperty]);
+  const handleBuyProperty = useCallback(
+    async (propertyId: string) => {
+      await buyProperty(propertyId);
+    },
+    [buyProperty]
+  );
 
-  const handleAuctionBid = useCallback(async (auctionId: string, amount: number) => {
-    await auctionBid(auctionId, amount);
-  }, [auctionBid]);
+  const handlePassAuction = useCallback(
+    async (forceFinalize?: boolean, passerId?: string) => {
+      await passAuction(forceFinalize, passerId);
+    },
+    [passAuction]
+  );
+
+  const handleAuctionBid = useCallback(
+    async (auctionId: string, amount: number, bidderId?: string) => {
+      await auctionBid(auctionId, amount, bidderId);
+    },
+    [auctionBid]
+  );
 
   const handlePayJailBail = useCallback(async () => {
     await payJailBail();
@@ -95,33 +85,54 @@ export function useGame() {
     await useGetOutOfJailFree();
   }, [useGetOutOfJailFree]);
 
-  const handleBuildHouse = useCallback(async (propertyId: string) => {
-    await buildHouse(propertyId);
-  }, [buildHouse]);
+  const handleBuildHouse = useCallback(
+    async (propertyId: string) => {
+      await buildHouse(propertyId);
+    },
+    [buildHouse]
+  );
 
-  const handleSellHouse = useCallback(async (propertyId: string) => {
-    await sellHouse(propertyId);
-  }, [sellHouse]);
+  const handleSellHouse = useCallback(
+    async (propertyId: string) => {
+      await sellHouse(propertyId);
+    },
+    [sellHouse]
+  );
 
-  const handleMortgageProperty = useCallback(async (propertyId: string) => {
-    await mortgageProperty(propertyId);
-  }, [mortgageProperty]);
+  const handleMortgageProperty = useCallback(
+    async (propertyId: string) => {
+      await mortgageProperty(propertyId);
+    },
+    [mortgageProperty]
+  );
 
-  const handleUnmortgageProperty = useCallback(async (propertyId: string) => {
-    await unmortgageProperty(propertyId);
-  }, [unmortgageProperty]);
+  const handleUnmortgageProperty = useCallback(
+    async (propertyId: string) => {
+      await unmortgageProperty(propertyId);
+    },
+    [unmortgageProperty]
+  );
 
-  const handleProposeTrade = useCallback(async (trade: any) => {
-    await proposeTrade(trade);
-  }, [proposeTrade]);
+  const handleProposeTrade = useCallback(
+    async (trade: any, proposerId?: string) => {
+      await proposeTrade(trade, proposerId);
+    },
+    [proposeTrade]
+  );
 
-  const handleAcceptTrade = useCallback(async (tradeId: string) => {
-    await acceptTrade(tradeId);
-  }, [acceptTrade]);
+  const handleAcceptTrade = useCallback(
+    async (tradeId: string, responderId?: string) => {
+      await acceptTrade(tradeId, responderId);
+    },
+    [acceptTrade]
+  );
 
-  const handleRejectTrade = useCallback(async (tradeId: string) => {
-    await rejectTrade(tradeId);
-  }, [rejectTrade]);
+  const handleRejectTrade = useCallback(
+    async (tradeId: string, responderId?: string) => {
+      await rejectTrade(tradeId, responderId);
+    },
+    [rejectTrade]
+  );
 
   const handleEndTurn = useCallback(async () => {
     await endTurn();
@@ -131,39 +142,36 @@ export function useGame() {
     await declareBankruptcy();
   }, [declareBankruptcy]);
 
-  const currentPlayer = gameState?.players.find(p => p.id === currentPlayerId);
+  const currentPlayer = gameState?.players.find((p) => p.id === currentPlayerId);
 
   return {
-    // Connection
     isConnected,
     connectionError,
-
-    // Game state
     currentGameId,
     gameState,
     currentPlayer,
     currentPlayerId,
     isMyTurn,
     possibleActions,
-
-    // UI State
     selectedPropertyId,
     showPropertyDetail,
     showTradeModal,
     activeTrade,
     showAuctionModal,
     activeAuction,
+    auctionOpenBidding,
+    auctionPassedPlayerIds,
+    aiTradeStatusMsg,
     diceRolling,
     lastDiceRoll,
-
-    // Actions
-    initializeClient,
-    disconnect,
+    startLocalGame,
     joinGame,
     leaveGame,
     makeMove,
     rollDice: handleRollDice,
     buyProperty: handleBuyProperty,
+    startOpenAuction,
+    passAuction: handlePassAuction,
     auctionBid: handleAuctionBid,
     payJailBail: handlePayJailBail,
     useGetOutOfJailFree: handleUseGetOutOfJailFree,
@@ -174,15 +182,15 @@ export function useGame() {
     proposeTrade: handleProposeTrade,
     acceptTrade: handleAcceptTrade,
     rejectTrade: handleRejectTrade,
+    clearTradeStatus,
     endTurn: handleEndTurn,
     declareBankruptcy: handleDeclareBankruptcy,
-
-    // UI Actions
     selectProperty,
     setShowPropertyDetail,
     setShowTradeModal,
     setShowAuctionModal,
     setDiceRolling,
     setLastDiceRoll,
+    clearError,
   };
 }

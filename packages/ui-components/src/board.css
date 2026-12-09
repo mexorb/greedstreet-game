@@ -1,708 +1,1348 @@
-/* Board Components Styles */
+/* GREEDSTREET - Funky 1990s Painted 2.5D Orthographic Board */
 
-.board-container {
-  display: flex;
-  gap: 24px;
-  padding: 16px;
-  background: #1a1a2e;
-  border-radius: 12px;
-  min-height: 500px;
+.monopoly-board-frame {
+  width: 100%;
+  max-width: min(860px, calc(100vh - 20px));
+  margin: 0 auto;
+  padding: 10px;
+  background: linear-gradient(145deg, #1b2d24 0%, #0f1c16 100%);
+  border: 2px solid #2e4a3b;
+  border-radius: 18px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-.board {
+.monopoly-board-grid {
   position: relative;
-  background: linear-gradient(135deg, #0f0f23 0%, #1a1a2e 100%);
-  border: 4px solid #2a2a4a;
+  display: grid;
+  grid-template-columns: 1.55fr repeat(9, minmax(0, 1fr)) 1.55fr;
+  grid-template-rows: 1.55fr repeat(9, minmax(0, 1fr)) 1.55fr;
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  background: #1b2c23;
+  border: 2.5px solid #17241d;
   border-radius: 8px;
-  box-shadow: 
-    0 0 40px rgba(0, 0, 0, 0.5),
-    inset 0 0 60px rgba(255, 215, 0, 0.05);
   overflow: hidden;
+  gap: 1px;
 }
 
-.board::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-image: 
-    radial-gradient(circle at 20% 20%, rgba(255, 215, 0, 0.03) 0%, transparent 50%),
-    radial-gradient(circle at 80% 80%, rgba(0, 191, 255, 0.03) 0%, transparent 50%);
-  pointer-events: none;
+.monopoly-grid-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
 }
 
-.board-center {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  text-align: center;
-  z-index: 10;
-  pointer-events: none;
-}
-
-.board-logo {
-  font-family: 'Georgia', serif;
-  font-size: 2.5rem;
-  font-weight: bold;
-  color: #FFD700;
-  text-shadow: 
-    0 0 20px rgba(255, 215, 0, 0.5),
-    2px 2px 4px rgba(0, 0, 0, 0.8);
-  letter-spacing: 0.1em;
-  margin-bottom: 16px;
-}
-
-.board-info {
+/* Center Mint-Cream Felt Area */
+.monopoly-center {
+  grid-column: 2 / 11;
+  grid-row: 2 / 11;
+  position: relative;
+  background: radial-gradient(circle at center, #eefaf4 0%, #d8f0e4 65%, #c2e6d5 100%);
   display: flex;
   flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(10px, 2.2vw, 20px);
+  overflow: hidden;
+  perspective: 1100px;
+}
+
+.center-deck {
+  width: clamp(78px, 12vw, 112px);
+  height: clamp(54px, 8.2vw, 76px);
+  padding: 4px;
+  border-radius: 10px;
+  border: 2.5px solid #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  box-shadow: 3px 4px 0 rgba(15, 23, 42, 0.35);
+}
+
+.center-deck:hover {
+  transform: scale(1.08) rotate(-38deg);
+}
+
+.center-deck-chest {
+  align-self: flex-start;
+  margin-left: 6%;
+  margin-top: 3%;
+  background: #3b82f6;
+  transform: rotate(-42deg);
+}
+
+.center-deck-inner-chest {
+  width: 100%;
+  height: 100%;
+  border: 1.5px dashed rgba(255, 255, 255, 0.85);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 2px;
+}
+
+.center-deck-chance {
+  align-self: flex-end;
+  margin-right: 6%;
+  margin-bottom: 3%;
+  background: #f97316;
+  transform: rotate(-42deg);
+}
+
+.center-deck-inner-chance {
+  width: 100%;
+  height: 100%;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px;
+}
+
+.center-deck-label {
+  font-family: 'Fredoka', 'Plus Jakarta Sans', sans-serif;
+  font-size: clamp(0.42rem, 0.72vw, 0.54rem);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: #ffffff;
+  text-align: center;
+  text-shadow: 0 1px 1px rgba(15, 23, 42, 0.7);
+}
+
+.center-brand-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 8px;
-  color: #aaa;
-  font-size: 0.9rem;
+  z-index: 2;
+}
+
+/* Reverted Earlier Tilted Golden GREEDSTREET Logo */
+.center-brand-banner {
+  position: relative;
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 4px 10px;
+  box-shadow: none;
+  transform: rotate(-4deg);
+}
+
+.center-brand-text {
+  font-family: 'Lilita One', 'Fredoka', cursive;
+  font-size: clamp(1.45rem, 3.6vw, 2.5rem);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  background: linear-gradient(180deg, #fef9c3 0%, #facc15 48%, #ea580c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-stroke: 2px #1e293b;
+  filter: drop-shadow(0 4px 0 #0f172a);
+}
+
+.center-hud {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+}
+
+.hud-pill {
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: clamp(0.58rem, 1vw, 0.72rem);
+  font-weight: 700;
+}
+
+.hud-pill-active {
+  background: #065f46;
+  color: #a7f3d0;
+  border: 1px solid #34d399;
+}
+
+.hud-pill-gold {
+  background: #78350f;
+  color: #fde68a;
+  border: 1px solid #fbbf24;
+}
+
+.center-dice-summary {
+  background: rgba(15, 23, 42, 0.9);
+  padding: 6px 12px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(250, 204, 21, 0.45);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+}
+
+.center-dice-summary.is-tumbling {
+  box-shadow:
+    0 0 22px rgba(250, 204, 21, 0.65),
+    0 8px 18px rgba(0, 0, 0, 0.35);
 }
 
 .dice-display {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
-  margin-top: 8px;
+  gap: 8px;
 }
 
 .dice-pair {
   display: flex;
-  gap: 8px;
+  gap: 4px;
+}
+
+.dice-motion-wrap {
+  display: inline-flex;
+  filter: drop-shadow(0 0 6px rgba(250, 204, 21, 0.55));
 }
 
 .dice-icon {
-  color: #FFD700;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+  color: #facc15;
 }
 
 .dice-total {
-  font-weight: bold;
-  color: #FFD700;
-  font-size: 0.85rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #ffffff;
 }
 
 .double-badge {
-  background: #FFD700;
-  color: #000;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 0.7rem;
-  font-weight: bold;
-  animation: pulse 0.5s ease-in-out infinite;
+  background: #facc15;
+  color: #0f172a;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
 }
 
-@keyframes pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
-
-.board-space-wrapper {
+/* Floating +$200 Cash Burst */
+.floating-cash-burst {
   position: absolute;
-  width: 60px;
-  height: 60px;
+  top: -18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+  color: #ffffff;
+  border: 2px solid #fef08a;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: 'Fredoka', sans-serif;
+  font-size: 0.82rem;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(22, 163, 74, 0.55);
+  pointer-events: none;
+  z-index: 20;
 }
 
-.property-space {
+/* In-Place Overturning Card (Chest top-left, Chance bottom-right, Tax top-right) */
+.flipped-card-inplace {
+  position: absolute;
+  width: clamp(165px, 34%, 225px);
+  background: #fffdf7;
+  color: #0f172a;
+  border-radius: 14px;
+  padding: 10px 12px;
+  border: 3px solid #f59e0b;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.36);
+  text-align: left;
+  transform-style: preserve-3d;
+  z-index: 32;
+}
+
+.flipped-card-inplace.is-chest {
+  top: 10px;
+  left: 10px;
+  border-color: #2563eb;
+}
+
+.flipped-card-inplace.is-chance {
+  bottom: 10px;
+  right: 10px;
+  border-color: #f97316;
+}
+
+.flipped-card-inplace.is-tax {
+  top: 10px;
+  right: 10px;
+  border-color: #be123c;
+}
+
+.flipped-card-inplace.is-tax .flipped-card-badge {
+  background: #be123c;
+}
+
+.flipped-card-inplace.is-tax .flipped-card-rule-lead {
+  background: #ffe4e6;
+  border-left-color: #be123c;
+}
+
+.flipped-card-inplace.is-chest .flipped-card-badge {
+  background: #2563eb;
+}
+
+.flipped-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.68rem;
+  color: #475569;
+  font-weight: 700;
+}
+
+/* Smooth Non-Blocking Board Notification Pill */
+.board-event-toast {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: 86%;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #ffffff;
+  background: rgba(15, 23, 42, 0.9);
+  border: 2px solid #f59e0b;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  z-index: 35;
+  pointer-events: none;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.board-event-toast.is-chest {
+  border-color: #3b82f6;
+  background: rgba(30, 58, 138, 0.94);
+}
+
+.board-event-toast.is-chance {
+  border-color: #f97316;
+  background: rgba(124, 45, 18, 0.94);
+}
+
+.board-event-toast.is-tax {
+  border-color: #f43f5e;
+  background: rgba(136, 19, 55, 0.94);
+}
+
+.flipped-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.flipped-card-badge {
+  font-family: 'Fredoka', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f97316;
+  color: #ffffff;
+}
+
+.flipped-card-face.is-chest .flipped-card-badge {
+  background: #2563eb;
+}
+
+.flipped-card-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.flipped-card-rule-lead {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #0f172a;
+  background: #fef3c7;
+  border-left: 4px solid #f59e0b;
+  padding: 7px 10px;
+  border-radius: 6px;
+  margin: 0 0 10px;
+}
+
+.flipped-card-face.is-chest .flipped-card-rule-lead {
+  background: #eff6ff;
+  border-left-color: #2563eb;
+}
+
+.flipped-card-points {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: #334155;
+}
+
+/* Individual 2D-Readable Board Tiles */
+.monopoly-tile {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #fffdf5;
+  color: #0f172a;
+  border: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+  text-align: center;
+}
+
+.monopoly-tile:hover {
+  transform: scale(1.04);
+  box-shadow: inset 0 0 0 2px #f59e0b;
+  z-index: 6;
+}
+
+.monopoly-tile.is-standing {
+  transform: translateY(-4px) scale(1.06);
+  z-index: 12;
+  box-shadow:
+    inset 0 0 0 2.5px #facc15,
+    0 10px 20px rgba(15, 23, 42, 0.45);
+}
+
+.monopoly-tile.is-highlighted {
+  box-shadow: inset 0 0 0 2.5px #ef4444;
+  z-index: 5;
+}
+
+.monopoly-tile.is-mortgaged {
+  background: #cbd5e1;
+  opacity: 0.86;
+}
+
+/* Color Bar Orientation per Edge */
+.monopoly-tile.edge-bottom {
+  flex-direction: column;
+}
+
+.monopoly-tile.edge-top {
+  flex-direction: column-reverse;
+}
+
+.monopoly-tile.edge-left {
+  flex-direction: row-reverse;
+}
+
+.monopoly-tile.edge-right {
+  flex-direction: row;
+}
+
+.tile-color-bar {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  overflow: visible;
+}
+
+.tile-buildings {
+  position: relative;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0px;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.65));
+}
+
+.edge-bottom .tile-color-bar,
+.edge-top .tile-color-bar {
+  height: 23%;
+  width: 100%;
+  border-bottom: 1.5px solid #0f172a;
+}
+
+.edge-top .tile-color-bar {
+  border-bottom: none;
+  border-top: 1.5px solid #0f172a;
+}
+
+.edge-left .tile-color-bar,
+.edge-right .tile-color-bar {
+  width: 23%;
+  height: 100%;
+  flex-direction: column;
+}
+
+.edge-left .tile-color-bar {
+  border-left: 1.5px solid #0f172a;
+}
+
+.edge-right .tile-color-bar {
+  border-right: 1.5px solid #0f172a;
+}
+
+.edge-left .tile-buildings,
+.edge-right .tile-buildings,
+.edge-left .tile-house-row,
+.edge-right .tile-house-row {
+  flex-direction: column;
+}
+
+.tile-house-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5px;
+  overflow: visible;
+}
+
+/* Popping 3D Houses & Hotels */
+.tile-house-3d {
+  width: 8px;
+  height: 8px;
+  background: linear-gradient(135deg, #4ade80 0%, #16a34a 100%);
+  border: 1px solid #052e16;
+  border-radius: 2px;
+  box-shadow: 0 2px 0 #052e16;
+}
+
+.tile-hotel-3d {
+  width: 12px;
+  height: 10px;
+  background: linear-gradient(135deg, #f87171 0%, #dc2626 100%);
+  border: 1.5px solid #fef08a;
+  border-radius: 2px;
+  box-shadow: 0 2px 0 #450a0a;
+}
+
+.tile-owner-strip {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  z-index: 2;
+}
+
+.tile-inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 2px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tile-name {
+  flex-shrink: 0;
+  max-width: 100%;
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-size: clamp(0.38rem, 0.68vw, 0.54rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
+  color: #0f172a;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.tile-price {
+  flex-shrink: 0;
+  font-family: 'Fredoka', sans-serif;
+  font-size: clamp(0.42rem, 0.72vw, 0.58rem);
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.tile-tax-amount {
+  flex-shrink: 0;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: clamp(0.38rem, 0.62vw, 0.5rem);
+  font-weight: 800;
+  color: #be123c;
+  text-transform: uppercase;
+}
+
+.tile-icon-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.space-icon-railroad {
+  color: #0f172a;
+}
+
+.space-icon-electric {
+  color: #eab308;
+}
+
+.space-icon-water {
+  color: #0284c7;
+}
+
+.space-icon-chance {
+  color: #ea580c;
+}
+
+.space-icon-chest {
+  color: #2563eb;
+}
+
+.space-icon-tax {
+  color: #475569;
+}
+
+.tile-mortgaged-tag {
+  font-size: 0.42rem;
+  font-weight: 800;
+  background: #ef4444;
+  color: #ffffff;
+  padding: 1px 3px;
+  border-radius: 2px;
+}
+
+/* Corner Tiles */
+.monopoly-tile.is-corner {
+  background: #fef9c3;
+  padding: 4px;
+}
+
+.corner-content {
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: 4px;
-  overflow: hidden;
-  transition: all 0.2s ease;
-}
-
-.property-space:hover {
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 215, 0, 0.3);
-  box-shadow: 0 0 20px rgba(255, 215, 0, 0.1);
-}
-
-.property-space.highlighted {
-  border-color: #FFD700;
-  box-shadow: 0 0 30px rgba(255, 215, 0, 0.3);
-  background: rgba(255, 215, 0, 0.05);
-}
-
-.property-space.owned {
-  border-left: 3px solid var(--group-color);
-}
-
-.property-space.mortgaged {
-  opacity: 0.6;
-  filter: grayscale(0.5);
-}
-
-.property-header {
-  padding: 4px 6px;
-  font-size: 0.65rem;
-  font-weight: bold;
-  text-align: center;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-  display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: 2px;
 }
 
-.property-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.corner-go-title {
+  font-family: 'Lilita One', 'Fredoka', cursive;
+  font-size: clamp(1rem, 2.2vw, 1.55rem);
+  color: #dc2626;
+  line-height: 1;
 }
 
-.property-group {
-  font-size: 0.55rem;
+.corner-go-arrow {
+  color: #dc2626;
+}
+
+.corner-sub {
+  font-size: clamp(0.38rem, 0.65vw, 0.54rem);
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: 0.02em;
+}
+
+.corner-jail {
+  position: relative;
+  justify-content: space-between;
+}
+
+.jail-side-label {
+  position: absolute;
+  left: 2px;
+  top: 28%;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 0.44rem;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.jail-box {
+  position: relative;
+  width: 72%;
+  height: 64%;
+  background: #fb923c;
+  border: 2px solid #0f172a;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: #0f172a;
+  align-self: flex-end;
+}
+
+.jail-bars-overlay {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg,
+      transparent,
+      transparent 6px,
+      rgba(15, 23, 42, 0.35) 6px,
+      rgba(15, 23, 42, 0.35) 8px);
+}
+
+.jail-visiting {
+  font-size: 0.44rem;
+  font-weight: 800;
+  color: #334155;
+}
+
+.corner-parking-icon {
+  color: #dc2626;
+}
+
+.corner-gotojail-icon {
+  color: #1d4ed8;
+}
+
+.jackpot-pill {
+  background: #eab308;
+  color: #0f172a;
+  font-size: 0.48rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 999px;
+}
+
+/* Persistent High-Contrast Smooth-Gliding Board Pawns */
+.board-tokens-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 26;
+}
+
+.board-pawn-marker {
+  position: absolute;
+  translate: -50% -50%;
+  width: clamp(20px, 2.7vw, 27px);
+  height: clamp(20px, 2.7vw, 27px);
+  border-radius: 999px;
+  border: 2.5px solid #ffffff;
+  outline: 1.5px solid #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Fredoka', 'Plus Jakarta Sans', sans-serif;
+  font-size: clamp(0.62rem, 0.95vw, 0.78rem);
+  font-weight: 800;
+  box-shadow:
+    inset 0 -3px 5px rgba(0, 0, 0, 0.25),
+    0 4px 10px rgba(15, 23, 42, 0.55);
+  overflow: hidden;
+  will-change: left, top, transform;
+}
+
+.board-pawn-gloss {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  right: 3px;
+  height: 40%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+.board-pawn-initial {
+  position: relative;
+  z-index: 1;
+  line-height: 1;
+}
+
+.board-pawn-marker.is-active {
+  z-index: 4;
+  box-shadow:
+    0 0 0 3px #facc15,
+    0 0 18px rgba(250, 204, 21, 0.95),
+    0 6px 14px rgba(15, 23, 42, 0.6);
+  animation: tokenBlinkPulse 1.15s ease-in-out infinite;
+}
+
+/* 15s Yellow "COLLECT RENT" Floating Popup Beside Visited Property */
+.board-rent-popup {
+  position: absolute;
+  translate: -50% -50%;
+  z-index: 36;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 10px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fef08a 0%, #facc15 100%);
+  color: #0f172a;
+  border: 2.5px solid #0f172a;
+  box-shadow:
+    0 4px 0 #b45309,
+    0 12px 24px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.board-rent-popup-tag {
+  font-family: 'Lilita One', 'Fredoka', sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.05em;
+  line-height: 1;
+}
+
+.board-rent-popup-detail {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 0.64rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.building-pop-wobble {
+  display: inline-flex;
+  transform-origin: bottom center;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.monopoly-tile:hover .building-pop-wobble {
+  transform: scale(1.18) rotate(-6deg);
+}
+
+@keyframes tokenBlinkPulse {
+
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+
+  50% {
+    filter: brightness(1.25);
+  }
+}
+
+/* Center Board Turn Button - iPhone Liquid Glass Effect */
+.center-turn-btn {
+  padding: clamp(7px, 1.1vw, 10px) clamp(18px, 2.8vw, 28px);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  font-family: 'Fredoka', 'Plus Jakarta Sans', sans-serif;
+  font-size: clamp(0.82rem, 1.4vw, 1.08rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.15),
+    0 10px 24px rgba(15, 23, 42, 0.3);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.center-turn-btn:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.02);
+  filter: brightness(1.06);
+}
+
+.center-turn-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+}
+
+.center-turn-btn.is-roll {
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.85) 0%, rgba(245, 158, 11, 0.78) 100%);
+  color: #0f172a;
+}
+
+.center-turn-btn.is-end {
+  background: linear-gradient(180deg, rgba(52, 211, 153, 0.85) 0%, rgba(16, 185, 129, 0.82) 100%);
+  color: #ffffff;
+}
+
+.center-turn-status {
+  padding: 2px 10px;
+  background: transparent;
+  color: #1e293b;
+  font-family: 'Fredoka', 'Plus Jakarta Sans', sans-serif;
+  font-size: clamp(0.68rem, 1.1vw, 0.82rem);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+}
+
+/* Crisp Immersive 90s 2.5D Title Deed Card */
+.title-deed-card {
+  position: relative;
+  background: linear-gradient(155deg, #fffef8 0%, #f6efe0 100%);
+  border: 3px solid #0f172a;
+  border-radius: 18px;
+  padding: 6px;
+  overflow: hidden;
+  color: #0f172a;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.9),
+    5px 6px 0 #0f172a,
+    0 16px 34px rgba(0, 0, 0, 0.45);
+}
+
+.title-deed-header {
+  padding: 8px 10px;
+  text-align: center;
+  border: 2.5px solid #0f172a;
+  border-radius: 8px;
+}
+
+.title-deed-subtitle {
+  display: block;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
   opacity: 0.9;
 }
 
-.property-body {
-  flex: 1;
-  padding: 6px;
+.title-deed-name {
+  font-family: 'Lilita One', 'Fredoka', sans-serif;
+  font-size: 1.15rem;
+  margin: 2px 0 0;
+  letter-spacing: 0.04em;
+}
+
+.title-deed-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deed-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+}
+
+.deed-stat {
+  background: #f1f5f9;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 5px 8px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: #334155;
+}
+
+.deed-stat strong {
+  color: #0f172a;
+}
+
+.deed-rent-table {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 2px 4px;
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 0.6rem;
-  color: #ccc;
-  overflow: hidden;
 }
 
-.property-price,
-.property-rent,
-.property-house-cost {
+.deed-rent-row {
   display: flex;
   justify-content: space-between;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #1e293b;
 }
 
-.property-rent {
-  font-weight: bold;
-  color: #FFD700;
-}
-
-.monopoly-badge {
-  color: #FFD700;
-  margin-left: 4px;
-  animation: starPulse 1s ease-in-out infinite;
-}
-
-@keyframes starPulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.2); }
-}
-
-.property-houses {
-  display: flex;
-  justify-content: center;
-  gap: 2px;
-  margin: 4px 0;
-}
-
-.house-icon {
-  color: #32CD32;
-}
-
-.hotel-icon {
-  color: #FF4500;
-}
-
-.property-owner {
-  font-size: 0.55rem;
-  color: #888;
-  border-top: 1px solid;
+.deed-rent-row.is-hotel {
+  border-top: 1.5px solid #0f172a;
   padding-top: 4px;
-  margin-top: 2px;
+  font-weight: 800;
+  color: #b91c1c;
 }
 
-.mortgaged-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  background: rgba(255, 0, 0, 0.2);
-  color: #FF6B6B;
-  padding: 4px;
-  border-radius: 3px;
-  font-size: 0.55rem;
-  font-weight: bold;
-  margin-top: 4px;
-}
-
-.property-players {
-  display: flex;
-  justify-content: center;
-  gap: 2px;
-  padding: 4px 6px;
-  margin-top: auto;
-}
-
-.player-token {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.55rem;
-  font-weight: bold;
-  color: #000;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-  cursor: pointer;
-  transition: transform 0.1s;
-}
-
-.player-token:hover {
-  transform: scale(1.2);
-  z-index: 10 !important;
-}
-
-.special-text {
-  text-align: center;
-  color: #888;
-  font-style: italic;
-  font-size: 0.65rem;
-  padding: 8px;
-}
-
-.player-token-large {
-  position: absolute;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.85rem;
-  font-weight: bold;
-  color: #000;
-  text-shadow: 0 0 3px rgba(0, 0, 0, 0.5);
-  border: 3px solid rgba(255, 255, 255, 0.4);
-  box-shadow: 
-    0 4px 12px rgba(0, 0, 0, 0.4),
-    0 0 0 2px rgba(255, 255, 255, 0.1);
-  cursor: pointer;
-  z-index: 20;
-  transition: all 0.2s;
-}
-
-.player-token-large.current {
-  border-color: #FFD700;
-  box-shadow: 
-    0 4px 12px rgba(0, 0, 0, 0.4),
-    0 0 0 3px #FFD700,
-    0 0 20px rgba(255, 215, 0, 0.5);
-  animation: currentPulse 2s ease-in-out infinite;
-}
-
-@keyframes currentPulse {
-  0%, 100% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), 0 0 0 3px #FFD700, 0 0 20px rgba(255, 215, 0, 0.5); }
-  50% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), 0 0 0 4px #FFD700, 0 0 30px rgba(255, 215, 0, 0.8); }
-}
-
-.player-token-large.bankrupt {
-  opacity: 0.4;
-  transform: rotate(90deg) scale(0.7);
-}
-
-.token-letter {
-  text-transform: uppercase;
-}
-
-.goojf-badge,
-.jail-badge {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #FFD700;
-  color: #000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
-  border: 2px solid #1a1a2e;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-}
-
-.jail-badge {
-  background: #FF4444;
-  color: #fff;
-}
-
-.board-sidebar {
-  flex: 1;
-  max-width: 300px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.player-panel,
-.action-panel {
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: 8px;
-  padding: 16px;
-}
-
-.player-panel h3,
-.action-panel h3 {
-  margin: 0 0 16px;
-  color: #FFD700;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.player-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.player-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.03);
+.deed-rent-row.is-current-tier {
+  background: rgba(16, 185, 129, 0.16);
   border-radius: 6px;
-  border: 1px solid transparent;
-  transition: all 0.2s;
+  padding: 2px 6px;
+  color: #065f46;
+  font-weight: 800;
 }
 
-.player-row.current {
-  border-color: #FFD700;
-  background: rgba(255, 215, 0, 0.05);
-}
-
-.player-row.bankrupt {
-  opacity: 0.4;
-}
-
-.player-row.in-jail {
-  border-left: 3px solid #FF4444;
-}
-
-.player-color {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  box-shadow: 0 0 8px currentColor;
-}
-
-.player-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.player-name {
-  font-weight: 500;
-  color: #fff;
+.deed-mortgaged-banner {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ai-badge {
-  font-size: 0.7rem;
-}
-
-.player-stats {
-  display: flex;
-  gap: 12px;
-  font-size: 0.75rem;
-  color: #aaa;
-}
-
-.net-worth {
-  color: #32CD32;
-}
-
-.jail-indicator,
-.goojf-indicator {
-  color: #FF4444;
-  flex-shrink: 0;
-}
-
-.goojf-indicator {
-  color: #FFD700;
-}
-
-.action-buttons {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.action-btn {
-  width: 100%;
-  padding: 12px 16px;
-  background: linear-gradient(135deg, #2a2a4a 0%, #1a1a2e 100%);
-  border: 1px solid rgba(255, 215, 0, 0.2);
+  background: #fee2e2;
+  border: 1.5px solid #ef4444;
+  color: #991b1b;
+  padding: 5px;
   border-radius: 8px;
-  color: #FFD700;
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
-.action-btn:hover {
-  background: linear-gradient(135deg, #3a3a5a 0%, #2a2a3e 100%);
-  border-color: #FFD700;
-  box-shadow: 0 0 20px rgba(255, 215, 0, 0.2);
-  transform: translateX(4px);
-}
-
-.action-btn:active {
-  transform: translateX(0) scale(0.98);
-}
-
-/* Modal Styles */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.8);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: 20px;
-}
-
-.modal {
-  background: #1a1a2e;
-  border: 1px solid #2a2a4a;
-  border-radius: 12px;
-  max-width: 480px;
-  width: 100%;
-  max-height: 90vh;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-}
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  color: #fff;
-}
-
-.modal-header h2 {
-  margin: 0;
-  font-size: 1.25rem;
-}
-
-.close-btn {
-  background: none;
-  border: none;
-  color: #aaa;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
-  transition: all 0.2s;
-}
-
-.close-btn:hover {
-  color: #FFD700;
-  background: rgba(255, 215, 0, 0.1);
-}
-
-.modal-body {
-  padding: 20px;
-  overflow-y: auto;
-  flex: 1;
-}
-
-.property-info {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.info-row {
-  display: flex;
-  justify-content: space-between;
-  padding: 8px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.info-row:last-child {
-  border-bottom: none;
-}
-
-.info-row span:first-child {
-  color: #888;
-}
-
-.info-row span:last-child {
-  color: #fff;
-  font-weight: 500;
-}
-
-.rent-table {
-  margin-top: 8px;
-}
-
-.rent-table h4 {
-  margin: 0 0 8px;
-  color: #FFD700;
-  font-size: 0.85rem;
-}
-
-.rent-table table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.75rem;
-}
-
-.rent-table th,
-.rent-table td {
-  padding: 6px 8px;
-  text-align: left;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.rent-table th {
-  color: #888;
-  font-weight: 500;
-}
-
-.rent-table td:last-child {
-  color: #FFD700;
-  font-weight: 500;
-  text-align: right;
-}
-
-.owner-info {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.owner-info h4 {
-  margin: 0 0 8px;
-  color: #FFD700;
-}
-
-.owner-stats {
-  display: flex;
-  gap: 16px;
-  font-size: 0.8rem;
-  color: #aaa;
-}
-
-.mortgaged-notice {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 12px;
-  background: rgba(255, 0, 0, 0.1);
-  border: 1px solid rgba(255, 0, 0, 0.3);
-  border-radius: 6px;
-  color: #FF6B6B;
-  font-size: 0.8rem;
-}
-
-.modal-footer {
+.title-deed-actions {
+  padding: 8px 12px 12px;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 16px 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  gap: 6px;
+  justify-content: stretch;
+  border-top: 2px solid #e2e8f0;
 }
 
-.btn {
-  padding: 10px 16px;
-  border-radius: 6px;
-  font-size: 0.85rem;
-  font-weight: 500;
-  cursor: pointer;
-  border: none;
-  transition: all 0.2s;
+.deed-btn {
   flex: 1;
-  min-width: 120px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 6px 14px rgba(15, 23, 42, 0.22);
+  transition: transform 0.12s ease, filter 0.12s ease;
 }
 
-.btn-primary {
-  background: linear-gradient(135deg, #FFD700 0%, #FFA500 100%);
-  color: #000;
-}
-
-.btn-primary:hover {
-  box-shadow: 0 0 20px rgba(255, 215, 0, 0.4);
+.deed-btn:hover:not(:disabled) {
   transform: translateY(-1px);
+  filter: brightness(1.06);
 }
 
-.btn-secondary {
-  background: linear-gradient(135deg, #3a3a5a 0%, #2a2a4a 100%);
-  color: #FFD700;
-  border: 1px solid rgba(255, 215, 0, 0.3);
+.deed-btn-primary {
+  background: linear-gradient(180deg, rgba(52, 211, 153, 0.88), rgba(22, 163, 74, 0.86));
+  color: #ffffff;
 }
 
-.btn-secondary:hover {
-  border-color: #FFD700;
-  box-shadow: 0 0 15px rgba(255, 215, 0, 0.2);
+.deed-btn-success {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.88), rgba(37, 99, 235, 0.86));
+  color: #ffffff;
 }
 
-.btn-warning {
-  background: linear-gradient(135deg, #FF6B6B 0%, #FF4444 100%);
-  color: #fff;
+.deed-btn-warning {
+  background: linear-gradient(180deg, rgba(248, 113, 113, 0.88), rgba(220, 38, 38, 0.86));
+  color: #ffffff;
 }
 
-.btn-warning:hover {
-  box-shadow: 0 0 20px rgba(255, 107, 107, 0.4);
+.deed-btn-secondary {
+  background: #334155;
+  color: #ffffff;
 }
 
-.btn-ghost {
+.deed-btn-ghost {
   background: transparent;
-  color: #888;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  border: 1px solid #334155;
 }
 
-.btn-ghost:hover {
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.3);
+/* ============================================
+   Board Themes (Glass + Vertical Animated)
+   ============================================ */
+
+@keyframes boardVerticalSweep {
+  0% {
+    background-position: 50% 0%;
+  }
+
+  50% {
+    background-position: 50% 100%;
+  }
+
+  100% {
+    background-position: 50% 0%;
+  }
 }
 
-/* Responsive */
-@media (max-width: 900px) {
-  .board-container {
-    flex-direction: column;
+/* 2. iPhone Frost Glass */
+.monopoly-board-frame.theme-frost-glass {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.42) 0%, rgba(186, 230, 253, 0.35) 100%);
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+
+.theme-frost-glass .monopoly-board-grid {
+  background: rgba(148, 163, 184, 0.32);
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.theme-frost-glass .monopoly-center {
+  background: radial-gradient(circle at center, rgba(240, 249, 255, 0.85) 0%, rgba(224, 242, 254, 0.78) 65%, rgba(186, 230, 253, 0.82) 100%);
+}
+
+.theme-frost-glass .monopoly-tile {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(10px);
+}
+
+.theme-frost-glass .monopoly-tile.is-corner {
+  background: rgba(240, 249, 255, 0.88);
+}
+
+/* 3. Midnight Neon Glass */
+.monopoly-board-frame.theme-midnight-glass {
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.92) 0%, rgba(30, 27, 75, 0.92) 100%);
+  border: 2px solid rgba(56, 189, 248, 0.48);
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.7), inset 0 1px 0 rgba(56, 189, 248, 0.35);
+}
+
+.theme-midnight-glass .monopoly-board-grid {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.theme-midnight-glass .monopoly-center {
+  background: radial-gradient(circle at center, #1e293b 0%, #0f172a 70%, #090d16 100%);
+}
+
+.theme-midnight-glass .monopoly-tile {
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+}
+
+.theme-midnight-glass .monopoly-tile.is-corner {
+  background: rgba(30, 41, 59, 0.92);
+  color: #f8fafc;
+}
+
+.theme-midnight-glass .tile-name,
+.theme-midnight-glass .corner-sub,
+.theme-midnight-glass .jail-side-label,
+.theme-midnight-glass .jail-visiting {
+  color: #f8fafc;
+}
+
+.theme-midnight-glass .tile-price {
+  color: #7dd3fc;
+}
+
+.theme-midnight-glass .tile-landmark {
+  color: #cbd5e1;
+}
+
+/* 5. Royal Emerald Velvet */
+.monopoly-board-frame.theme-royal-emerald {
+  background: linear-gradient(145deg, #064e3b 0%, #022c22 100%);
+  border: 2px solid #facc15;
+}
+
+.theme-royal-emerald .monopoly-board-grid {
+  background: #064e3b;
+  border-color: #eab308;
+}
+
+.theme-royal-emerald .monopoly-center {
+  background: radial-gradient(circle at center, #047857 0%, #065f46 65%, #022c22 100%);
+}
+
+.theme-royal-emerald .monopoly-tile {
+  background: #fefce8;
+}
+
+.theme-royal-emerald .monopoly-tile.is-corner {
+  background: #fef08a;
+}
+
+/* 6. Sunset Aurora Vertical (Vertical Animated Shimmer on Board Cards) */
+.monopoly-board-frame.theme-sunset-vertical {
+  background: linear-gradient(180deg, #7c2d12 0%, #9f1239 50%, #78350f 100%);
+  border: 2px solid rgba(253, 186, 116, 0.65);
+}
+
+.theme-sunset-vertical .monopoly-center {
+  background: linear-gradient(180deg, #fff7ed 0%, #ffe4e6 50%, #fef3c7 100%);
+  background-size: 100% 220%;
+  animation: boardVerticalSweep 12s ease-in-out infinite;
+}
+
+.theme-sunset-vertical .monopoly-tile {
+  background: linear-gradient(180deg,
+      rgba(255, 251, 235, 0.98) 0%,
+      rgba(255, 228, 230, 0.94) 50%,
+      rgba(254, 243, 199, 0.97) 100%);
+  background-size: 100% 240%;
+  animation: boardVerticalSweep 8s ease-in-out infinite;
+}
+
+/* 7. Mint Frost Glass */
+.monopoly-board-frame.theme-mint-glass {
+  background: linear-gradient(145deg, rgba(167, 243, 208, 0.45) 0%, rgba(16, 185, 129, 0.35) 100%);
+  border: 2px solid rgba(209, 250, 229, 0.72);
+  backdrop-filter: blur(22px) saturate(160%);
+}
+
+.theme-mint-glass .monopoly-board-grid {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: rgba(209, 250, 229, 0.6);
+}
+
+.theme-mint-glass .monopoly-center {
+  background: radial-gradient(circle at center, rgba(236, 253, 245, 0.88) 0%, rgba(209, 250, 229, 0.8) 65%, rgba(167, 243, 208, 0.84) 100%);
+}
+
+.theme-mint-glass .monopoly-tile {
+  background: rgba(236, 253, 245, 0.82);
+  backdrop-filter: blur(10px);
+}
+
+.theme-mint-glass .monopoly-tile.is-corner {
+  background: rgba(209, 250, 229, 0.9);
+}
+
+/* Off-Centered Animated Place Art in Tile Corner (Default Across All Editions) */
+@keyframes cornerPlaceFloat {
+
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 0.16;
   }
-  
-  .board-sidebar {
-    max-width: none;
-    flex-direction: row;
-    flex-wrap: wrap;
+
+  50% {
+    transform: translateY(-2.5px) scale(1.05);
+    opacity: 0.24;
   }
-  
-  .player-panel,
-  .action-panel {
-    flex: 1;
-    min-width: 280px;
-  }
+}
+
+.tile-corner-place-art {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 20px;
+  height: 24px;
+  color: #0f766e;
+  pointer-events: none;
+  z-index: 1;
+  animation: cornerPlaceFloat 5.5s ease-in-out infinite;
+}
+
+.theme-midnight-glass .tile-corner-place-art {
+  color: #7dd3fc;
+}
+
+
+/* 8. Sapphire Ocean Glass */
+.monopoly-board-frame.theme-sapphire-glass {
+  background: linear-gradient(145deg, rgba(30, 58, 138, 0.78) 0%, rgba(14, 165, 233, 0.68) 100%);
+  border: 2px solid rgba(186, 230, 253, 0.7);
+  backdrop-filter: blur(22px) saturate(165%);
+}
+
+.theme-sapphire-glass .monopoly-board-grid {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(186, 230, 253, 0.55);
+}
+
+.theme-sapphire-glass .monopoly-center {
+  background: radial-gradient(circle at center, rgba(224, 242, 254, 0.9) 0%, rgba(186, 230, 253, 0.85) 70%, rgba(125, 211, 252, 0.88) 100%);
+}
+
+.theme-sapphire-glass .monopoly-tile {
+  background: rgba(240, 249, 255, 0.84);
+  backdrop-filter: blur(10px);
+}
+
+.theme-sapphire-glass .monopoly-tile.is-corner {
+  background: rgba(224, 242, 254, 0.92);
+}
+
+/* 9. Sakura Blossom Pastel */
+.monopoly-board-frame.theme-sakura-pastel {
+  background: linear-gradient(145deg, #be185d 0%, #9d174d 100%);
+  border: 2px solid #fbcfe8;
+}
+
+.theme-sakura-pastel .monopoly-center {
+  background: radial-gradient(circle at center, #fff1f2 0%, #ffe4e6 68%, #fce7f3 100%);
+}
+
+.theme-sakura-pastel .monopoly-tile {
+  background: #fff9fb;
+}
+
+.theme-sakura-pastel .monopoly-tile.is-corner {
+  background: #fce7f3;
+}
+
+.theme-sakura-pastel .tile-corner-place-art {
+  color: #db2777;
+}
+
+/* 10. Obsidian Gold Luxury */
+.monopoly-board-frame.theme-obsidian-gold {
+  background: linear-gradient(145deg, #18181b 0%, #09090b 100%);
+  border: 2px solid #eab308;
+}
+
+.theme-obsidian-gold .monopoly-board-grid {
+  background: rgba(234, 179, 8, 0.25);
+  border-color: #eab308;
+}
+
+.theme-obsidian-gold .monopoly-center {
+  background: radial-gradient(circle at center, #27272a 0%, #18181b 70%, #09090b 100%);
+}
+
+.theme-obsidian-gold .monopoly-tile {
+  background: #18181b;
+  color: #fefce8;
+}
+
+.theme-obsidian-gold .monopoly-tile.is-corner {
+  background: #27272a;
+  color: #fef08a;
+}
+
+.theme-obsidian-gold .tile-name,
+.theme-obsidian-gold .corner-sub,
+.theme-obsidian-gold .jail-side-label,
+.theme-obsidian-gold .jail-visiting {
+  color: #fefce8;
+}
+
+.theme-obsidian-gold .tile-price {
+  color: #fde047;
+}
+
+.theme-obsidian-gold .tile-corner-place-art {
+  color: #facc15;
 }

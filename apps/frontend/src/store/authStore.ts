@@ -16,6 +16,7 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
   guestLogin: (username: string) => Promise<void>;
+  googleLogin: (name: string, email: string) => Promise<void>;
   logout: () => void;
   initializeAuth: () => Promise<void>;
   refreshToken: () => Promise<void>;
@@ -101,11 +102,47 @@ export const useAuthStore = create<AuthState>()(
             isLoading: false,
             isGuest: true,
           });
+          if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+            localStorage.setItem('greedstreet_player_name', guestUser.username);
+          }
           api.setAuthToken(guestTokens.accessToken);
         } catch (error: any) {
           set({ error: error.message || 'Guest login failed', isLoading: false });
           throw error;
         }
+      },
+
+      googleLogin: async (name: string, email: string) => {
+        set({ isLoading: true, error: null });
+        const cleanName = name.trim() || email.split('@')[0] || 'Google Player';
+        const cleanEmail = email.trim() || `${cleanName.toLowerCase().replace(/\s+/g, '.')}@gmail.com`;
+        const googleUser: User = {
+          id: createUUID(),
+          email: cleanEmail,
+          username: cleanName,
+          passwordHash: '',
+          avatarUrl: undefined,
+          rating: 1200,
+          ratingDeviation: 300,
+          volatility: 0.06,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+        const tokens: AuthTokens = {
+          accessToken: `google-${createUUID()}`,
+          refreshToken: `google-refresh-${createUUID()}`,
+          expiresIn: 3600,
+        };
+        if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+          localStorage.setItem('greedstreet_player_name', cleanName);
+        }
+        set({
+          user: googleUser,
+          tokens,
+          isAuthenticated: true,
+          isLoading: false,
+          isGuest: false,
+        });
       },
 
       logout: () => {
@@ -169,11 +206,26 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => {
+        if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+          return localStorage;
+        }
+        const mem: Record<string, string> = {};
+        return {
+          getItem: (k: string) => mem[k] ?? null,
+          setItem: (k: string, v: string) => {
+            mem[k] = v;
+          },
+          removeItem: (k: string) => {
+            delete mem[k];
+          },
+        };
+      }),
       partialize: (state) => ({
         user: state.user,
         tokens: state.tokens,
         isAuthenticated: state.isAuthenticated,
+        isGuest: state.isGuest,
       }),
     }
   )

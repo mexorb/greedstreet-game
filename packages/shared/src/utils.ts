@@ -1,7 +1,7 @@
 // Utility Functions
 
 import type { UUID, LobbyCode, DiceRoll, Player, Property, GameState, RulesConfig } from './types';
-import { GAME_CONSTANTS, PropertyType, PropertyGroup, STANDARD_BOARD, STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS, GamePhase } from './constants';
+import { GAME_CONSTANTS, PropertyType, PropertyGroup, getBoardForEdition, STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS, GamePhase } from './constants';
 import { DEFAULT_RULES_CONFIG } from './types';
 
 /**
@@ -90,11 +90,14 @@ export function createInitialGameState(
   players: Player[],
   rulesConfig: RulesConfig
 ): GameState {
-  // Create board properties
-  const board: Property[] = STANDARD_BOARD.map((space, index) => ({
+  // Create board properties based on chosen edition
+  const sourceBoard = getBoardForEdition(rulesConfig.boardEdition);
+  const board: Property[] = sourceBoard.map((space, index) => ({
     id: generateUUID(),
     boardPosition: index,
     name: space.name,
+    landmark: (space as { landmark?: string }).landmark,
+    imageUrl: (space as { imageUrl?: string }).imageUrl,
     type: space.type,
     group: space.group,
     price: space.price,
@@ -133,7 +136,9 @@ export function createInitialGameState(
     communityChestDeck,
     chanceDiscard: [],
     communityChestDiscard: [],
-    freeParkingJackpot: 0,
+    freeParkingJackpot: rulesConfig.freeParkingJackpot
+      ? (rulesConfig.freeParkingJackpotAmount ?? 0)
+      : 0,
     moveLog: [],
     createdAt: Date.now(),
   };

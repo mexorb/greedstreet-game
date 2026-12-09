@@ -1,6 +1,13 @@
-// Socket Service
-import { io, Socket } from 'socket.io-client';
+// Socket Service (browser-only no-op stub)
 import type { UUID, LobbyCode, GameState, Lobby, LobbyPlayer, Move, TradeOffer, Auction } from '@monopoly/shared';
+
+export interface Socket {
+  connected: boolean;
+  on: (event: string, cb: (...args: any[]) => void) => void;
+  off: (event: string, cb?: (...args: any[]) => void) => void;
+  emit: (event: string, ...args: any[]) => void;
+  disconnect: () => void;
+}
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:4000';
 
@@ -41,17 +48,9 @@ class SocketService {
 
   connect(token: string): void {
     if (this.socket?.connected) return;
-
     this.token = token;
-    this.socket = io(SOCKET_URL, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000,
-    });
-
-    this.setupListeners();
+    // Offline/browser-only mode: no remote socket server
+    this.socket = null;
   }
 
   disconnect(): void {
