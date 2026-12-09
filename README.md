@@ -95,7 +95,7 @@ To enable persistent user accounts, global leaderboards, and cross-device WebSoc
 
 ### Monorepo Structure (Turborepo)
 ```
-monopoly-game/
+greedstreet-game/
 ├── apps/
 │   ├── frontend/          # React + Vite + Tailwind (TO BE BUILT)
 │   ├── backend/           # Fastify + Prisma + Socket.io (TO BE BUILT)
