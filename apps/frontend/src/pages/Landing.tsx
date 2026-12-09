@@ -1,210 +1,169 @@
-// Landing Page
-import { Link } from 'react-router-dom';
+// Monopoly Game Title Screen
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Dice1, Dice2, Dice3, Users, Trophy, Bot, Puzzle, Shield, Sparkles, ArrowRight } from 'lucide-react';
+import { Users, Bot, Sparkles, ArrowRight, Play, Dice5, Crown } from 'lucide-react';
 import { Button } from '@monopoly/ui-components';
+import { AIDifficulty } from '@monopoly/shared';
+import { useGameStore } from '../store/gameStore';
+
+const MINI_DEEDS = [
+  { name: 'BOARDWALK', price: '$400', color: '#1E3A8A', text: '#FFFFFF' },
+  { name: 'PARK PLACE', price: '$350', color: '#1E3A8A', text: '#FFFFFF' },
+  { name: 'MARVIN GARDENS', price: '$280', color: '#F2D024', text: '#0F172A' },
+  { name: 'ILLINOIS AVE.', price: '$240', color: '#D92B2B', text: '#FFFFFF' },
+];
+
+const GAME_MODES = [
+  {
+    icon: Users,
+    title: 'Pass & Play',
+    description: 'Gather 2–6 friends around one screen for classic tabletop Monopoly.',
+    accent: 'from-emerald-500/20 to-emerald-900/10 border-emerald-500/30',
+  },
+  {
+    icon: Bot,
+    title: 'Smart AI Bots',
+    description: 'Challenge Easy, Medium, or Hard AI opponents that buy, build, and trade.',
+    accent: 'from-amber-500/20 to-amber-900/10 border-amber-500/30',
+  },
+  {
+    icon: Sparkles,
+    title: 'House Rules',
+    description: 'Customize starting cash, Free Parking jackpots, and auction rules.',
+    accent: 'from-rose-500/20 to-rose-900/10 border-rose-500/30',
+  },
+];
 
 export function Landing() {
+  const navigate = useNavigate();
+  const startLocalGame = useGameStore((s) => s.startLocalGame);
+
+  const handleQuickMatch = async () => {
+    const gameId = await startLocalGame([
+      { name: 'Player 1', isAI: false },
+      { name: 'Mr. Bot', isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
+    ]);
+    navigate(`/game/${gameId}`);
+  };
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-950 via-gray-900 to-gray-950">
-      {/* Background pattern */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-monopoly-red/10 rounded-full blur-3xl animate-pulse-slow" />
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-monopoly-blue/10 rounded-full blur-3xl animate-pulse-slow" style={{ animationDelay: '1s' }} />
+    <div className="relative overflow-hidden">
+      {/* Subtle tabletop ambient glow */}
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute -top-24 left-1/3 w-[520px] h-[520px] rounded-full bg-emerald-500/10 blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 w-[420px] h-[420px] rounded-full bg-amber-500/10 blur-3xl" />
       </div>
 
-      <main className="relative z-10">
-        {/* Hero Section */}
-        <section className="min-h-[90vh] flex items-center justify-center px-4 py-20">
-          <div className="max-w-6xl w-full text-center">
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8 }}
-            >
-              {/* Logo */}
-              <div className="inline-flex items-center gap-3 mb-8">
-                <div className="w-16 h-16 bg-gradient-to-br from-monopoly-red to-red-600 rounded-2xl flex items-center justify-center shadow-2xl shadow-monopoly-red/25">
-                  <span className="font-bold text-white text-3xl">M</span>
-                </div>
-                <div className="text-left">
-                  <h1 className="font-display text-5xl lg:text-7xl font-bold text-white tracking-tight">
-                    Monopoly
-                  </h1>
-                  <p className="text-monopoly-red font-medium">Advanced Edition</p>
-                </div>
+      {/* Hero Section */}
+      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 pb-16 lg:pt-20 lg:pb-24">
+        <div className="grid lg:grid-cols-12 gap-12 items-center">
+          {/* Left Copy & CTAs */}
+          <motion.div
+            className="lg:col-span-7 space-y-6"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+          >
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-xs font-semibold uppercase tracking-widest">
+              <Crown className="w-3.5 h-3.5" />
+              Classic Board Game • Browser Edition
+            </div>
+
+            <div className="space-y-3">
+              <div className="inline-block bg-gradient-to-r from-red-600 via-red-600 to-red-700 border-4 border-white/95 outline outline-2 outline-black/60 px-6 py-2.5 rounded-lg shadow-2xl transform -rotate-1">
+                <h1 className="font-serif text-4xl sm:text-6xl font-black tracking-[0.14em] text-white drop-shadow">
+                  MONOPOLY
+                </h1>
               </div>
-
-              <motion.p
-                className="text-xl lg:text-2xl text-gray-300 max-w-3xl mx-auto mb-12"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2, duration: 0.6 }}
-              >
-                Experience the classic board game reimagined with real-time multiplayer,
-                custom rules, AI opponents, tournaments, and a powerful modding system.
-              </motion.p>
-
-              <motion.div
-                className="flex flex-col sm:flex-row items-center justify-center gap-4"
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4, duration: 0.6 }}
-              >
-                <Button size="xl" asChild>
-                  <Link to="/register">
-                    <span className="flex items-center gap-2">
-                      Start Playing Free
-                      <ArrowRight size={20} />
-                    </span>
-                  </Link>
-                </Button>
-                <Button variant="outline" size="xl" asChild>
-                  <Link to="/lobbies">Watch Live Games</Link>
-                </Button>
-              </motion.div>
-            </motion.div>
-          </div>
-        </section>
-
-        {/* Features Section */}
-        <section className="py-20 px-4">
-          <div className="max-w-6xl mx-auto">
-            <motion.div
-              className="text-center mb-16"
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-            >
-              <h2 className="font-display text-4xl lg:text-5xl font-bold text-white mb-4">
-                Everything You Love, <span className="text-monopoly-red">Evolved</span>
-              </h2>
-              <p className="text-lg text-gray-400 max-w-2xl mx-auto">
-                Built from the ground up with modern technology for the best Monopoly experience.
+              <p className="text-xl sm:text-2xl text-emerald-100/90 font-medium pt-2 max-w-xl leading-relaxed">
+                Roll the dice, buy iconic properties, build houses &amp; hotels, and bankrupt your rivals—right in your browser.
               </p>
-            </motion.div>
-
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {features.map((feature, index) => (
-                <motion.article
-                  key={feature.title}
-                  className="group p-6 bg-gray-900/50 border border-gray-800 rounded-2xl hover:border-monopoly-red/50 hover:bg-gray-900 transition-all duration-300"
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: index * 0.1 }}
-                >
-                  <div className="w-12 h-12 bg-monopoly-red/20 rounded-xl flex items-center justify-center mb-4 group-hover:bg-monopoly-red/40 transition-colors">
-                    <feature.icon className="w-6 h-6 text-monopoly-red" />
-                  </div>
-                  <h3 className="text-xl font-bold text-white mb-2">{feature.title}</h3>
-                  <p className="text-gray-400">{feature.description}</p>
-                </motion.article>
-              ))}
             </div>
-          </div>
-        </section>
 
-        {/* Tech Stack */}
-        <section className="py-20 px-4 bg-gray-900/30">
-          <div className="max-w-6xl mx-auto">
-            <div className="text-center mb-12">
-              <h2 className="font-display text-4xl font-bold text-white mb-4">Built with Modern Tech</h2>
-              <p className="text-gray-400">A robust, scalable architecture for seamless gameplay</p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-8 text-gray-400">
-              {techStack.map((tech) => (
-                <span key={tech} className="text-lg font-medium hover:text-white transition-colors cursor-default">
-                  {tech}
+            <div className="flex flex-wrap items-center gap-4 pt-2">
+              <Button size="xl" onClick={handleQuickMatch}>
+                <span className="flex items-center gap-2">
+                  <Play className="w-5 h-5 fill-current" />
+                  Quick Match vs AI
                 </span>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* CTA Section */}
-        <section className="py-20 px-4">
-          <div className="max-w-3xl mx-auto text-center">
-            <motion.div
-              className="p-8 lg:p-12 bg-gradient-to-br from-gray-900 to-gray-800 border border-gray-700 rounded-3xl"
-              initial={{ opacity: 0, scale: 0.95 }}
-              whileInView={{ opacity: 1, scale: 1 }}
-              viewport={{ once: true }}
-            >
-              <div className="flex items-center justify-center gap-2 mb-4">
-                <Sparkles className="w-6 h-6 text-monopoly-red" />
-                <h2 className="font-display text-3xl lg:text-4xl font-bold text-white">
-                  Ready to Play?
-                </h2>
-                <Sparkles className="w-6 h-6 text-monopoly-red" />
-              </div>
-              <p className="text-lg text-gray-300 mb-8 max-w-xl mx-auto">
-                Join thousands of players in the most advanced Monopoly experience ever created.
-                Free to play, no download required.
-              </p>
-              <Button size="xl" asChild className="w-full sm:w-auto">
-                <Link to="/register">
-                  <span className="flex items-center gap-2 justify-center">
-                    Create Free Account
-                    <ArrowRight size={20} />
+              </Button>
+              <Button variant="outline" size="xl" asChild>
+                <Link to="/play">
+                  <span className="flex items-center gap-2">
+                    Custom Game Setup
+                    <ArrowRight className="w-5 h-5" />
                   </span>
                 </Link>
               </Button>
-            </motion.div>
-          </div>
-        </section>
-      </main>
+            </div>
+          </motion.div>
 
-      {/* Footer */}
-      <footer className="border-t border-gray-800 py-8 px-4">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4 text-gray-500 text-sm">
-          <p>© 2026 Monopoly Game. Built with ❤️ for board game enthusiasts.</p>
-          <div className="flex items-center gap-6">
-            <a href="#" className="hover:text-white transition-colors">GitHub</a>
-            <a href="#" className="hover:text-white transition-colors">Discord</a>
-            <a href="#" className="hover:text-white transition-colors">Twitter</a>
-          </div>
+          {/* Right Tabletop Showcase */}
+          <motion.div
+            className="lg:col-span-5"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.5, delay: 0.1 }}
+          >
+            <div className="relative bg-gradient-to-br from-[#193527] to-[#0c1d15] border-2 border-emerald-700/50 rounded-3xl p-6 shadow-2xl">
+              <div className="flex items-center justify-between mb-4">
+                <span className="text-xs font-bold uppercase tracking-widest text-emerald-300/80">
+                  Classic Title Deeds
+                </span>
+                <div className="flex items-center gap-1.5 text-amber-300 text-xs font-bold">
+                  <Dice5 className="w-4 h-4" />
+                  Instant Play
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {MINI_DEEDS.map((deed) => (
+                  <div
+                    key={deed.name}
+                    className="bg-[#f4f8f4] text-slate-900 rounded-xl overflow-hidden border border-slate-800 shadow-lg transform hover:-translate-y-1 transition-transform"
+                  >
+                    <div
+                      className="px-3 py-2 text-center font-extrabold text-[11px] tracking-wider border-b-2 border-slate-900"
+                      style={{ backgroundColor: deed.color, color: deed.text }}
+                    >
+                      {deed.name}
+                    </div>
+                    <div className="p-3 text-center">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                        List Price
+                      </p>
+                      <p className="text-lg font-black text-slate-900">{deed.price}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 pt-4 border-t border-emerald-800/60 flex items-center justify-between text-xs text-emerald-200/80">
+                <span>40 Classic Board Spaces</span>
+                <span className="text-amber-300 font-semibold">No Login Required</span>
+              </div>
+            </div>
+          </motion.div>
         </div>
-      </footer>
+      </section>
+
+      {/* Game Modes */}
+      <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
+        <div className="grid md:grid-cols-3 gap-6">
+          {GAME_MODES.map((mode) => (
+            <div
+              key={mode.title}
+              className={`p-6 rounded-2xl bg-gradient-to-br ${mode.accent} border backdrop-blur-sm`}
+            >
+              <div className="w-11 h-11 rounded-xl bg-black/30 flex items-center justify-center mb-4">
+                <mode.icon className="w-6 h-6 text-amber-300" />
+              </div>
+              <h3 className="text-lg font-bold text-white mb-1.5">{mode.title}</h3>
+              <p className="text-sm text-emerald-100/75 leading-relaxed">{mode.description}</p>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
-
-const features = [
-  {
-    title: 'Real-time Multiplayer',
-    description: 'Play with friends worldwide using WebSocket-powered real-time gameplay with reconnection support.',
-    icon: Users,
-  },
-  {
-    title: 'Smart AI Opponents',
-    description: 'Four difficulty levels powered by Minimax + MCTS algorithms with configurable personalities.',
-    icon: Bot,
-  },
-  {
-    title: 'Custom Rules Engine',
-    description: '25+ built-in house rules plus a visual DSL to create your own rule variations.',
-    icon: Puzzle,
-  },
-  {
-    title: 'Tournaments & Leagues',
-    description: 'Swiss, elimination, and round-robin formats with Glicko-2 ratings and seasonal leaderboards.',
-    icon: Trophy,
-  },
-  {
-    title: 'Modding Platform',
-    description: 'Secure plugin sandbox for board skins, piece sets, rule packs, and custom game modes.',
-    icon: Shield,
-  },
-  {
-    title: 'Cross-Platform Sync',
-    description: 'Cloud saves with offline-first IndexedDB, conflict resolution, and device management.',
-    icon: Dice1,
-  },
-];
-
-const techStack = [
-  'React 18', 'TypeScript', 'Vite', 'Tailwind CSS',
-  'Node.js', 'Fastify', 'Socket.io', 'PostgreSQL',
-  'Prisma', 'Redis', 'Turborepo', 'Vitest', 'Playwright'
-];

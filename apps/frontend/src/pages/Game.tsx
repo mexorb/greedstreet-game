@@ -1,19 +1,38 @@
-// Game Page
+// Game Page - Tabletop Monopoly HUD
 import { useParams, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Settings, Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, Home, Building, Building2, Crown, Coins, Lock, Key, MoreVertical, MessageSquare, Volume2, VolumeX, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Settings,
+  Building,
+  Crown,
+  Coins,
+  Lock,
+  Key,
+  Volume2,
+  VolumeX,
+  Bot,
+  User,
+  Sparkles,
+} from 'lucide-react';
 import { useGame } from '../hooks/useGame';
-import { useAuth } from '../hooks/useAuth';
-import { Board, DicePair, PropertyDetail, Piece, Button, Modal, Badge, Input } from '@monopoly/ui-components';
+import {
+  Board,
+  DicePair,
+  PropertyDetail,
+  Piece,
+  Button,
+  Modal,
+  Badge,
+  Input,
+} from '@monopoly/ui-components';
 import { formatMoney } from '@monopoly/shared';
 
 export function Game() {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
   const {
-    isConnected,
     gameState,
     currentPlayer,
     currentPlayerId,
@@ -26,11 +45,11 @@ export function Game() {
     showAuctionModal,
     activeAuction,
     diceRolling,
-    lastDiceRoll,
     joinGame,
     leaveGame,
     rollDice,
     buyProperty,
+    passAuction,
     auctionBid,
     payJailBail,
     useGetOutOfJailFree,
@@ -38,7 +57,6 @@ export function Game() {
     sellHouse,
     mortgageProperty,
     unmortgageProperty,
-    proposeTrade,
     acceptTrade,
     rejectTrade,
     endTurn,
@@ -46,12 +64,11 @@ export function Game() {
     selectProperty,
     setShowPropertyDetail,
     setShowTradeModal,
-    setShowAuctionModal,
   } = useGame();
 
   const [showSettings, setShowSettings] = useState(false);
-  const [showChat, setShowChat] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [bidAmount, setBidAmount] = useState<string>('');
 
   useEffect(() => {
     if (gameId) {
@@ -64,10 +81,14 @@ export function Game() {
 
   if (!gameState || !currentPlayer) {
     return (
-      <div className="min-h-screen bg-gray-950 flex items-center justify-center">
-        <motion.div className="text-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-          <div className="w-16 h-16 border-4 border-monopoly-red border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-400">Loading game...</p>
+      <div className="min-h-screen bg-[#071510] flex items-center justify-center">
+        <motion.div
+          className="text-center"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+        >
+          <div className="w-16 h-16 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-emerald-200/80 font-medium">Setting up the board...</p>
         </motion.div>
       </div>
     );
@@ -85,7 +106,7 @@ export function Game() {
         auctionBid(activeAuction!.id, data.amount);
         break;
       case 'pass':
-        // Pass on auction
+        passAuction();
         break;
       case 'payBail':
         payJailBail();
@@ -96,11 +117,17 @@ export function Game() {
       case 'endTurn':
         endTurn();
         break;
-      case 'manageProperties':
-        // Open property management
+      case 'buildHouse':
+        buildHouse(data.propertyId);
         break;
-      case 'proposeTrade':
-        // Open trade modal
+      case 'sellHouse':
+        sellHouse(data.propertyId);
+        break;
+      case 'mortgageProperty':
+        mortgageProperty(data.propertyId);
+        break;
+      case 'unmortgageProperty':
+        unmortgageProperty(data.propertyId);
         break;
       case 'acceptTrade':
         acceptTrade(activeTrade!.id);
@@ -116,46 +143,101 @@ export function Game() {
     setShowPropertyDetail(true);
   };
 
-  return (
-    <div className="min-h-screen bg-gray-950">
-      {/* Game Header */}
-      <div className="bg-gray-900/80 backdrop-blur-sm border-b border-gray-800 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-14">
-            <div className="flex items-center gap-4">
-              <Button variant="ghost" size="sm" onClick={() => navigate('/lobbies')}>
-                <ArrowLeft className="w-4 h-4 mr-1" />
-                Lobby
-              </Button>
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-monopoly-red rounded-lg flex items-center justify-center">
-                  <span className="font-bold text-white text-sm">M</span>
-                </div>
-                <span className="font-display text-lg font-bold text-white">Game #{gameId?.slice(0, 8)}</span>
-                <Badge variant="info" size="sm">Turn {gameState.turn}</Badge>
-              </div>
-            </div>
+  const currentSpace = gameState.board.find(
+    (p) => p.boardPosition === currentPlayer.position
+  );
 
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setMuted(!muted)}>
-                {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setShowChat(!showChat)}>
-                <MessageSquare className="w-4 h-4" />
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setShowSettings(true)}>
-                <Settings className="w-4 h-4" />
-              </Button>
+  return (
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_#123524_0%,_#071510_65%,_#040c08_100%)] text-white">
+      {/* Compact Game Top Bar */}
+      <header className="bg-[#071510]/85 backdrop-blur-md border-b border-emerald-800/50 sticky top-0 z-30">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                leaveGame();
+                navigate('/play');
+              }}
+            >
+              <ArrowLeft className="w-4 h-4 mr-1" />
+              Exit
+            </Button>
+
+            <div className="flex items-center gap-2.5">
+              <div className="px-2.5 py-0.5 rounded bg-gradient-to-r from-red-600 to-red-700 border border-white/80 font-serif font-black text-xs tracking-widest shadow">
+                MONOPOLY
+              </div>
+              <Badge variant="info" size="sm">
+                Turn {gameState.turn}
+              </Badge>
+              {gameState.rulesConfig.freeParkingJackpot && (
+                <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold">
+                  <Sparkles className="w-3 h-3" />
+                  Pot: {formatMoney(gameState.freeParkingJackpot)}
+                </span>
+              )}
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* Main Game Area */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="grid lg:grid-cols-[1fr_320px] gap-6">
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setMuted(!muted)}
+              aria-label="Toggle sound"
+            >
+              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowSettings(true)}
+              aria-label="Game settings"
+            >
+              <Settings className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Tabletop Area */}
+      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-5">
+        {gameState.phase === 'gameOver' && (
+          <motion.div
+            className="mb-5 p-5 bg-gradient-to-r from-amber-500/20 via-yellow-500/15 to-amber-500/20 border border-amber-400/50 rounded-2xl flex flex-wrap items-center justify-between gap-4 shadow-xl"
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+          >
+            <div className="flex items-center gap-3">
+              <Crown className="w-8 h-8 text-amber-300" />
+              <div>
+                <h2 className="text-2xl font-black text-white">
+                  {gameState.players.find((p) => p.id === gameState.winnerId)?.name ||
+                    currentPlayer.name}{' '}
+                  Wins!
+                </h2>
+                <p className="text-sm text-amber-200/80">
+                  Game completed in {gameState.turn} turns.
+                </p>
+              </div>
+            </div>
+            <Button
+              variant="primary"
+              onClick={() => {
+                leaveGame();
+                navigate('/play');
+              }}
+            >
+              Play Again
+            </Button>
+          </motion.div>
+        )}
+
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-6 items-start">
           {/* Board */}
-          <div className="relative">
+          <div className="min-w-0">
             <Board
               gameState={gameState}
               currentPlayer={currentPlayer}
@@ -166,158 +248,238 @@ export function Game() {
             />
           </div>
 
-          {/* Right Panel */}
-          <div className="space-y-6">
-            {/* Current Player Info */}
+          {/* Right Game Control Deck */}
+          <aside className="space-y-4">
+            {/* Active Turn Spotlight */}
             <motion.div
-              className="bg-gray-900/50 border border-gray-800 rounded-xl p-4"
-              initial={{ opacity: 0, x: 20 }}
+              className="bg-[#0b2117]/90 border border-emerald-700/50 rounded-2xl p-4 shadow-xl"
+              initial={{ opacity: 0, x: 16 }}
               animate={{ opacity: 1, x: 0 }}
             >
-              <div className="flex items-center gap-3 mb-4">
-                <Piece player={currentPlayer} size={40} />
-                <div>
-                  <p className="font-semibold text-white">{currentPlayer.name}</p>
-                  <p className="text-sm text-gray-400">
-                    {isMyTurn ? 'Your Turn' : "Opponent's Turn"}
-                  </p>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-3">
+                  <Piece player={currentPlayer} size={42} />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="font-bold text-white text-base">{currentPlayer.name}</p>
+                      {currentPlayer.isAI ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold uppercase">
+                          <Bot className="w-3 h-3" /> AI Thinking
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold uppercase">
+                          <User className="w-3 h-3" /> Your Turn
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-emerald-200/70">
+                      On: <span className="text-white font-medium">{currentSpace?.name || 'GO'}</span>
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-gray-800/50 rounded-lg p-3">
-                  <p className="text-xs text-gray-500">Cash</p>
-                  <p className="font-bold text-green-400">{formatMoney(currentPlayer.money)}</p>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="bg-black/30 border border-emerald-800/40 rounded-xl p-2.5 text-center">
+                  <p className="text-[10px] uppercase tracking-wider text-emerald-300/60 font-semibold">
+                    Cash
+                  </p>
+                  <p className="font-bold text-emerald-400 text-sm">
+                    {formatMoney(currentPlayer.money)}
+                  </p>
                 </div>
-                <div className="bg-gray-800/50 rounded-lg p-3">
-                  <p className="text-xs text-gray-500">Net Worth</p>
-                  <p className="font-bold text-yellow-400">{formatMoney(currentPlayer.netWorth)}</p>
+                <div className="bg-black/30 border border-emerald-800/40 rounded-xl p-2.5 text-center">
+                  <p className="text-[10px] uppercase tracking-wider text-emerald-300/60 font-semibold">
+                    Net Worth
+                  </p>
+                  <p className="font-bold text-amber-300 text-sm">
+                    {formatMoney(currentPlayer.netWorth)}
+                  </p>
                 </div>
-                <div className="bg-gray-800/50 rounded-lg p-3">
-                  <p className="text-xs text-gray-500">Properties</p>
-                  <p className="font-bold text-blue-400">{currentPlayer.properties.length}</p>
-                </div>
-                <div className="bg-gray-800/50 rounded-lg p-3">
-                  <p className="text-xs text-gray-500">Position</p>
-                  <p className="font-bold text-purple-400">{currentPlayer.position}</p>
+                <div className="bg-black/30 border border-emerald-800/40 rounded-xl p-2.5 text-center">
+                  <p className="text-[10px] uppercase tracking-wider text-emerald-300/60 font-semibold">
+                    Deeds
+                  </p>
+                  <p className="font-bold text-sky-300 text-sm">
+                    {currentPlayer.properties.length}
+                  </p>
                 </div>
               </div>
 
               {currentPlayer.inJail && (
-                <div className="mt-4 p-3 bg-yellow-900/30 border border-yellow-700 rounded-lg">
-                  <p className="text-sm text-yellow-300 flex items-center gap-2">
-                    <Lock className="w-4 h-4" />
-                    In Jail - Turn {currentPlayer.jailTurns}/{gameState.rulesConfig.maxJailTurns}
-                  </p>
+                <div className="mt-3 p-2.5 bg-amber-950/60 border border-amber-500/40 rounded-xl text-xs text-amber-200 flex items-center gap-2">
+                  <Lock className="w-4 h-4 flex-shrink-0" />
+                  In Jail — Turn {currentPlayer.jailTurns}/{gameState.rulesConfig.maxJailTurns}
                 </div>
               )}
 
               {currentPlayer.getOutOfJailFreeCards > 0 && (
-                <div className="mt-2 p-2 bg-green-900/30 border border-green-700 rounded-lg">
-                  <p className="text-sm text-green-300 flex items-center gap-2">
-                    <Key className="w-4 h-4" />
-                    {currentPlayer.getOutOfJailFreeCards} Get Out of Jail Free Card{currentPlayer.getOutOfJailFreeCards > 1 ? 's' : ''}
-                  </p>
+                <div className="mt-2 p-2.5 bg-emerald-950/60 border border-emerald-500/40 rounded-xl text-xs text-emerald-200 flex items-center gap-2">
+                  <Key className="w-4 h-4 flex-shrink-0" />
+                  {currentPlayer.getOutOfJailFreeCards} Get Out of Jail Free Card
                 </div>
               )}
             </motion.div>
 
-            {/* Dice */}
-            <motion.div
-              className="bg-gray-900/50 border border-gray-800 rounded-xl p-4"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-            >
+            {/* Dice Tray & Turn Controls */}
+            <div className="bg-[#0b2117]/90 border border-emerald-700/50 rounded-2xl p-4 shadow-xl space-y-3">
               <DicePair
                 roll={gameState.diceRoll || undefined}
                 rolling={diceRolling}
                 onRoll={rollDice}
-                disabled={!isMyTurn || diceRolling}
+                disabled={
+                  !isMyTurn ||
+                  diceRolling ||
+                  Boolean(gameState.diceRoll && !currentPlayer.inJail)
+                }
                 showTotal={true}
-                size={64}
+                size={60}
               />
-            </motion.div>
 
-            {/* Other Players */}
-            <motion.div
-              className="bg-gray-900/50 border border-gray-800 rounded-xl p-4"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-            >
-              <h3 className="font-semibold text-white mb-3">Other Players</h3>
-              <div className="space-y-2">
-                {gameState.players
-                  .filter(p => p.id !== currentPlayerId && !p.isBankrupt)
-                  .map((player) => (
-                    <motion.div
-                      key={player.id}
-                      className="flex items-center gap-3 p-2 bg-gray-800/50 rounded-lg hover:bg-gray-800 transition-colors"
-                      initial={{ opacity: 0, x: 20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                    >
-                      <Piece player={player} size={32} />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-white truncate">{player.name}</p>
-                        <p className="text-xs text-gray-400 flex items-center gap-1">
-                          <Coins className="w-3 h-3" /> {formatMoney(player.money)}
-                          {' | '}
-                          <Building className="w-3 h-3" /> {player.properties.length} props
-                        </p>
-                      </div>
-                      {player.inJail && <Lock className="w-4 h-4 text-yellow-400" />}
-                      {player.getOutOfJailFreeCards > 0 && <Key className="w-4 h-4 text-green-400" />}
-                    </motion.div>
-                  ))}
-              </div>
-            </motion.div>
-
-            {/* Game Log */}
-            <motion.div
-              className="bg-gray-900/50 border border-gray-800 rounded-xl p-4"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-            >
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="font-semibold text-white">Game Log</h3>
-                <Button variant="ghost" size="sm">Clear</Button>
-              </div>
-              <div className="h-48 overflow-y-auto space-y-1 text-sm">
-                {gameState.moveLog.slice(-20).reverse().map((move, index) => (
-                  <motion.div
-                    key={move.id}
-                    className="text-gray-400 hover:text-gray-300 p-1 rounded"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: index * 0.02 }}
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-emerald-800/40">
+                {possibleActions.includes('rollDice') && (
+                  <Button
+                    variant="primary"
+                    size="md"
+                    className="flex-1"
+                    disabled={!isMyTurn || diceRolling}
+                    onClick={rollDice}
                   >
-                    <span className="text-gray-500">Turn {move.turn}:</span>{' '}
-                    <span className="text-white">{gameState.players.find(p => p.id === move.playerId)?.name || 'Unknown'}</span>{' '}
-                    {move.action.replace(/([A-Z])/g, ' $1').toLowerCase()}
-                  </motion.div>
-                ))}
-                {gameState.moveLog.length === 0 && (
-                  <p className="text-gray-500 text-center py-8">No moves yet</p>
+                    Roll Dice
+                  </Button>
+                )}
+                {possibleActions.includes('payBail') && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    disabled={!isMyTurn}
+                    onClick={payJailBail}
+                  >
+                    Pay Bail ({formatMoney(gameState.rulesConfig.bailAmount)})
+                  </Button>
+                )}
+                {possibleActions.includes('useGOOJF') && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    disabled={!isMyTurn}
+                    onClick={useGetOutOfJailFree}
+                  >
+                    Use Jail Card
+                  </Button>
+                )}
+                {possibleActions.includes('endTurn') && (
+                  <Button
+                    variant="success"
+                    size="md"
+                    className="flex-1"
+                    disabled={!isMyTurn}
+                    onClick={endTurn}
+                  >
+                    End Turn
+                  </Button>
                 )}
               </div>
-            </motion.div>
-          </div>
-        </div>
-      </div>
+            </div>
 
-      {/* Property Detail Modal */}
+            {/* Players Roster */}
+            <div className="bg-[#0b2117]/90 border border-emerald-700/50 rounded-2xl p-4 shadow-xl">
+              <h3 className="text-xs font-bold uppercase tracking-widest text-emerald-300/75 mb-3">
+                Players
+              </h3>
+              <div className="space-y-2">
+                {gameState.players.map((player) => {
+                  const isActive = player.id === currentPlayerId;
+                  return (
+                    <div
+                      key={player.id}
+                      className={`flex items-center gap-3 p-2.5 rounded-xl border transition-colors ${
+                        isActive
+                          ? 'bg-emerald-900/40 border-amber-400/60'
+                          : 'bg-black/25 border-emerald-800/30'
+                      } ${player.isBankrupt ? 'opacity-45' : ''}`}
+                    >
+                      <Piece player={player} size={30} />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-semibold text-sm text-white truncate">
+                            {player.name}
+                          </p>
+                          {player.isAI && (
+                            <Bot className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" />
+                          )}
+                        </div>
+                        <p className="text-xs text-emerald-200/70 flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
+                            <Coins className="w-3 h-3" /> {formatMoney(player.money)}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Building className="w-3 h-3" /> {player.properties.length}
+                          </span>
+                        </p>
+                      </div>
+                      {player.inJail && <Lock className="w-4 h-4 text-amber-400" />}
+                      {player.isBankrupt && (
+                        <Badge variant="danger" size="sm">
+                          Out
+                        </Badge>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Game Activity Log */}
+            <div className="bg-[#0b2117]/90 border border-emerald-700/50 rounded-2xl p-4 shadow-xl">
+              <h3 className="text-xs font-bold uppercase tracking-widest text-emerald-300/75 mb-2.5">
+                Activity Log
+              </h3>
+              <div className="h-40 overflow-y-auto space-y-1.5 text-xs pr-1">
+                {gameState.moveLog
+                  .slice(-15)
+                  .reverse()
+                  .map((move) => (
+                    <div
+                      key={move.id}
+                      className="px-2.5 py-1.5 rounded-lg bg-black/25 text-emerald-100/80 flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">
+                        <strong className="text-white">
+                          {gameState.players.find((p) => p.id === move.playerId)?.name ||
+                            'Player'}
+                        </strong>{' '}
+                        {move.action.replace(/([A-Z])/g, ' $1').toLowerCase()}
+                      </span>
+                      <span className="text-[10px] text-emerald-400/70 flex-shrink-0">
+                        T{move.turn}
+                      </span>
+                    </div>
+                  ))}
+                {gameState.moveLog.length === 0 && (
+                  <p className="text-emerald-200/50 text-center py-8">
+                    Roll the dice to begin!
+                  </p>
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
+      </main>
+
+      {/* Property Title Deed Modal */}
       <AnimatePresence>
         {showPropertyDetail && selectedPropertyId && (
           <Modal
             isOpen={true}
             onClose={() => setShowPropertyDetail(false)}
             size="lg"
-            title={gameState.board.find(p => p.id === selectedPropertyId)?.name}
+            title={gameState.board.find((p) => p.id === selectedPropertyId)?.name}
           >
             <PropertyDetail
-              property={gameState.board.find(p => p.id === selectedPropertyId)!}
+              property={gameState.board.find((p) => p.id === selectedPropertyId)!}
               gameState={gameState}
               currentPlayer={currentPlayer}
               onClose={() => setShowPropertyDetail(false)}
@@ -338,27 +500,44 @@ export function Game() {
           >
             <div className="space-y-4">
               <p className="text-gray-300">
-                {gameState.players.find(p => p.id === activeTrade.fromPlayerId)?.name} wants to trade with you.
+                {gameState.players.find((p) => p.id === activeTrade.fromPlayerId)?.name} wants
+                to trade with you.
               </p>
               <div className="grid grid-cols-2 gap-4">
                 <div className="bg-gray-800/50 p-4 rounded-lg">
                   <h4 className="font-medium text-white mb-2">They Offer</h4>
-                  <p className="text-green-400">${activeTrade.offeredMoney}</p>
-                  <p className="text-gray-400">{activeTrade.offeredProperties.length} properties</p>
-                  <p className="text-gray-400">{activeTrade.offeredGetOutOfJailFree} GOOJF cards</p>
+                  <p className="text-green-400">{formatMoney(activeTrade.offeredMoney)}</p>
+                  <p className="text-gray-400">
+                    {activeTrade.offeredProperties.length} properties
+                  </p>
+                  <p className="text-gray-400">
+                    {activeTrade.offeredGetOutOfJailFree} GOOJF cards
+                  </p>
                 </div>
                 <div className="bg-gray-800/50 p-4 rounded-lg">
                   <h4 className="font-medium text-white mb-2">They Want</h4>
-                  <p className="text-red-400">${activeTrade.requestedMoney}</p>
-                  <p className="text-gray-400">{activeTrade.requestedProperties.length} properties</p>
-                  <p className="text-gray-400">{activeTrade.requestedGetOutOfJailFree} GOOJF cards</p>
+                  <p className="text-red-400">{formatMoney(activeTrade.requestedMoney)}</p>
+                  <p className="text-gray-400">
+                    {activeTrade.requestedProperties.length} properties
+                  </p>
+                  <p className="text-gray-400">
+                    {activeTrade.requestedGetOutOfJailFree} GOOJF cards
+                  </p>
                 </div>
               </div>
               <div className="flex gap-3">
-                <Button variant="danger" className="flex-1" onClick={() => rejectTrade(activeTrade.id)}>
+                <Button
+                  variant="danger"
+                  className="flex-1"
+                  onClick={() => rejectTrade(activeTrade.id)}
+                >
                   Reject
                 </Button>
-                <Button variant="success" className="flex-1" onClick={() => acceptTrade(activeTrade.id)}>
+                <Button
+                  variant="success"
+                  className="flex-1"
+                  onClick={() => acceptTrade(activeTrade.id)}
+                >
                   Accept
                 </Button>
               </div>
@@ -367,37 +546,92 @@ export function Game() {
         )}
       </AnimatePresence>
 
-      {/* Auction Modal */}
+      {/* Auction / Buy Property Modal */}
       <AnimatePresence>
-        {showAuctionModal && activeAuction && (
-          <Modal
-            isOpen={true}
-            onClose={() => setShowAuctionModal(false)}
-            size="md"
-            title="Auction"
-          >
-            <div className="space-y-4">
-              <div className="bg-gray-800/50 p-4 rounded-lg">
-                <p className="text-gray-400">Current Bid</p>
-                <p className="text-3xl font-bold text-yellow-400">${activeAuction.currentBid}</p>
-                <p className="text-sm text-gray-500">
-                  {activeAuction.currentBidderId
-                    ? `By ${gameState.players.find(p => p.id === activeAuction.currentBidderId)?.name}`
-                    : 'No bids yet'}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <Input
-                  type="number"
-                  placeholder="Your bid"
-                  min={activeAuction.currentBid + 1}
-                />
-                <Button variant="primary" onClick={() => {}}>Bid</Button>
-                <Button variant="outline" onClick={() => setShowAuctionModal(false)}>Pass</Button>
-              </div>
-            </div>
-          </Modal>
-        )}
+        {showAuctionModal &&
+          activeAuction &&
+          (() => {
+            const auctionProperty = gameState.board.find(
+              (p) => p.id === activeAuction.propertyId
+            );
+            const canBuyOutright =
+              auctionProperty &&
+              currentPlayer.money >= auctionProperty.price &&
+              activeAuction.currentBid === 0;
+            return (
+              <Modal
+                isOpen={true}
+                onClose={() => passAuction()}
+                size="md"
+                title={auctionProperty ? auctionProperty.name : 'Property Auction'}
+              >
+                <div className="space-y-4">
+                  {auctionProperty && (
+                    <div className="bg-gray-800/60 p-4 rounded-xl flex items-center justify-between">
+                      <div>
+                        <p className="text-sm text-gray-400">List Price</p>
+                        <p className="text-2xl font-bold text-white">
+                          {formatMoney(auctionProperty.price)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm text-gray-400">Your Cash</p>
+                        <p className="text-lg font-semibold text-emerald-400">
+                          {formatMoney(currentPlayer.money)}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {canBuyOutright && auctionProperty && (
+                    <Button
+                      variant="success"
+                      className="w-full"
+                      onClick={() => buyProperty(auctionProperty.id)}
+                    >
+                      Buy {auctionProperty.name} for {formatMoney(auctionProperty.price)}
+                    </Button>
+                  )}
+
+                  <div className="bg-gray-800/60 p-4 rounded-xl">
+                    <p className="text-gray-400 text-sm">Current Bid</p>
+                    <p className="text-3xl font-bold text-amber-400">
+                      {formatMoney(activeAuction.currentBid)}
+                    </p>
+                    <p className="text-xs text-gray-400 mt-1">
+                      {activeAuction.currentBidderId
+                        ? `By ${gameState.players.find((p) => p.id === activeAuction.currentBidderId)?.name}`
+                        : 'No bids yet'}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      placeholder="Your bid"
+                      value={bidAmount}
+                      onChange={(e) => setBidAmount(e.target.value)}
+                      min={activeAuction.currentBid + 1}
+                    />
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        const parsed = Number(bidAmount);
+                        if (parsed > activeAuction.currentBid) {
+                          auctionBid(activeAuction.id, parsed);
+                          setBidAmount('');
+                        }
+                      }}
+                    >
+                      Bid
+                    </Button>
+                    <Button variant="outline" onClick={() => passAuction()}>
+                      Pass
+                    </Button>
+                  </div>
+                </div>
+              </Modal>
+            );
+          })()}
       </AnimatePresence>
 
       {/* Settings Modal */}
@@ -410,74 +644,38 @@ export function Game() {
             title="Game Settings"
           >
             <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <Volume2 className="w-5 h-5" />
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={!muted}
-                    onChange={(e) => setMuted(!e.target.checked)}
-                    className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-monopoly-red focus:ring-monopoly-red"
-                  />
-                  <span className="text-white">Sound Effects</span>
-                </label>
-              </div>
-              <div className="flex items-center gap-3">
-                <Dice1 className="w-5 h-5" />
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={true}
-                    className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-monopoly-red focus:ring-monopoly-red"
-                  />
-                  <span className="text-white">Dice Animations</span>
-                </label>
-              </div>
-              <div className="flex items-center gap-3">
-                <Building className="w-5 h-5" />
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={true}
-                    className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-monopoly-red focus:ring-monopoly-red"
-                  />
-                  <span className="text-white">Piece Animations</span>
-                </label>
-              </div>
+              <label className="flex items-center gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!muted}
+                  onChange={(e) => setMuted(!e.target.checked)}
+                  className="w-4 h-4 accent-red-600"
+                />
+                <span className="text-white">Sound Effects</span>
+              </label>
               <hr className="border-gray-700" />
-              <Button variant="danger" className="w-full" onClick={() => declareBankruptcy()}>
+              <Button
+                variant="danger"
+                className="w-full"
+                onClick={() => {
+                  declareBankruptcy();
+                  setShowSettings(false);
+                }}
+              >
                 Declare Bankruptcy
               </Button>
-              <Button variant="outline" className="w-full" onClick={() => leaveGame()}>
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() => {
+                  leaveGame();
+                  navigate('/play');
+                }}
+              >
                 Leave Game
               </Button>
             </div>
           </Modal>
-        )}
-      </AnimatePresence>
-
-      {/* Chat Sidebar */}
-      <AnimatePresence>
-        {showChat && (
-          <motion.div
-            className="fixed right-0 top-0 h-full w-80 bg-gray-900 border-l border-gray-800 z-40 flex flex-col"
-            initial={{ x: 320 }}
-            animate={{ x: 0 }}
-            exit={{ x: 320 }}
-          >
-            <div className="flex items-center justify-between p-4 border-b border-gray-800">
-              <h3 className="font-semibold text-white">Chat</h3>
-              <button className="p-1 text-gray-400 hover:text-white" onClick={() => setShowChat(false)}>
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              <p className="text-gray-500 text-center text-sm">Chat messages will appear here</p>
-            </div>
-            <div className="p-4 border-t border-gray-800">
-              <Input placeholder="Type a message..." />
-            </div>
-          </motion.div>
         )}
       </AnimatePresence>
     </div>
