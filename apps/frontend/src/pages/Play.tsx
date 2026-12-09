@@ -7,6 +7,7 @@ import { AIDifficulty, DEFAULT_RULES_CONFIG, WORLD_EDITIONS, type BoardEdition }
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { RulebookModal } from '../components/RulebookModal';
 import { useAuth } from '../hooks/useAuth';
+import { pickRandomAIName, pickRandomAINames } from '../services/localAI';
 import {
   TAB_CLIENT_ID,
   generateRoomCode,
@@ -62,27 +63,31 @@ export function Play() {
 
   const [boardEdition, setBoardEdition] = useState<BoardEdition>('classic');
   const [openColorPickerIdx, setOpenColorPickerIdx] = useState<number | null>(null);
-  const [players, setPlayers] = useState<LocalPlayerConfig[]>([
-    { name: user?.username || 'Player 1', isAI: false, color: '#10B981' },
-    {
-      name: 'Mr. Bot',
-      isAI: true,
-      aiDifficulty: AIDifficulty.MEDIUM,
-      color: '#F59E0B',
-    },
-    {
-      name: 'Player 3',
-      isAI: true,
-      aiDifficulty: AIDifficulty.MEDIUM,
-      color: '#2563EB',
-    },
-    {
-      name: 'Player 4',
-      isAI: true,
-      aiDifficulty: AIDifficulty.MEDIUM,
-      color: '#EF4444',
-    },
-  ]);
+  const [players, setPlayers] = useState<LocalPlayerConfig[]>(() => {
+    const humanName = user?.username || 'Player 1';
+    const [ai1, ai2, ai3] = pickRandomAINames(3, [humanName]);
+    return [
+      { name: humanName, isAI: false, color: '#10B981' },
+      {
+        name: ai1,
+        isAI: true,
+        aiDifficulty: AIDifficulty.MEDIUM,
+        color: '#F59E0B',
+      },
+      {
+        name: ai2,
+        isAI: true,
+        aiDifficulty: AIDifficulty.MEDIUM,
+        color: '#2563EB',
+      },
+      {
+        name: ai3,
+        isAI: true,
+        aiDifficulty: AIDifficulty.MEDIUM,
+        color: '#EF4444',
+      },
+    ];
+  });
 
   const [startingMoney, setStartingMoney] = useState(DEFAULT_RULES_CONFIG.startingMoney);
   const [freeParkingJackpot, setFreeParkingJackpot] = useState(true);
@@ -100,7 +105,7 @@ export function Play() {
     setPlayers([
       ...players,
       {
-        name: `AI Bot ${idx}`,
+        name: pickRandomAIName(players.map((p) => p.name)),
         isAI: true,
         aiDifficulty: AIDifficulty.MEDIUM,
         color: DEFAULT_PLAYER_COLORS[idx % DEFAULT_PLAYER_COLORS.length],
@@ -238,7 +243,7 @@ export function Play() {
       finalPlayers = [...friendHumans, ...aiFillers].slice(0, 6);
       if (finalPlayers.length < 2) {
         finalPlayers.push({
-          name: 'Mr. Bot',
+          name: pickRandomAIName(finalPlayers.map((p) => p.name)),
           isAI: true,
           aiDifficulty: AIDifficulty.MEDIUM,
           color: '#F59E0B',
@@ -660,12 +665,18 @@ export function Play() {
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => {
+                        const isGeneric =
+                          !player.name.trim() || /^(player|ai bot|mr\. bot)/i.test(player.name.trim());
                         updatePlayer(index, {
                           isAI: true,
+                          name:
+                            !player.isAI && isGeneric
+                              ? pickRandomAIName(players.map((p) => p.name))
+                              : player.name,
                           aiDifficulty: player.aiDifficulty || AIDifficulty.MEDIUM,
-                        })
-                      }
+                        });
+                      }}
                       className={`px-3 py-1.5 rounded-full text-xs font-['Fredoka',sans-serif] font-bold flex items-center gap-1 border-b-2 transition-all ${
                         player.isAI
                           ? 'bg-sky-500 border-sky-700 text-white shadow'

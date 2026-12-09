@@ -26,6 +26,7 @@ import {
   decideAIMove,
   evaluateAIAuctionBid,
   evaluateAITradeOffer,
+  pickRandomAIName,
 } from '../services/localAI';
 
 export interface PlayerColorOption {
@@ -524,7 +525,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const players = buildPlayers(
         [
           { name: 'Player 1', isAI: false },
-          { name: 'AI Bot', isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
+          { name: pickRandomAIName(['Player 1']), isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
         ],
         DEFAULT_RULES_CONFIG.startingMoney
       );

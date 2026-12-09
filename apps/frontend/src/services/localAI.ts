@@ -11,6 +11,58 @@ import {
   type UUID,
 } from '@monopoly/shared';
 
+const AI_NAME_POOL = [
+  'Aarav',
+  'Zara',
+  'Vikram',
+  'Maya',
+  'Rohan',
+  'Elena',
+  'Kabir',
+  'Sora',
+  'Nikhil',
+  'Chloe',
+  'Arjun',
+  'Nova',
+  'Meera',
+  'Lucas',
+  'Dev',
+  'Iris',
+  'Tara',
+  'Leo',
+  'Kiran',
+  'Milo',
+  'Ananya',
+  'Felix',
+  'Priya',
+  'Julian',
+];
+
+/**
+ * Picks unique randomized names for AI players, avoiding any names already in use.
+ */
+export function pickRandomAINames(count: number, excludeNames: string[] = []): string[] {
+  const taken = new Set(excludeNames.map((n) => n.trim().toLowerCase()));
+  const candidates = AI_NAME_POOL.filter((n) => !taken.has(n.toLowerCase()));
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  const picked: string[] = [];
+  for (let i = 0; i < count; i++) {
+    if (candidates[i]) {
+      picked.push(candidates[i]);
+    } else {
+      picked.push(`Mogul ${Math.floor(100 + Math.random() * 900)}`);
+    }
+  }
+  return picked;
+}
+
+export function pickRandomAIName(excludeNames: string[] = []): string {
+  return pickRandomAINames(1, excludeNames)[0];
+}
+
 export interface AIDecision {
   type:
     | 'rollDice'

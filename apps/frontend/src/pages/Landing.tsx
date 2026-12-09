@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { Users, Bot, Sparkles, ArrowRight, Play, Dice5, Crown, BookOpen, Globe2, Gavel } from 'lucide-react';
 import { AIDifficulty, WORLD_EDITIONS, getBoardForEdition, formatMoney, type BoardEdition } from '@monopoly/shared';
 import { useGameStore } from '../store/gameStore';
+import { pickRandomAINames } from '../services/localAI';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { RulebookModal } from '../components/RulebookModal';
 
@@ -44,12 +45,13 @@ export function Landing() {
   );
 
   const handleQuickMatch = async () => {
+    const [ai1, ai2, ai3] = pickRandomAINames(3, ['Player 1']);
     const gameId = await startLocalGame(
       [
         { name: 'Player 1', isAI: false, color: '#10B981' },
-        { name: 'Mr. Bot', isAI: true, aiDifficulty: quickDifficulty, color: '#F59E0B' },
-        { name: 'Player 3', isAI: true, aiDifficulty: quickDifficulty, color: '#2563EB' },
-        { name: 'Player 4', isAI: true, aiDifficulty: quickDifficulty, color: '#EF4444' },
+        { name: ai1, isAI: true, aiDifficulty: quickDifficulty, color: '#F59E0B' },
+        { name: ai2, isAI: true, aiDifficulty: quickDifficulty, color: '#2563EB' },
+        { name: ai3, isAI: true, aiDifficulty: quickDifficulty, color: '#EF4444' },
       ],
       { boardEdition: edition }
     );
