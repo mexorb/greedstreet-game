@@ -314,11 +314,15 @@ export function Game() {
     );
   }, [gameState?.lastRentEvent?.id, muted]);
 
+  const activeRentOwner = activeRentAlert
+    ? gameState?.players.find((p) => p.id === activeRentAlert.ownerId)
+    : undefined;
   const canCollectActiveRent = Boolean(
     activeRentAlert &&
       !activeRentAlert.ownerIsAI &&
-      currentPlayer &&
-      currentPlayer.id === activeRentAlert.ownerId
+      (roomCode
+        ? !activeRentOwner?.clientId || activeRentOwner.clientId === TAB_CLIENT_ID
+        : currentPlayer && currentPlayer.id === activeRentAlert.ownerId)
   );
 
   const handleCollectRent = () => {

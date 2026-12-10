@@ -21,6 +21,7 @@ import { saveGameOffline, getGameOffline } from '../services/storage';
 import {
   TAB_CLIENT_ID,
   broadcastRoomMessage,
+  isLocalRoomHost,
 } from '../services/friendLobby';
 import {
   decideAIMove,
@@ -61,6 +62,7 @@ export interface LocalPlayerConfig {
   isAI: boolean;
   aiDifficulty?: AIDifficulty;
   color?: string;
+  clientId?: string;
 }
 
 interface GameStore {
@@ -214,6 +216,7 @@ function buildPlayers(
     getOutOfJailFreeCards: 0,
     isAI: cfg.isAI,
     aiDifficulty: cfg.aiDifficulty,
+    clientId: cfg.clientId,
     isBankrupt: false,
     isConnected: true,
     playerIndex: index,
@@ -226,8 +229,15 @@ export const useGameStore = create<GameStore>((set, get) => {
     const activePlayer = state.players[state.currentPlayerIndex] || state.players[0];
     const activePlayerId = activePlayer?.id ?? null;
 
-    // In local pass-and-play + AI mode, the active human player controls the UI
-    const isHumanTurn = Boolean(activePlayer && !activePlayer.isAI && state.phase !== GamePhase.GAME_OVER);
+    // In local pass-and-play + AI mode, the active human player controls the UI.
+    // In a cross-device P2P friend room, only the device matching activePlayer.clientId controls the turn.
+    const activeRoomCode = get().activeRoomCode;
+    const isHumanTurn = Boolean(
+      activePlayer &&
+        !activePlayer.isAI &&
+        state.phase !== GamePhase.GAME_OVER &&
+        (!activeRoomCode || !activePlayer.clientId || activePlayer.clientId === TAB_CLIENT_ID)
+    );
     const inAuction = state.phase === GamePhase.AUCTION && Boolean(state.activeAuction);
     const prevAuctionId = get().activeAuction?.id;
     const isSameAuction = inAuction && prevAuctionId === state.activeAuction?.id;
@@ -276,8 +286,10 @@ export const useGameStore = create<GameStore>((set, get) => {
 
   const scheduleAIIfNeeded = () => {
     clearAITimer();
-    const { engine } = get();
+    const { engine, activeRoomCode } = get();
     if (!engine) return;
+    // In a cross-device multiplayer room, only the host executes AI turns
+    if (activeRoomCode && !isLocalRoomHost(activeRoomCode)) return;
 
     const state = engine.getState() as GameState;
     if (state.phase === GamePhase.GAME_OVER) return;

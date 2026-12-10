@@ -100,14 +100,52 @@ export function saveRoomRoster(roomCode: string, members: FriendLobbyMember[]): 
 }
 
 export function isLocalRoomHost(roomCode: string): boolean {
+  if (activePeerSession && activePeerSession.roomCode === roomCode) {
+    return activePeerSession.isHost;
+  }
   return loadRoomRoster(roomCode).some((m) => m.id === TAB_CLIENT_ID && m.isHost);
 }
 
 const roomConnections = new Map<string, Set<DataConnection>>();
 const pendingOutgoing = new Map<string, RoomSyncMessage[]>();
 
+interface ActivePeerSession {
+  roomCode: string;
+  isHost: boolean;
+  peer: Peer | null;
+  channel: BroadcastChannel | null;
+  listeners: Set<(msg: RoomSyncMessage) => void>;
+  statusListeners: Set<(status: 'connecting' | 'ready' | 'error') => void>;
+  status: 'connecting' | 'ready' | 'error';
+}
+
+let activePeerSession: ActivePeerSession | null = null;
+
 function hostPeerId(roomCode: string): string {
   return `greedstreet-p2p-${roomCode.replace(/[^A-Z0-9]/gi, '').toUpperCase()}`;
+}
+
+export function closeRoomChannel(roomCode?: string): void {
+  if (!activePeerSession) return;
+  if (roomCode && activePeerSession.roomCode !== roomCode) return;
+  const session = activePeerSession;
+  activePeerSession = null;
+  session.channel?.close();
+  const conns = roomConnections.get(session.roomCode);
+  conns?.forEach((c) => {
+    try {
+      c.close();
+    } catch {
+      // ignore
+    }
+  });
+  roomConnections.delete(session.roomCode);
+  pendingOutgoing.delete(session.roomCode);
+  try {
+    session.peer?.destroy();
+  } catch {
+    // ignore
+  }
 }
 
 export function openRoomChannel(
@@ -115,8 +153,49 @@ export function openRoomChannel(
   onMessage: (msg: RoomSyncMessage) => void,
   opts?: { isHost?: boolean; onPeerStatus?: (status: 'connecting' | 'ready' | 'error') => void }
 ): () => void {
-  const hostMode = opts?.isHost ?? isLocalRoomHost(roomCode);
-  let closed = false;
+  const hostMode =
+    opts?.isHost ??
+    (activePeerSession?.roomCode === roomCode
+      ? activePeerSession.isHost
+      : isLocalRoomHost(roomCode));
+
+  // Reuse existing persistent session across /play -> /game/:id navigation!
+  if (
+    activePeerSession &&
+    activePeerSession.roomCode === roomCode &&
+    activePeerSession.isHost === hostMode
+  ) {
+    activePeerSession.listeners.add(onMessage);
+    if (opts?.onPeerStatus) {
+      activePeerSession.statusListeners.add(opts.onPeerStatus);
+      opts.onPeerStatus(activePeerSession.status);
+    }
+    const existingSession = activePeerSession;
+    return () => {
+      existingSession.listeners.delete(onMessage);
+      if (opts?.onPeerStatus) {
+        existingSession.statusListeners.delete(opts.onPeerStatus);
+      }
+    };
+  }
+
+  // Close any previous room session before opening a new room
+  closeRoomChannel();
+
+  const listeners = new Set<(msg: RoomSyncMessage) => void>([onMessage]);
+  const statusListeners = new Set<(status: 'connecting' | 'ready' | 'error') => void>(
+    opts?.onPeerStatus ? [opts.onPeerStatus] : []
+  );
+
+  const emitMessage = (msg: RoomSyncMessage) => {
+    listeners.forEach((fn) => fn(msg));
+  };
+  const setStatus = (status: 'connecting' | 'ready' | 'error') => {
+    if (activePeerSession && activePeerSession.roomCode === roomCode) {
+      activePeerSession.status = status;
+    }
+    statusListeners.forEach((fn) => fn(status));
+  };
 
   // 1. Same-browser BroadcastChannel (fast local tab sync)
   const channel =
@@ -125,16 +204,28 @@ export function openRoomChannel(
       : null;
   if (channel) {
     channel.onmessage = (ev: MessageEvent<RoomSyncMessage>) => {
-      if (ev.data && !closed) onMessage(ev.data);
+      if (ev.data) emitMessage(ev.data);
     };
   }
 
   // 2. Global WebRTC PeerJS P2P channel (works across devices & internet)
   let peer: Peer | null = null;
+  const session: ActivePeerSession = {
+    roomCode,
+    isHost: hostMode,
+    peer: null,
+    channel,
+    listeners,
+    statusListeners,
+    status: 'connecting',
+  };
+  activePeerSession = session;
+
   if (typeof window !== 'undefined' && typeof RTCPeerConnection !== 'undefined') {
     try {
-      opts?.onPeerStatus?.('connecting');
+      setStatus('connecting');
       peer = hostMode ? new Peer(hostPeerId(roomCode)) : new Peer();
+      session.peer = peer;
       if (!roomConnections.has(roomCode)) {
         roomConnections.set(roomCode, new Set());
       }
@@ -143,7 +234,7 @@ export function openRoomChannel(
       const attachConnection = (conn: DataConnection) => {
         connSet.add(conn);
         conn.on('open', () => {
-          opts?.onPeerStatus?.('ready');
+          setStatus('ready');
           const queued = pendingOutgoing.get(roomCode);
           if (queued && queued.length > 0) {
             for (const qMsg of queued) {
@@ -159,7 +250,10 @@ export function openRoomChannel(
             const meta = loadRoomMeta(roomCode);
             const roster = loadRoomRoster(roomCode);
             if (meta) {
-              const safeMeta: RoomMeta = { ...meta, password: meta.visibility === 'private' ? '***' : undefined };
+              const safeMeta: RoomMeta = {
+                ...meta,
+                password: meta.visibility === 'private' ? '***' : undefined,
+              };
               try {
                 conn.send({ type: 'ROOM_META', meta: safeMeta } satisfies RoomSyncMessage);
               } catch {
@@ -176,9 +270,9 @@ export function openRoomChannel(
           }
         });
         conn.on('data', (raw) => {
-          if (closed || !raw || typeof raw !== 'object') return;
+          if (activePeerSession !== session || !raw || typeof raw !== 'object') return;
           const msg = raw as RoomSyncMessage;
-          onMessage(msg);
+          emitMessage(msg);
           // Host relays state & roster updates to all other connected peers
           if (hostMode && (msg.type === 'STATE_SYNC' || msg.type === 'LOBBY_ROSTER')) {
             connSet.forEach((other) => {
@@ -198,9 +292,9 @@ export function openRoomChannel(
       };
 
       peer.on('open', () => {
-        if (closed) return;
+        if (activePeerSession !== session) return;
         if (hostMode) {
-          opts?.onPeerStatus?.('ready');
+          setStatus('ready');
           peer!.on('connection', (incoming) => {
             attachConnection(incoming);
           });
@@ -211,30 +305,17 @@ export function openRoomChannel(
       });
 
       peer.on('error', () => {
-        if (!closed) opts?.onPeerStatus?.('error');
+        if (activePeerSession === session) setStatus('error');
       });
     } catch {
-      opts?.onPeerStatus?.('error');
+      setStatus('error');
     }
   }
 
   return () => {
-    closed = true;
-    channel?.close();
-    const conns = roomConnections.get(roomCode);
-    conns?.forEach((c) => {
-      try {
-        c.close();
-      } catch {
-        // ignore
-      }
-    });
-    roomConnections.delete(roomCode);
-    pendingOutgoing.delete(roomCode);
-    try {
-      peer?.destroy();
-    } catch {
-      // ignore
+    listeners.delete(onMessage);
+    if (opts?.onPeerStatus) {
+      statusListeners.delete(opts.onPeerStatus);
     }
   };
 }
@@ -249,16 +330,7 @@ export function deleteRoom(roomCode: string): void {
   } catch {
     // ignore storage errors
   }
-  const conns = roomConnections.get(roomCode);
-  conns?.forEach((c) => {
-    try {
-      c.close();
-    } catch {
-      // ignore
-    }
-  });
-  roomConnections.delete(roomCode);
-  pendingOutgoing.delete(roomCode);
+  closeRoomChannel(roomCode);
 }
 
 export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): void {

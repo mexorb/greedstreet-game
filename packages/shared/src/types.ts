@@ -53,6 +53,7 @@ export interface DiceRoll {
 export interface Player {
   id: UUID;
   userId?: UUID; // undefined for AI players
+  clientId?: string; // browser/device client ID for P2P turn & rent ownership
   name: string;
   color: string;
   money: number;

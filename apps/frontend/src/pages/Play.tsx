@@ -19,6 +19,7 @@ import {
   listRooms,
   verifyRoomPassword,
   openRoomChannel,
+  closeRoomChannel,
   broadcastRoomMessage,
   deleteRoom,
   type FriendLobbyMember,
@@ -60,7 +61,8 @@ export function Play() {
   const [roomMembers, setRoomMembers] = useState<FriendLobbyMember[]>(() =>
     initialRoom ? loadRoomRoster(initialRoom) : []
   );
-  const activeRoomMeta = roomCode ? loadRoomMeta(roomCode) : null;
+  const [remoteRoomMeta, setRemoteRoomMeta] = useState<RoomMeta | null>(null);
+  const activeRoomMeta = roomCode ? (remoteRoomMeta ?? loadRoomMeta(roomCode)) : null;
 
   const [boardEdition, setBoardEdition] = useState<BoardEdition>('classic');
   const [openColorPickerIdx, setOpenColorPickerIdx] = useState<number | null>(null);
@@ -133,6 +135,7 @@ export function Play() {
       async (msg) => {
         if (msg.type === 'ROOM_META') {
           saveRoomMeta(msg.meta);
+          setRemoteRoomMeta(msg.meta);
           setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
         } else if (msg.type === 'LOBBY_ROSTER') {
           setRoomMembers(msg.members);
@@ -158,7 +161,9 @@ export function Play() {
           setJoinedRoom(false);
           setRoomError(msg.reason);
         } else if (msg.type === 'ROOM_CLOSED') {
+          closeRoomChannel(roomCode);
           setRoomCode('');
+          setRemoteRoomMeta(null);
           setJoinCodeInput('');
           setIsHost(false);
           setJoinedRoom(false);
@@ -178,6 +183,43 @@ export function Play() {
 
     return unsubscribe;
   }, [roomCode, isHost, navigate, setActiveRoomCode]);
+
+  // Sync joined room members into the Players list: Admin is Player 1, joined friends replace AI bot slots
+  useEffect(() => {
+    if (!roomCode || roomMembers.length === 0) return;
+    const adminMember = roomMembers.find((m) => m.isHost) || roomMembers[0];
+    const guestMembers = roomMembers.filter((m) => m.id !== adminMember.id);
+
+    setPlayers((prev) => {
+      const existingAIs = prev.filter(
+        (p) => p.isAI && !roomMembers.some((m) => m.id === p.clientId)
+      );
+      const adminSlot: LocalPlayerConfig = {
+        name: adminMember.name,
+        isAI: false,
+        color: adminMember.color,
+        clientId: adminMember.id,
+      };
+      const friendSlots: LocalPlayerConfig[] = guestMembers.map((m) => ({
+        name: m.name,
+        isAI: false,
+        color: m.color,
+        clientId: m.id,
+      }));
+      const humanCount = 1 + friendSlots.length;
+      const aiSlotsNeeded = Math.max(0, Math.min(existingAIs.length, 6 - humanCount));
+      const merged = [adminSlot, ...friendSlots, ...existingAIs.slice(0, aiSlotsNeeded)];
+      if (merged.length < 2) {
+        merged.push({
+          name: pickRandomAIName(merged.map((p) => p.name)),
+          isAI: true,
+          aiDifficulty: AIDifficulty.MEDIUM,
+          color: '#F59E0B',
+        });
+      }
+      return merged.slice(0, 6);
+    });
+  }, [roomCode, roomMembers]);
 
   const handleCreateFriendRoom = () => {
     setRoomError(null);
@@ -282,7 +324,9 @@ export function Play() {
   };
 
   const handleLeaveFriendRoom = () => {
+    if (roomCode) closeRoomChannel(roomCode);
     setRoomCode('');
+    setRemoteRoomMeta(null);
     setJoinCodeInput('');
     setIsHost(false);
     setJoinedRoom(false);
@@ -299,6 +343,7 @@ export function Play() {
         name: m.name,
         isAI: false,
         color: m.color,
+        clientId: m.id,
       }));
       const aiFillers = players.filter((p) => p.isAI);
       finalPlayers = [...friendHumans, ...aiFillers].slice(0, 6);
@@ -724,12 +769,22 @@ export function Play() {
                       </label>
                     </div>
                   )}
-                  <div className="flex-1 min-w-[130px]">
+                  <div className="flex-1 min-w-[130px] flex items-center gap-1.5">
                     <Input
                       value={player.name}
                       onChange={(e) => updatePlayer(index, { name: e.target.value })}
                       placeholder={`Player ${index + 1}`}
                     />
+                    {roomCode && !player.isAI && index === 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wide flex-shrink-0">
+                        ADMIN
+                      </span>
+                    )}
+                    {roomCode && !player.isAI && index > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-sky-400/25 border border-sky-300/60 text-sky-200 text-[10px] font-black uppercase tracking-wide flex-shrink-0">
+                        FRIEND
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1">
