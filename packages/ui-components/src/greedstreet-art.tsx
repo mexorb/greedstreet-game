@@ -178,17 +178,17 @@ export const CubeDice3D: React.FC<{
         }}
         initial={
           rolling
-            ? { y: -96, scale: 1.3, rotateX: 0, rotateY: 0, rotateZ: -45 }
+            ? { y: -110, scale: 1.35, rotateX: 0, rotateY: 0, rotateZ: -90 }
             : undefined
         }
         animate={
           rolling
             ? {
-                y: [-96, 0, -20, 0, -6, 0],
-                rotateX: [0, 720, 1080, 1440 + target.x - 14],
-                rotateY: [0, 540, 1080, 1440 + target.y + 18],
-                rotateZ: [-45, 90, -40, 18, 0],
-                scale: [1.3, 0.95, 1.06, 1],
+                y: [-110, 0, -24, 0, -7, 0],
+                rotateX: [0, 900, 1620, 2160 + target.x - 14],
+                rotateY: [0, 720, 1440, 2160 + target.y + 18],
+                rotateZ: [-90, 180, -110, 45, 0],
+                scale: [1.35, 0.94, 1.08, 1],
               }
             : {
                 y: 0,
@@ -199,7 +199,7 @@ export const CubeDice3D: React.FC<{
               }
         }
         transition={{
-          duration: rolling ? 0.62 : 0.34,
+          duration: rolling ? 0.58 : 0.3,
           times: rolling ? [0, 0.42, 0.62, 0.78, 0.9, 1] : undefined,
           ease: 'easeOut',
         }}
@@ -519,4 +519,91 @@ export const CityBackdropSVG: React.FC = () => (
       <div className="w-3 h-4 rounded-sm bg-sky-100 border border-slate-950" />
     </motion.div>
   </div>
+);
+
+// Animated Funny Cartoon Prisoner Behind Jail Bars (OG Monopoly Vibe)
+export const JailCartoonSVG: React.FC<{ size?: number }> = ({ size = 44 }) => (
+  <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-label="Funny prisoner behind bars">
+    {/* Animated peeking cartoon prisoner */}
+    <g className="jail-cartoon-bob">
+      {/* Striped prisoner shirt */}
+      <rect x="16" y="42" width="32" height="18" rx="6" fill="#f8fafc" stroke="#0f172a" strokeWidth="2.5" />
+      <line x1="17" y1="48" x2="47" y2="48" stroke="#0f172a" strokeWidth="3" />
+      <line x1="17" y1="54" x2="47" y2="54" stroke="#0f172a" strokeWidth="3" />
+      {/* Cartoon Head */}
+      <circle cx="32" cy="29" r="13" fill="#fde68a" stroke="#0f172a" strokeWidth="2.5" />
+      {/* Striped Prisoner Cap */}
+      <path d="M20 23 C22 13, 42 13, 44 23 Z" fill="#f8fafc" stroke="#0f172a" strokeWidth="2.5" />
+      <path d="M24 19 H40" stroke="#0f172a" strokeWidth="2.5" />
+      {/* Big Googly Eyes */}
+      <circle cx="27" cy="28" r="3.6" fill="#ffffff" stroke="#0f172a" strokeWidth="1.6" />
+      <circle cx="37" cy="28" r="3.6" fill="#ffffff" stroke="#0f172a" strokeWidth="1.6" />
+      <circle className="jail-cartoon-pupil" cx="27.5" cy="28" r="1.6" fill="#0f172a" />
+      <circle className="jail-cartoon-pupil" cx="37.5" cy="28" r="1.6" fill="#0f172a" />
+      {/* Cheeky Grin */}
+      <path d="M26 34 Q32 39 38 34" stroke="#0f172a" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+    </g>
+
+    {/* Iron Vertical Jail Bars in Foreground */}
+    {[13, 25, 38, 50].map((x) => (
+      <rect
+        key={x}
+        x={x}
+        y="4"
+        width="3.5"
+        height="56"
+        rx="1.5"
+        fill="#334155"
+        stroke="#0f172a"
+        strokeWidth="1.4"
+      />
+    ))}
+
+    {/* Hands Gripping the Bars */}
+    <circle cx="15" cy="40" r="3.4" fill="#fde68a" stroke="#0f172a" strokeWidth="2" />
+    <circle cx="49" cy="40" r="3.4" fill="#fde68a" stroke="#0f172a" strokeWidth="2" />
+  </svg>
+);
+
+// Classic OG Monopoly Police Officer Blowing Whistle ("GO TO JAIL")
+export const GoToJailOfficerSVG: React.FC<{ size?: number }> = ({ size = 42 }) => (
+  <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-label="Go to Jail Officer">
+    {/* Navy Uniform Shoulders */}
+    <path d="M14 58 C14 44, 46 44, 46 58 Z" fill="#1d4ed8" stroke="#0f172a" strokeWidth="2.5" />
+    {/* Head */}
+    <circle cx="29" cy="30" r="11.5" fill="#fde68a" stroke="#0f172a" strokeWidth="2.5" />
+    {/* Classic Police Peaked Cap */}
+    <path d="M17 24 C19 12, 39 12, 41 24 Z" fill="#1e3a8a" stroke="#0f172a" strokeWidth="2.5" />
+    <rect x="16" y="22" width="27" height="4" rx="2" fill="#0f172a" />
+    <circle cx="29" cy="18" r="2.6" fill="#facc15" stroke="#0f172a" strokeWidth="1.3" />
+    {/* Mustache & Whistle */}
+    <path d="M23 33 Q29 30 35 33" stroke="#0f172a" strokeWidth="2.6" strokeLinecap="round" />
+    <rect x="34" y="32" width="8" height="4" rx="1.5" fill="#cbd5e1" stroke="#0f172a" strokeWidth="1.6" />
+    {/* Pointing Arm & Finger */}
+    <path d="M40 44 L56 38" stroke="#1d4ed8" strokeWidth="6" strokeLinecap="round" />
+    <path d="M40 44 L56 38" stroke="#0f172a" strokeWidth="2" strokeLinecap="round" />
+    <circle cx="57" cy="37.5" r="3.2" fill="#fde68a" stroke="#0f172a" strokeWidth="1.8" />
+  </svg>
+);
+
+// Classic OG Monopoly Red Free Parking Coupe
+export const FreeParkingCarSVG: React.FC<{ size?: number }> = ({ size = 40 }) => (
+  <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-label="Free Parking">
+    <path d="M14 34 L20 20 H44 L50 34 Z" fill="#ef4444" stroke="#0f172a" strokeWidth="2.6" strokeLinejoin="round" />
+    <path d="M22 23 H42 L46 32 H18 Z" fill="#bae6fd" stroke="#0f172a" strokeWidth="2" strokeLinejoin="round" />
+    <rect x="10" y="33" width="44" height="14" rx="5" fill="#dc2626" stroke="#0f172a" strokeWidth="2.6" />
+    <circle cx="19" cy="40" r="3" fill="#fef08a" stroke="#0f172a" strokeWidth="1.6" />
+    <circle cx="45" cy="40" r="3" fill="#fef08a" stroke="#0f172a" strokeWidth="1.6" />
+    <rect x="14" y="46" width="8" height="6" rx="2" fill="#0f172a" />
+    <rect x="42" y="46" width="8" height="6" rx="2" fill="#0f172a" />
+  </svg>
+);
+
+// Classic OG Monopoly Luxury Tax Diamond Ring
+export const LuxuryTaxRingSVG: React.FC<{ size?: number }> = ({ size = 28 }) => (
+  <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-label="Luxury Tax">
+    <circle cx="24" cy="30" r="12" stroke="#facc15" strokeWidth="4.5" />
+    <circle cx="24" cy="30" r="12" stroke="#0f172a" strokeWidth="1.5" />
+    <polygon points="24,6 32,14 24,20 16,14" fill="#38bdf8" stroke="#0f172a" strokeWidth="2" strokeLinejoin="round" />
+  </svg>
 );

@@ -26,6 +26,10 @@ import {
   MiniHotel3D,
   TreasureChestSVG,
   SteamTrainSVG,
+  JailCartoonSVG,
+  GoToJailOfficerSVG,
+  FreeParkingCarSVG,
+  LuxuryTaxRingSVG,
 } from './greedstreet-art';
 import './board.css';
 
@@ -49,70 +53,70 @@ export const BOARD_THEMES: Array<{
   description: string;
   swatch: string;
 }> = [
-  {
-    id: 'mint-classic',
-    name: 'Mint Classic',
-    tag: 'Classic',
-    description: 'Warm mint-cream felt & ivory tiles',
-    swatch: 'linear-gradient(135deg, #eefaf4 0%, #6ee7b7 100%)',
-  },
-  {
-    id: 'mint-glass',
-    name: 'Mint Frost Glass',
-    tag: 'Glass',
-    description: 'Translucent mint-emerald frosted glass cards',
-    swatch: 'linear-gradient(135deg, #d1fae5 0%, #34d399 100%)',
-  },
-  {
-    id: 'frost-glass',
-    name: 'iPhone Frost Glass',
-    tag: 'Glass',
-    description: 'Translucent icy frosted glass tiles',
-    swatch: 'linear-gradient(135deg, #f0f9ff 0%, #7dd3fc 100%)',
-  },
-  {
-    id: 'midnight-glass',
-    name: 'Midnight Neon Glass',
-    tag: 'Glass',
-    description: 'Smoked indigo glass with cyan highlights',
-    swatch: 'linear-gradient(135deg, #0f172a 0%, #0284c7 100%)',
-  },
-  {
-    id: 'sapphire-glass',
-    name: 'Sapphire Ocean Glass',
-    tag: 'Glass',
-    description: 'Cool ocean-blue frosted glass tiles & center',
-    swatch: 'linear-gradient(135deg, #1d4ed8 0%, #38bdf8 100%)',
-  },
-  {
-    id: 'royal-emerald',
-    name: 'Royal Emerald',
-    tag: 'Luxury',
-    description: 'Deep velvet emerald center & warm gold trim',
-    swatch: 'linear-gradient(135deg, #065f46 0%, #facc15 100%)',
-  },
-  {
-    id: 'sunset-vertical',
-    name: 'Sunset Aurora',
-    tag: 'Animated',
-    description: 'Vertical animated warm rose-gold shimmer',
-    swatch: 'linear-gradient(180deg, #fb923c 0%, #f43f5e 50%, #fbbf24 100%)',
-  },
-  {
-    id: 'sakura-pastel',
-    name: 'Sakura Blossom',
-    tag: 'Pastel',
-    description: 'Soft rose-petal cream tiles & spring felt',
-    swatch: 'linear-gradient(135deg, #fff1f2 0%, #f9a8d4 100%)',
-  },
-  {
-    id: 'obsidian-gold',
-    name: 'Obsidian Gold',
-    tag: 'Luxury',
-    description: 'Sleek dark charcoal tiles with brushed gold trim',
-    swatch: 'linear-gradient(135deg, #18181b 0%, #eab308 100%)',
-  },
-];
+    {
+      id: 'mint-classic',
+      name: 'Mint Classic',
+      tag: 'Classic',
+      description: 'Warm mint-cream felt & ivory tiles',
+      swatch: 'linear-gradient(135deg, #eefaf4 0%, #6ee7b7 100%)',
+    },
+    {
+      id: 'mint-glass',
+      name: 'Mint Frost Glass',
+      tag: 'Glass',
+      description: 'Translucent mint-emerald frosted glass cards',
+      swatch: 'linear-gradient(135deg, #d1fae5 0%, #34d399 100%)',
+    },
+    {
+      id: 'frost-glass',
+      name: 'iPhone Frost Glass',
+      tag: 'Glass',
+      description: 'Translucent icy frosted glass tiles',
+      swatch: 'linear-gradient(135deg, #f0f9ff 0%, #7dd3fc 100%)',
+    },
+    {
+      id: 'midnight-glass',
+      name: 'Midnight Neon Glass',
+      tag: 'Glass',
+      description: 'Smoked indigo glass with cyan highlights',
+      swatch: 'linear-gradient(135deg, #0f172a 0%, #0284c7 100%)',
+    },
+    {
+      id: 'sapphire-glass',
+      name: 'Sapphire Ocean Glass',
+      tag: 'Glass',
+      description: 'Cool ocean-blue frosted glass tiles & center',
+      swatch: 'linear-gradient(135deg, #1d4ed8 0%, #38bdf8 100%)',
+    },
+    {
+      id: 'royal-emerald',
+      name: 'Royal Emerald',
+      tag: 'Luxury',
+      description: 'Deep velvet emerald center & warm gold trim',
+      swatch: 'linear-gradient(135deg, #065f46 0%, #facc15 100%)',
+    },
+    {
+      id: 'sunset-vertical',
+      name: 'Sunset Aurora',
+      tag: 'Animated',
+      description: 'Vertical animated warm rose-gold shimmer',
+      swatch: 'linear-gradient(180deg, #fb923c 0%, #f43f5e 50%, #fbbf24 100%)',
+    },
+    {
+      id: 'sakura-pastel',
+      name: 'Sakura Blossom',
+      tag: 'Pastel',
+      description: 'Soft rose-petal cream tiles & spring felt',
+      swatch: 'linear-gradient(135deg, #fff1f2 0%, #f9a8d4 100%)',
+    },
+    {
+      id: 'obsidian-gold',
+      name: 'Obsidian Gold',
+      tag: 'Luxury',
+      description: 'Sleek dark charcoal tiles with brushed gold trim',
+      swatch: 'linear-gradient(135deg, #18181b 0%, #eab308 100%)',
+    },
+  ];
 
 interface BoardProps {
   gameState: GameState;
@@ -139,6 +143,7 @@ interface BoardProps {
     visitorName: string;
     ownerName: string;
     amount: number;
+    isExpiring?: boolean;
   } | null;
   onDismissRentAlert?: () => void;
   boardTheme?: BoardThemeId;
@@ -281,7 +286,7 @@ function getSpecialIcon(property: Property, edge: BoardEdge) {
     return <TreasureChestSVG size={22} />;
   }
   if (name.includes('luxury')) {
-    return <Gem className="space-icon space-icon-tax" size={19} />;
+    return <LuxuryTaxRingSVG size={22} />;
   }
   if (name.includes('income')) {
     return <Coins className="space-icon space-icon-tax" size={19} />;
@@ -455,8 +460,10 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
           <div className="corner-content corner-jail">
             <span className="jail-side-label">JUST</span>
             <div className="jail-box">
-              <div className="jail-bars-overlay" />
-              <span className="relative z-10 text-[9px] font-black">IN JAIL</span>
+              <JailCartoonSVG size={36} />
+              <span className="relative z-10 text-[7px] font-black bg-amber-200/90 px-1 rounded border border-slate-950 leading-tight -mt-1">
+                IN JAIL
+              </span>
             </div>
             <span className="jail-visiting">VISITING</span>
           </div>
@@ -464,9 +471,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
         {pos === 20 && (
           <div className="corner-content corner-parking">
             <span className="corner-sub">FREE</span>
-            <div className="w-9 h-9 rounded-lg bg-rose-500 border-2 border-slate-950 flex items-center justify-center shadow-sm">
-              <Car size={24} className="text-white" />
-            </div>
+            <FreeParkingCarSVG size={36} />
             <span className="corner-sub">PARKING</span>
             {freeParkingJackpot > 0 && (
               <span className="jackpot-pill">{formatMoney(freeParkingJackpot)}</span>
@@ -476,9 +481,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
         {pos === 30 && (
           <div className="corner-content corner-gotojail">
             <span className="corner-sub">GO TO</span>
-            <div className="w-9 h-9 rounded-lg bg-blue-600 border-2 border-slate-950 flex items-center justify-center shadow-sm">
-              <ShieldAlert size={24} className="text-white" />
-            </div>
+            <GoToJailOfficerSVG size={36} />
             <span className="corner-sub">JAIL</span>
           </div>
         )}
@@ -736,9 +739,8 @@ export const Board: React.FC<BoardProps> = React.memo(({
                     onClick={() =>
                       onActionClick?.(canRollDice ? 'rollDice' : 'endTurn')
                     }
-                    className={`center-turn-btn ${
-                      canRollDice ? 'is-roll' : 'is-end'
-                    } disabled:opacity-60`}
+                    className={`center-turn-btn ${canRollDice ? 'is-roll' : 'is-end'
+                      } disabled:opacity-60`}
                   >
                     {diceRolling
                       ? 'ROLLING...'
@@ -930,8 +932,8 @@ export const Board: React.FC<BoardProps> = React.memo(({
                     scale: isActive ? 1.14 : 1,
                   }}
                   transition={{
-                    left: { type: 'tween', duration: 0.145, ease: [0.22, 1, 0.36, 1] },
-                    top: { type: 'tween', duration: 0.145, ease: [0.22, 1, 0.36, 1] },
+                    left: { type: 'spring', stiffness: 380, damping: 28, mass: 0.7 },
+                    top: { type: 'spring', stiffness: 380, damping: 28, mass: 0.7 },
                     scale: { type: 'spring', stiffness: 420, damping: 24 },
                   }}
                   title={`${player.name} • ${formatMoney(player.money)}${player.inJail ? ' (In Jail)' : ''}`}
@@ -964,7 +966,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
                 type="button"
                 onClick={() => onDismissRentAlert?.()}
                 style={{ left: `${inwardX}%`, top: `${inwardY}%` }}
-                className="board-rent-popup"
+                className={`board-rent-popup ${activeRentAlert.isExpiring ? 'is-expiring' : ''}`}
                 initial={{ opacity: 0, scale: 0.65, y: 8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, y: 28, scale: 0.68, rotate: [0, -10, 12, -8, 14] }}

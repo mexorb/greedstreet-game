@@ -182,7 +182,9 @@ export function Game() {
     visitorName: string;
     ownerName: string;
     amount: number;
+    isExpiring?: boolean;
   } | null>(null);
+  const rentTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const prevMoneyMapRef = useRef<Record<string, number>>({});
   const prevPosMapRef = useRef<Record<string, number>>({});
   const prevInJailMapRef = useRef<Record<string, boolean>>({});
@@ -240,17 +242,19 @@ export function Game() {
     };
   }, [roomCode, setActiveRoomCode, applyRemoteGameState]);
 
-  // 15-second yellow "COLLECT RENT" alert beside the visited property & owner notification
+  // 16-second yellow "COLLECT RENT" alert beside the visited property (persists across turn end, turns grey while closing)
   useEffect(() => {
     const rentEv = gameState?.lastRentEvent;
     if (!gameState || !rentEv || lastSeenRentIdRef.current === rentEv.id) return;
     lastSeenRentIdRef.current = rentEv.id;
 
+    rentTimersRef.current.forEach(clearTimeout);
+    rentTimersRef.current = [];
+
     const owner = gameState.players.find((p) => p.id === rentEv.ownerId);
     const waitMs = Math.max(0, moveFinishAtRef.current - Date.now());
-    const timers: ReturnType<typeof setTimeout>[] = [];
 
-    timers.push(
+    rentTimersRef.current.push(
       setTimeout(() => {
         setActiveRentAlert({
           id: rentEv.id,
@@ -259,6 +263,7 @@ export function Game() {
           visitorName: rentEv.visitorName,
           ownerName: owner?.name ?? 'Owner',
           amount: rentEv.amount,
+          isExpiring: false,
         });
         setBoardNotification({
           id: `rent-${rentEv.id}`,
@@ -269,26 +274,24 @@ export function Game() {
       }, waitMs)
     );
 
-    if (owner?.isAI) {
-      timers.push(
-        setTimeout(() => {
-          playCashChimeSound(muted);
-          setBoardNotification({
-            id: `rent-collected-${rentEv.id}`,
-            tone: 'chance',
-            text: `${owner.name} collected $${rentEv.amount} rent from ${rentEv.visitorName}!`,
-          });
-          setActiveRentAlert((prev) => (prev?.id === rentEv.id ? null : prev));
-        }, waitMs + 1350)
-      );
-    }
+    rentTimersRef.current.push(
+      setTimeout(() => setBoardNotification(null), waitMs + 4200)
+    );
 
-    timers.push(setTimeout(() => setBoardNotification(null), waitMs + 4200));
-    timers.push(setTimeout(() => setActiveRentAlert(null), waitMs + 15000));
+    // Turn popup grey during its final 3 seconds before closing at 16s
+    rentTimersRef.current.push(
+      setTimeout(() => {
+        setActiveRentAlert((prev) =>
+          prev && prev.id === rentEv.id ? { ...prev, isExpiring: true } : prev
+        );
+      }, waitMs + 13000)
+    );
 
-    return () => {
-      timers.forEach(clearTimeout);
-    };
+    rentTimersRef.current.push(
+      setTimeout(() => {
+        setActiveRentAlert((prev) => (prev && prev.id === rentEv.id ? null : prev));
+      }, waitMs + 16000)
+    );
   }, [gameState?.lastRentEvent?.id, muted]);
 
   const handleCollectRent = () => {
@@ -378,11 +381,12 @@ export function Game() {
     }
   }, [gameState?.players, muted]);
 
-  // Clean up pawn & chance timers only on unmount so mid-turn state updates never cancel setIsPawnMoving(false)
+  // Clean up pawn, chance, and rent timers only on unmount so mid-turn state updates never cancel them
   useEffect(() => {
     return () => {
       pawnMoveTimersRef.current.forEach(clearTimeout);
       chanceTimersRef.current.forEach(clearTimeout);
+      rentTimersRef.current.forEach(clearTimeout);
     };
   }, []);
 
@@ -1102,12 +1106,20 @@ export function Game() {
               canEndTurn={possibleActions.includes('endTurn') && !isPawnMoving}
               canInspectProperty={
                 !isPawnMoving &&
-                ((possibleActions.includes('buyProperty') && !showPropertyDetail) ||
-                  (gameState.phase === 'auction' && Boolean(activeAuction) && !showAuctionModal))
+                !possibleActions.includes('rollDice') &&
+                !showPropertyDetail &&
+                !showAuctionModal &&
+                ((gameState.phase === 'auction' && Boolean(activeAuction)) ||
+                  possibleActions.includes('buyProperty') ||
+                  Boolean(
+                    currentSpace &&
+                      !currentSpace.ownerId &&
+                      (currentSpace.type === 'street' ||
+                        currentSpace.type === 'railroad' ||
+                        currentSpace.type === 'utility')
+                  ))
               }
-              inspectPropertyLabel={
-                gameState.phase === 'auction' ? 'BUY / BID' : 'VIEW DEED'
-              }
+              inspectPropertyLabel="CHECK"
               isMyTurn={isMyTurn}
               boardNotification={boardNotification}
               activeRentAlert={activeRentAlert}

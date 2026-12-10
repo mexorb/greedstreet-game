@@ -22,65 +22,85 @@ export function playDiceRollSound(muted = false): void {
 
   const now = ctx.currentTime;
 
-  // Short noise burst for crisp acrylic/ivory dice-on-wood clack
-  const noiseDuration = 0.036;
+  // Soft felt/carpet-on-wood noise burst + subtle ivory-on-ivory click buffer
+  const noiseDuration = 0.045;
   const bufferSize = Math.floor(ctx.sampleRate * noiseDuration);
   const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
   const data = noiseBuffer.getChannelData(0);
   for (let s = 0; s < bufferSize; s++) {
-    data[s] = (Math.random() * 2 - 1) * Math.exp(-s / (bufferSize * 0.26));
+    data[s] = (Math.random() * 2 - 1) * Math.exp(-s / (bufferSize * 0.34));
   }
 
-  // Dual-die bounce timings on a solid wooden table (initial drop + decelerating clatter)
-  const bounces = [
-    { offset: 0.0, vol: 0.34, woodFreq: 135, clackFreq: 2150 },
-    { offset: 0.046, vol: 0.28, woodFreq: 155, clackFreq: 2480 },
-    { offset: 0.105, vol: 0.3, woodFreq: 125, clackFreq: 1920 },
-    { offset: 0.17, vol: 0.22, woodFreq: 162, clackFreq: 2640 },
-    { offset: 0.245, vol: 0.17, woodFreq: 138, clackFreq: 2050 },
-    { offset: 0.33, vol: 0.12, woodFreq: 148, clackFreq: 2320 },
-    { offset: 0.42, vol: 0.075, woodFreq: 128, clackFreq: 1850 },
+  // Two dice tumbling & colliding on carpet laid over a solid wooden table
+  const hits = [
+    { offset: 0.0, vol: 0.3, woodFreq: 108, carpetFreq: 620, clickVol: 0.16 },
+    { offset: 0.032, vol: 0.25, woodFreq: 122, carpetFreq: 740, clickVol: 0.22 },
+    { offset: 0.072, vol: 0.28, woodFreq: 98, carpetFreq: 560, clickVol: 0.18 },
+    { offset: 0.12, vol: 0.22, woodFreq: 118, carpetFreq: 680, clickVol: 0.2 },
+    { offset: 0.175, vol: 0.18, woodFreq: 104, carpetFreq: 590, clickVol: 0.12 },
+    { offset: 0.24, vol: 0.14, woodFreq: 112, carpetFreq: 640, clickVol: 0.09 },
+    { offset: 0.315, vol: 0.1, woodFreq: 96, carpetFreq: 520, clickVol: 0.06 },
+    { offset: 0.4, vol: 0.06, woodFreq: 90, carpetFreq: 480, clickVol: 0.03 },
   ];
 
-  bounces.forEach(({ offset, vol, woodFreq, clackFreq }) => {
+  hits.forEach(({ offset, vol, woodFreq, carpetFreq, clickVol }) => {
     const t = now + offset;
 
-    // 1. Crisp die-on-wood clack transient
-    const noise = ctx.createBufferSource();
-    noise.buffer = noiseBuffer;
-    const clackFilter = ctx.createBiquadFilter();
-    clackFilter.type = 'bandpass';
-    clackFilter.frequency.setValueAtTime(clackFreq + (Math.random() - 0.5) * 260, t);
-    clackFilter.Q.setValueAtTime(2.4, t);
+    // 1. Carpet/felt-damped impact brush (mid-low bandpass)
+    const carpetNoise = ctx.createBufferSource();
+    carpetNoise.buffer = noiseBuffer;
+    const carpetFilter = ctx.createBiquadFilter();
+    carpetFilter.type = 'bandpass';
+    carpetFilter.frequency.setValueAtTime(carpetFreq + (Math.random() - 0.5) * 140, t);
+    carpetFilter.Q.setValueAtTime(1.1, t);
 
-    const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(vol, t);
-    nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.034);
+    const cGain = ctx.createGain();
+    cGain.gain.setValueAtTime(vol, t);
+    cGain.gain.exponentialRampToValueAtTime(0.001, t + 0.042);
 
-    noise.connect(clackFilter);
-    clackFilter.connect(nGain);
-    nGain.connect(ctx.destination);
-    noise.start(t);
+    carpetNoise.connect(carpetFilter);
+    carpetFilter.connect(cGain);
+    cGain.connect(ctx.destination);
+    carpetNoise.start(t);
 
-    // 2. Warm wooden table resonance thud (low-passed wood body)
+    // 2. Two-dice ivory-on-ivory collision click (subtle crisp transient)
+    if (clickVol > 0.04) {
+      const clickNoise = ctx.createBufferSource();
+      clickNoise.buffer = noiseBuffer;
+      const clickFilter = ctx.createBiquadFilter();
+      clickFilter.type = 'bandpass';
+      clickFilter.frequency.setValueAtTime(2150 + (Math.random() - 0.5) * 350, t);
+      clickFilter.Q.setValueAtTime(2.6, t);
+
+      const kGain = ctx.createGain();
+      kGain.gain.setValueAtTime(clickVol, t);
+      kGain.gain.exponentialRampToValueAtTime(0.001, t + 0.022);
+
+      clickNoise.connect(clickFilter);
+      clickFilter.connect(kGain);
+      kGain.connect(ctx.destination);
+      clickNoise.start(t);
+    }
+
+    // 3. Muffled wooden table thud underneath the carpet
     const woodOsc = ctx.createOscillator();
     const woodFilter = ctx.createBiquadFilter();
     const wGain = ctx.createGain();
     woodOsc.type = 'triangle';
-    woodOsc.frequency.setValueAtTime(woodFreq + (Math.random() - 0.5) * 18, t);
-    woodOsc.frequency.exponentialRampToValueAtTime(56, t + 0.045);
+    woodOsc.frequency.setValueAtTime(woodFreq + (Math.random() - 0.5) * 12, t);
+    woodOsc.frequency.exponentialRampToValueAtTime(48, t + 0.046);
 
     woodFilter.type = 'lowpass';
-    woodFilter.frequency.setValueAtTime(480, t);
+    woodFilter.frequency.setValueAtTime(360, t);
 
-    wGain.gain.setValueAtTime(vol * 0.65, t);
-    wGain.gain.exponentialRampToValueAtTime(0.001, t + 0.048);
+    wGain.gain.setValueAtTime(vol * 0.72, t);
+    wGain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
 
     woodOsc.connect(woodFilter);
     woodFilter.connect(wGain);
     wGain.connect(ctx.destination);
     woodOsc.start(t);
-    woodOsc.stop(t + 0.05);
+    woodOsc.stop(t + 0.054);
   });
 }
 

@@ -40,8 +40,8 @@ pnpm.cmd --filter @monopoly/frontend build
 | **Gameplay & Rules** | Full Parker Brothers / Hasbro official rulebook engine (`@monopoly/game-engine`): Jail & Go To Jail, 3-doubles rule, Flat `$200` or Classic `10%` net-worth Income Tax, 2× Railroad / 10× Utility Chance cards, even building, unmortgaged set guards |
 | **7 World Editions** | Classic GREEDSTREET, Indian Edition (Vyapar India), London, Tokyo, New York, Dubai, and Paris |
 | **Dynamic AI Players** | Unpredictable live Auction bidding (Human vs AI & AI vs AI), dynamic Trade negotiation & occasional Counter-Offers, autonomous mortgaging/selling/bankruptcy recovery, auto rent collection, and realistic human-like mistakes |
-| **Board & Audio Polish** | Smooth overlay pawn gliding, 12-color interactive player pawn catalog, crisp white-halo 2.5D houses & bouncy hotels, enlarged property/tax/chance icons, off-centered corner place animations matched to each property's name across all editions, **Theme & Board Studio** (6 HUD UI profiles: `Monopoly Luxe`, `Royal Gold`, `Cyber Neon`, `Emerald Mint`, `Cherry Pop 90s`, `Retro Tabletop` + 9 mint/glass/pastel/luxury/animated board themes), 15s `COLLECT RENT` wobble-drop popup, in-place Chance/Chest flips, and WebAudio RE4 note/card/tax SFX |
-| **Rooms, Auth & Persistence** | Public/Private friend lobbies with shareable invite links, single-line Google/Guest login, IndexedDB game saves (`storage.ts`), and `localStorage` preferences |
+| **Board & Audio Polish** | Spring-gliding pawn movement, 12-color interactive player pawn catalog, crisp white-halo 2.5D houses & bouncy hotels, OG Monopoly corner/property icons (animated cartoon prisoner behind Jail bars, Go To Jail whistle officer, Free Parking coupe, Luxury Tax diamond ring, steam trains), stacked Community Chest & Chance decks, aggressive spinning shiny 3D dice, center-board `CHECK` button to reopen missed property popups, 16s `COLLECT RENT` popup (persists across turns & turns grey before closing), and WebAudio carpet-on-wood dice + RE4 note/card/tax SFX |
+| **Rooms, Auth & Persistence** | Global PeerJS WebRTC + BroadcastChannel Public/Private friend lobbies with shareable invite links & **Delete Room**, Google Single Sign-On (SSO) + Guest login, IndexedDB game saves (`storage.ts`), and `localStorage` preferences |
 
 ---
 
@@ -51,6 +51,58 @@ pnpm.cmd --filter @monopoly/frontend build
 Because GREEDSTREET runs the full Monopoly engine, AI bots, and IndexedDB save storage directly in the browser, you can deploy the frontend live in under 2 minutes:
 1. Build the static bundle: `pnpm.cmd --filter @monopoly/frontend build` (outputs `apps/frontend/dist`).
 2. Deploy `apps/frontend/dist` to **Vercel**, **Netlify**, or **Cloudflare Pages** (set build command `pnpm --filter @monopoly/frontend build` and output directory `apps/frontend/dist`).
+
+### Option C: Free GitHub Pages CI/CD Pipeline (Personal & Organization Accounts)
+
+How GREEDSTREET's automated CI/CD pipeline (`.github/workflows/deploy-pages.yml`) was created and deployed for free on both a **Personal GitHub Account** (`mohitwarke`) and an **Organization Account** (`mexorb`):
+
+1. **Authenticate GitHub CLI & Initialize Repo**:
+   ```powershell
+   gh auth login
+   git init
+   git add -A
+   git commit -m "Initial GREEDSTREET commit"
+   ```
+2. **Add the GitHub Actions Workflow (`.github/workflows/deploy-pages.yml`)**:
+   - Triggers on `push` to `master` (and `workflow_dispatch`).
+   - Sets `VITE_BASE_PATH: /${{ github.event.repository.name }}/` so Vite asset URLs resolve under `/greedstreet-game/`.
+   - Copies `apps/frontend/dist/index.html` to `apps/frontend/dist/404.html` so React Router client routes (`/play`, `/game/...`) work on GitHub Pages refresh.
+   - Uploads `apps/frontend/dist` with `actions/upload-pages-artifact@v3` and deploys with `actions/deploy-pages@v4`.
+3. **Host on a Personal GitHub Account**:
+   ```powershell
+   # Create public repo under personal account and push master
+   gh repo create mohitwarke/greedstreet-game --public --source=. --remote=origin --push
+
+   # Enable GitHub Pages from GitHub Actions workflow
+   gh api -X POST repos/mohitwarke/greedstreet-game/pages -f build_type=workflow
+
+   # Watch live deployment
+   $runId = gh run list -R mohitwarke/greedstreet-game --limit 1 --json databaseId --jq '.[0].databaseId'
+   gh run watch --exit-status $runId -R mohitwarke/greedstreet-game
+   ```
+   Live URL: `https://mohitwarke.github.io/greedstreet-game/`
+
+4. **Host on a GitHub Organization Account (`mexorb`)**:
+   ```powershell
+   # Create public repo under the organization
+   gh repo create mexorb/greedstreet-game --public
+
+   # Point local origin to the organization repo & push master
+   git remote set-url origin https://github.com/mexorb/greedstreet-game.git
+   git push -u origin master
+
+   # Enable GitHub Pages from GitHub Actions workflow
+   gh api -X POST repos/mexorb/greedstreet-game/pages -f build_type=workflow
+
+   # Watch live deployment
+   $runId = gh run list -R mexorb/greedstreet-game --limit 1 --json databaseId --jq '.[0].databaseId'
+   gh run watch --exit-status $runId -R mexorb/greedstreet-game
+   ```
+   Live URL: `https://mexorb.github.io/greedstreet-game/`
+
+5. **Optional — Enable Zero-Setup Google SSO in CI**:
+   - In GitHub Repo **Settings → Secrets and variables → Actions → Variables**, add `VITE_GOOGLE_CLIENT_ID` with your Google OAuth 2.0 Web Client ID (Authorized JavaScript origin: `https://mexorb.github.io`).
+   - Future pushes to `master` automatically inject `VITE_GOOGLE_CLIENT_ID` during the build.
 
 ### Option B: Attach PostgreSQL + Redis & Go Live with Online Multiplayer
 To enable persistent user accounts, global leaderboards, and cross-device WebSocket multiplayer via `apps/backend` (Fastify + Prisma + Socket.io):
