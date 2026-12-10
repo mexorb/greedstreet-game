@@ -1,13 +1,10 @@
-import React, { Component, Suspense, lazy } from 'react';
+import React, { Component } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { LoadingOverlay } from '@monopoly/ui-components';
 import { Layout } from './components/shared/Layout';
-
-// Lazy load pages for code splitting
-const LandingPage = lazy(() => import('./pages/Landing').then((m) => ({ default: m.Landing })));
-const PlayPage = lazy(() => import('./pages/Play').then((m) => ({ default: m.Play })));
-const GamePage = lazy(() => import('./pages/Game').then((m) => ({ default: m.Game })));
-const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
+import { Landing as LandingPage } from './pages/Landing';
+import { Play as PlayPage } from './pages/Play';
+import { Game as GamePage } from './pages/Game';
+import { Settings as SettingsPage } from './pages/Settings';
 
 class RouteErrorBoundary extends Component<
   { children: React.ReactNode; resetKey?: string },
@@ -65,9 +62,7 @@ const PageWrapper = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
   return (
     <RouteErrorBoundary resetKey={location.pathname + location.search}>
-      <Suspense fallback={<LoadingOverlay isLoading message="Loading..." size="lg" />}>
-        {children}
-      </Suspense>
+      {children}
     </RouteErrorBoundary>
   );
 };

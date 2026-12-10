@@ -1,6 +1,6 @@
 // Game Page - GREEDSTREET 3D Diorama & Responsive HUD
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import {
   TAB_CLIENT_ID,
@@ -224,6 +224,26 @@ export function Game() {
   const autoDeckRollsLeftRef = useRef<number>(0);
   const prevDiceRollRef = useRef<unknown>(null);
   const lastManualRollAtRef = useRef<number>(0);
+
+  const boardHandlersRef = useRef({
+    onCollectRent: () => {},
+    onFlippedDeckChange: (_deck: FlippedBoardCardType | null) => {},
+    onActionClick: (_action: string, _data?: any) => {},
+    onPropertyClick: (_property: any) => {},
+  });
+  const stableOnCollectRent = useCallback(() => boardHandlersRef.current.onCollectRent(), []);
+  const stableOnFlippedDeckChange = useCallback(
+    (deck: FlippedBoardCardType | null) => boardHandlersRef.current.onFlippedDeckChange(deck),
+    []
+  );
+  const stableOnActionClick = useCallback(
+    (action: string, data?: any) => boardHandlersRef.current.onActionClick(action, data),
+    []
+  );
+  const stableOnPropertyClick = useCallback(
+    (property: any) => boardHandlersRef.current.onPropertyClick(property),
+    []
+  );
 
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
@@ -1127,6 +1147,20 @@ export function Game() {
     );
   };
 
+  boardHandlersRef.current = {
+    onCollectRent: handleCollectRent,
+    onFlippedDeckChange: handleFlippedDeckChange,
+    onActionClick: handleActionClick,
+    onPropertyClick: handlePropertyClick,
+  };
+
+  boardHandlersRef.current = {
+    onCollectRent: handleCollectRent,
+    onFlippedDeckChange: handleFlippedDeckChange,
+    onActionClick: handleActionClick,
+    onPropertyClick: handlePropertyClick,
+  };
+
   return (
     <div className="min-h-screen bg-[#16192b] text-white relative overflow-x-hidden pb-16 lg:pb-1">
       {/* Main Full-Screen 16:9 3-Column Layout (Board Maximized to Full Viewport Height) */}
@@ -1326,14 +1360,14 @@ export function Game() {
             <Board
               gameState={gameState}
               currentPlayer={currentPlayer}
-              onPropertyClick={handlePropertyClick}
-              onActionClick={handleActionClick}
+              onPropertyClick={stableOnPropertyClick}
+              onActionClick={stableOnActionClick}
               highlightedProperties={highlightedProperties}
               showAnimations={true}
               diceRolling={diceRolling}
               floatingCashEvents={floatingCashEvents}
               externalFlippedDeck={flippedDeck}
-              onFlippedDeckChange={handleFlippedDeckChange}
+              onFlippedDeckChange={stableOnFlippedDeckChange}
               animatedPositions={animatedPositions}
               canRollDice={possibleActions.includes('rollDice') && !isPawnMoving}
               canEndTurn={possibleActions.includes('endTurn') && !isPawnMoving}
@@ -1357,7 +1391,7 @@ export function Game() {
               boardNotification={boardNotification}
               activeRentAlert={activeRentAlert}
               canCollectRent={canCollectActiveRent}
-              onDismissRentAlert={handleCollectRent}
+              onDismissRentAlert={stableOnCollectRent}
               boardTheme={boardTheme}
               activeEmotes={activeEmotes}
             />

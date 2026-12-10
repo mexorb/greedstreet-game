@@ -1392,7 +1392,7 @@ export function Play() {
             )}
           </section>
 
-          <section className="backdrop-blur-2xl bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-2xl">
+          <section className="backdrop-blur-sm bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between">
               <h2 className="font-['Fredoka',sans-serif] text-base font-bold uppercase tracking-wider text-amber-300">
                 Players ({players.length}/6)
@@ -1438,7 +1438,7 @@ export function Play() {
                   </button>
 
                   {isPickerOpen && (
-                    <div className="absolute left-2 top-12 z-30 w-64 p-3 rounded-2xl bg-[#11162b]/95 backdrop-blur-2xl border-2 border-amber-300/70 shadow-2xl space-y-2">
+                    <div className="absolute left-2 top-12 z-30 w-64 p-3 rounded-2xl bg-[#11162b]/95 backdrop-blur-sm border-2 border-amber-300/70 shadow-2xl space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-['Fredoka',sans-serif] text-xs font-bold text-amber-200">
                           Pick Pawn Color
@@ -1648,7 +1648,7 @@ export function Play() {
 
           {/* Right: Board Edition Theme + Compact House Rules */}
           <div className="lg:col-span-5 space-y-4">
-            <section className="backdrop-blur-2xl bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-2xl">
+            <section className="backdrop-blur-sm bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-2xl">
               <div className="flex items-center gap-2">
                 <Globe2 className="w-4 h-4 text-sky-300" />
                 <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300">
@@ -1677,7 +1677,7 @@ export function Play() {
               </div>
             </section>
 
-            <section className="backdrop-blur-2xl bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-2.5 shadow-2xl">
+            <section className="backdrop-blur-sm bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-2.5 shadow-2xl">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-amber-300" />
                 <h2 className="text-sm font-extrabold uppercase tracking-wider text-amber-300">
