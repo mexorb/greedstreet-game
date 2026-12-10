@@ -30,6 +30,9 @@ import {
   joinOnlineQueue,
   saveActiveRoomMatch,
   loadActiveRoomMatch,
+  listActiveRoomMatches,
+  listMyRooms,
+  type ActiveRoomMatch,
   type FriendLobbyMember,
   type OnlineQueueMember,
   type RoomMeta,
@@ -68,6 +71,8 @@ export function Play() {
   const [publicRooms, setPublicRooms] = useState<RoomMeta[]>(() =>
     listRooms().filter((r) => r.visibility === 'public')
   );
+  const [myRooms, setMyRooms] = useState<RoomMeta[]>(() => listMyRooms());
+  const [activeMatches, setActiveMatches] = useState<ActiveRoomMatch[]>(() => listActiveRoomMatches());
   const [inOnlineQueue, setInOnlineQueue] = useState<boolean>(false);
   const [queueMembers, setQueueMembers] = useState<OnlineQueueMember[]>([]);
   const [queueReady, setQueueReady] = useState<boolean>(false);
@@ -437,6 +442,19 @@ export function Play() {
     const cleanCode = (targetCode ?? joinCodeInput).trim().toUpperCase();
     if (!cleanCode) return;
 
+    if (isLocalRoomHost(cleanCode)) {
+      const existingRoster = loadRoomRoster(cleanCode);
+      setRoomCode(cleanCode);
+      setJoinCodeInput(cleanCode);
+      setIsHost(true);
+      setMyReady(true);
+      setJoinedRoom(true);
+      setRoomMembers(existingRoster);
+      setActiveRoomMatchId(loadActiveRoomMatch(cleanCode)?.gameId ?? null);
+      setSearchParams({ room: cleanCode });
+      return;
+    }
+
     const meta = loadRoomMeta(cleanCode);
     if (meta?.visibility === 'private') {
       if (meta.password && meta.password !== '***') {
@@ -510,12 +528,13 @@ export function Play() {
     setActiveRoomCode(null);
     setSearchParams({});
     setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
+    setMyRooms(listMyRooms());
+    setActiveMatches(listActiveRoomMatches());
     setRoomError(null);
   };
 
   const handleLeaveFriendRoom = () => {
     if (roomCode) {
-      markRoomHost(roomCode, false);
       closeRoomChannel(roomCode);
     }
     setRoomCode('');
@@ -527,6 +546,8 @@ export function Play() {
     setRoomMembers([]);
     setActiveRoomCode(null);
     setSearchParams({});
+    setMyRooms(listMyRooms());
+    setActiveMatches(listActiveRoomMatches());
     setRoomError(null);
   };
 
@@ -1097,6 +1118,77 @@ export function Play() {
                     Join Room
                   </button>
                 </div>
+
+                {activeMatches.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[10px] font-bold uppercase text-emerald-300">
+                      Rejoin Live Match:
+                    </span>
+                    {activeMatches.slice(0, 4).map((m) => (
+                      <button
+                        key={m.gameId}
+                        type="button"
+                        onClick={() => {
+                          const code = m.displayCode || m.roomCode;
+                          setActiveRoomCode(code);
+                          navigate(`/game/${m.gameId}?room=${encodeURIComponent(code)}`);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/60 text-[11px] font-bold text-emerald-100"
+                      >
+                        <PlayIcon className="w-3 h-3 fill-current text-emerald-300" />
+                        <span>{m.roomName || `Match ${m.displayCode || m.roomCode}`}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {myRooms.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[10px] font-bold uppercase text-amber-200/90">
+                      Your Rooms:
+                    </span>
+                    {myRooms.slice(0, 6).map((rm) => {
+                      const canDelete = rm.hostClientId === TAB_CLIENT_ID || isLocalRoomHost(rm.code);
+                      return (
+                        <div
+                          key={`my-${rm.code}`}
+                          className="inline-flex items-center rounded-full bg-amber-500/15 border border-amber-400/45 overflow-hidden"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleJoinFriendRoom(rm.code)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 hover:bg-amber-500/25 text-[11px] font-bold text-amber-100"
+                          >
+                            {rm.visibility === 'private' ? (
+                              <Lock className="w-3 h-3 text-amber-300" />
+                            ) : (
+                              <Unlock className="w-3 h-3 text-emerald-300" />
+                            )}
+                            <span>{rm.name}</span>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/35 text-amber-200">
+                              {rm.code}
+                            </span>
+                          </button>
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                deleteRoom(rm.code);
+                                setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
+                                setMyRooms(listMyRooms());
+                              }}
+                              title={`Delete ${rm.name}`}
+                              aria-label={`Delete your room ${rm.name}`}
+                              className="px-2 py-1 hover:bg-rose-500/35 text-rose-300 border-l border-amber-400/30"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {publicRooms.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">

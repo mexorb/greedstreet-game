@@ -215,17 +215,31 @@ export function saveRoomRoster(roomCode: string, members: FriendLobbyMember[]): 
 export interface ActiveRoomMatch {
   gameId: string;
   roomCode: string;
+  displayCode?: string;
+  roomName?: string;
   updatedAt: number;
 }
 
 const ACTIVE_MATCH_TTL_MS = 6 * 60 * 60 * 1000;
+const ACTIVE_MATCH_INDEX_KEY = 'greedstreet_active_matches_idx';
 
-export function saveActiveRoomMatch(roomCode: string, gameId: string): void {
+export function saveActiveRoomMatch(roomCode: string, gameId: string, roomName?: string): void {
   if (!roomCode || !gameId) return;
   try {
     const clean = cleanTopicCode(roomCode);
-    const entry: ActiveRoomMatch = { gameId, roomCode: clean, updatedAt: Date.now() };
+    const meta = loadRoomMeta(roomCode);
+    const entry: ActiveRoomMatch = {
+      gameId,
+      roomCode: clean,
+      displayCode: roomCode,
+      roomName: roomName || meta?.name,
+      updatedAt: Date.now(),
+    };
     localStorage.setItem(`greedstreet_active_match_${clean}`, JSON.stringify(entry));
+    const idxRaw = localStorage.getItem(ACTIVE_MATCH_INDEX_KEY);
+    const idx = idxRaw ? (JSON.parse(idxRaw) as ActiveRoomMatch[]) : [];
+    const nextIdx = [entry, ...idx.filter((m) => m.roomCode !== clean && Date.now() - (m.updatedAt ?? 0) <= ACTIVE_MATCH_TTL_MS)].slice(0, 10);
+    localStorage.setItem(ACTIVE_MATCH_INDEX_KEY, JSON.stringify(nextIdx));
   } catch {
     // ignore
   }
@@ -246,6 +260,29 @@ export function loadActiveRoomMatch(roomCode: string): ActiveRoomMatch | null {
   } catch {
     return null;
   }
+}
+
+export function listActiveRoomMatches(): ActiveRoomMatch[] {
+  try {
+    const raw = localStorage.getItem(ACTIVE_MATCH_INDEX_KEY);
+    const parsed = raw ? (JSON.parse(raw) as ActiveRoomMatch[]) : [];
+    const active = parsed.filter((m) => m?.gameId && Date.now() - (m.updatedAt ?? 0) <= ACTIVE_MATCH_TTL_MS);
+    if (active.length !== parsed.length) {
+      localStorage.setItem(ACTIVE_MATCH_INDEX_KEY, JSON.stringify(active));
+    }
+    return active.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+  } catch {
+    return [];
+  }
+}
+
+export function listMyRooms(): RoomMeta[] {
+  return listRooms().filter(
+    (r) =>
+      r.hostClientId === TAB_CLIENT_ID ||
+      isLocalRoomHost(r.code) ||
+      loadRoomRoster(r.code).some((m) => m.id === TAB_CLIENT_ID)
+  );
 }
 
 const MQTT_BROKERS = [
