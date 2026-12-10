@@ -170,6 +170,8 @@ export function Game() {
   } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [flippedDeck, setFlippedDeck] = useState<FlippedBoardCardType | null>(null);
+  const [ownedFilter, setOwnedFilter] = useState<'all' | 'buildable' | 'mortgaged'>('all');
+  const [feedExpanded, setFeedExpanded] = useState(false);
   const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(20);
   const [timerMaxSeconds, setTimerMaxSeconds] = useState<number>(20);
   const [floatingCashEvents, setFloatingCashEvents] = useState<{ id: string; text: string }[]>([]);
@@ -575,15 +577,44 @@ export function Game() {
     }
   }, [gameState?.diceRoll, flippedDeck]);
 
-  // Allow closing PropertyDetail anytime with Escape key
+  // Prevent stale popups from getting stuck when phase or turn changes
   useEffect(() => {
-    if (!showPropertyDetail) return;
+    if (!gameState) return;
+    if (gameState.phase !== 'auction' || !activeAuction) {
+      setShowAuctionModal(false);
+    }
+  }, [gameState?.phase, activeAuction, setShowAuctionModal]);
+
+  useEffect(() => {
+    setShowPropertyDetail(false);
+  }, [gameState?.turn, gameState?.currentPlayerIndex, setShowPropertyDetail]);
+
+  // Allow closing any open popup anytime with Escape key
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowPropertyDetail(false);
+      if (e.key !== 'Escape') return;
+      if (showPropertyDetail) setShowPropertyDetail(false);
+      if (showAuctionModal) setShowAuctionModal(false);
+      if (showTradeModal) setShowTradeModal(false);
+      if (showProposeTrade) setShowProposeTrade(false);
+      if (showRules) setShowRules(false);
+      if (showThemeModal) setShowThemeModal(false);
+      if (flippedDeck) setFlippedDeck(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [showPropertyDetail, setShowPropertyDetail]);
+  }, [
+    showPropertyDetail,
+    showAuctionModal,
+    showTradeModal,
+    showProposeTrade,
+    showRules,
+    showThemeModal,
+    flippedDeck,
+    setShowPropertyDetail,
+    setShowAuctionModal,
+    setShowTradeModal,
+  ]);
 
   const handleFlippedDeckChange = (deck: FlippedBoardCardType | null) => {
     deckOpenModeRef.current = deck ? 'manual' : null;
@@ -1006,24 +1037,43 @@ export function Game() {
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   LIVE FEED
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-['Fredoka',sans-serif] font-bold text-emerald-200">
-                  Turn {gameState.turn}
-                </span>
+                <div className="flex items-center gap-1">
+                  <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-['Fredoka',sans-serif] font-bold text-emerald-200">
+                    Turn {gameState.turn}
+                  </span>
+                  {gameState.moveLog.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() => setFeedExpanded((v) => !v)}
+                      className="px-1.5 py-0.5 rounded-full bg-white/10 hover:bg-white/25 text-[9px] font-bold text-slate-200"
+                    >
+                      {feedExpanded ? 'Less' : 'More'}
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="space-y-1.5 max-h-32 overflow-y-auto text-[11px] text-slate-100 pr-0.5">
+              <div className={`space-y-1.5 overflow-y-auto text-[11px] text-slate-100 pr-0.5 ${feedExpanded ? 'max-h-56' : 'max-h-32'}`}>
                 {gameState.moveLog.length === 0 ? (
                   <p className="text-slate-200/80 text-center py-2">Roll dice in the center to begin!</p>
                 ) : (
                   gameState.moveLog
-                    .slice(-6)
+                    .slice(feedExpanded ? -16 : -6)
                     .reverse()
                     .map((m) => {
                       const actor = gameState.players.find((p) => p.id === m.playerId);
                       const actionLabel = m.action.replace(/([A-Z])/g, ' $1').trim();
+                      const propId = (m.data as { propertyId?: string } | undefined)?.propertyId;
+                      const relatedProp = propId
+                        ? gameState.board.find((p) => p.id === propId)
+                        : undefined;
                       return (
-                        <div
+                        <button
                           key={m.id}
-                          className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border ${uiProfile === 'monopoly-modern'
+                          type="button"
+                          onClick={() => {
+                            if (relatedProp) handlePropertyClick(relatedProp);
+                          }}
+                          className={`w-full text-left flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border transition-colors ${relatedProp ? 'cursor-pointer hover:bg-white/15' : 'cursor-default'} ${uiProfile === 'monopoly-modern'
                             ? 'bg-slate-950/35 border-white/20'
                             : 'bg-white/5 border-white/10'
                             }`}
@@ -1039,11 +1089,16 @@ export function Game() {
                             <span className="px-1.5 py-0.5 rounded-md bg-white/10 text-[9px] font-extrabold uppercase tracking-wide text-amber-200">
                               {actionLabel}
                             </span>
+                            {relatedProp && (
+                              <span className="text-[10px] text-sky-200 font-semibold truncate">
+                                • {relatedProp.name}
+                              </span>
+                            )}
                           </span>
                           <span className="text-[9px] font-bold text-slate-300 flex-shrink-0">
                             T{m.turn}
                           </span>
-                        </div>
+                        </button>
                       );
                     })
                 )}
@@ -1070,25 +1125,6 @@ export function Game() {
                   </button>
                 </div>
               )}
-
-            {/* Reopen Minimized Buy / Auction Popup Pill */}
-            {gameState.phase === 'auction' &&
-              activeAuction &&
-              !showAuctionModal &&
-              !isPawnMoving && (() => {
-                const pendingProp = gameState.board.find(
-                  (p) => p.id === activeAuction.propertyId
-                );
-                return (
-                  <button
-                    type="button"
-                    onClick={() => setShowAuctionModal(true)}
-                    className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-2 border-slate-950 shadow-2xl animate-bounce"
-                  >
-                    Reopen Buy / Bid: {pendingProp?.name ?? 'Property'}
-                  </button>
-                );
-              })()}
 
             <Board
               gameState={gameState}
@@ -1218,6 +1254,11 @@ export function Game() {
               >
                 <Hammer className="w-4 h-4" />
                 <span>BUILD</span>
+                {myPurchasedProps.some((p) => p.type === 'street' && p.houses < 5) && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-white/25 text-[10px] font-['Fredoka',sans-serif] font-black">
+                    {myPurchasedProps.filter((p) => p.type === 'street' && p.houses < 5).length}
+                  </span>
+                )}
               </button>
 
               <button
@@ -1236,7 +1277,7 @@ export function Game() {
                 className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-amber-400 to-orange-600 hover:brightness-110 active:scale-[0.98] border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(234,88,12,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-transform"
               >
                 <ArrowLeftRight className="w-4 h-4" />
-                <span>TRADE</span>
+                <span>{activeTrade ? 'REVIEW TRADE' : 'TRADE'}</span>
               </button>
 
               {possibleActions.includes('payBail') && (
@@ -1294,8 +1335,37 @@ export function Game() {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
-                  {myPurchasedProps.map((prop) => {
+                <>
+                  <div className="flex items-center gap-1 mb-2">
+                    {(
+                      [
+                        { id: 'all', label: `All (${myPurchasedProps.length})` },
+                        { id: 'buildable', label: 'Streets' },
+                        { id: 'mortgaged', label: 'Mortgaged' },
+                      ] as const
+                    ).map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setOwnedFilter(tab.id)}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
+                          ownedFilter === tab.id
+                            ? 'bg-amber-300 text-slate-950'
+                            : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+                    {myPurchasedProps
+                      .filter((prop) => {
+                        if (ownedFilter === 'buildable') return prop.type === 'street';
+                        if (ownedFilter === 'mortgaged') return prop.isMortgaged;
+                        return true;
+                      })
+                      .map((prop) => {
                     const cardColor = prop.group ? GROUP_BADGE_COLORS[prop.group] : '#475569';
                     const useDarkText = prop.group ? GROUP_LIGHT_TEXT_SETS.has(prop.group) : false;
                     const isSelected = selectedPropertyId === prop.id;
@@ -1426,7 +1496,8 @@ export function Game() {
                       </motion.button>
                     );
                   })}
-                </div>
+                  </div>
+                </>
               )}
             </div>
           </aside>

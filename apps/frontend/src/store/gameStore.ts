@@ -243,7 +243,6 @@ export const useGameStore = create<GameStore>((set, get) => {
       currentPlayerId: activePlayerId,
       isMyTurn: isHumanTurn,
       possibleActions: activePlayer ? getPossibleActions(state, activePlayer) : [],
-      diceRolling: false,
       lastDiceRoll: state.diceRoll ?? null,
       showAuctionModal: inAuction,
       activeAuction: state.activeAuction ?? null,
@@ -595,6 +594,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       const move = createRollDiceMove(currentPlayerId);
       move.turn = gameState.turn;
       await makeMove(move);
+      setTimeout(() => {
+        set({ diceRolling: false });
+      }, 640);
     },
 
     buyProperty: async (propertyId: UUID) => {

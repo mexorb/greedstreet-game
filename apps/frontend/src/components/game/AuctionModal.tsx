@@ -235,8 +235,8 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
             </div>
 
             {humanBidder && !humanPassed && humanBidder.id !== activeAuction.currentBidderId && (
-              <div className="flex flex-wrap gap-1.5">
-                {[10, 25, 50].map((inc) => {
+              <div className="grid grid-cols-4 gap-1.5">
+                {[10, 25, 50, 100].map((inc) => {
                   const targetAmt = activeAuction.currentBid + inc;
                   return (
                     <button
@@ -244,9 +244,12 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                       type="button"
                       disabled={humanBidder.money < targetAmt}
                       onClick={() => onAuctionBid(activeAuction.id, targetAmt, humanBidder.id)}
-                      className="flex-1 py-1.5 rounded-full bg-sky-500/25 hover:bg-sky-500/45 disabled:opacity-40 border border-sky-300/50 text-sky-100 text-xs font-extrabold transition-all"
+                      className="py-1.5 px-1 rounded-full bg-sky-500/25 hover:bg-sky-500/45 active:scale-95 disabled:opacity-40 border border-sky-300/50 text-sky-100 text-[11px] font-extrabold transition-all"
                     >
-                      +${inc} ({formatMoney(targetAmt)})
+                      +${inc}
+                      <span className="block text-[9px] text-sky-200/80 font-bold">
+                        {formatMoney(targetAmt)}
+                      </span>
                     </button>
                   );
                 })}
@@ -259,6 +262,16 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                 placeholder={`Min ${formatMoney(minNextBid)}`}
                 value={bidAmount}
                 onChange={(e) => setBidAmount(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const parsed = Number(bidAmount);
+                    if (humanBidder && !humanPassed && parsed > activeAuction.currentBid) {
+                      onAuctionBid(activeAuction.id, parsed, humanBidder.id);
+                      setBidAmount('');
+                    }
+                  }
+                }}
                 min={activeAuction.currentBid + 1}
               />
               <button

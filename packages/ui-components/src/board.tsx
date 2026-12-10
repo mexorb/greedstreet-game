@@ -708,12 +708,14 @@ export const Board: React.FC<BoardProps> = React.memo(({
                 value={die1}
                 rolling={diceRolling}
                 size={46}
+                scatterX={-10}
                 rollKey={`${gameState.turn}-${gameState.diceRoll?.die1 ?? 0}-${gameState.diceRoll?.die2 ?? 0}`}
               />
               <CubeDice3D
                 value={die2}
                 rolling={diceRolling}
                 size={46}
+                scatterX={10}
                 rollKey={`${gameState.turn}-${gameState.diceRoll?.die2 ?? 0}-${gameState.diceRoll?.die1 ?? 0}`}
               />
             </div>

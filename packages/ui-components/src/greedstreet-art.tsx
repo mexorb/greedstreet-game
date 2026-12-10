@@ -59,7 +59,8 @@ export const CubeDice3D: React.FC<{
   rolling?: boolean;
   size?: number;
   rollKey?: string | number;
-}> = ({ value, rolling = false, size = 46, rollKey }) => {
+  scatterX?: number;
+}> = ({ value, rolling = false, size = 46, rollKey, scatterX = 0 }) => {
   const half = size / 2;
   const target = FACE_ROTATIONS[value] || FACE_ROTATIONS[1];
 
@@ -178,19 +179,21 @@ export const CubeDice3D: React.FC<{
         }}
         initial={
           rolling
-            ? { y: -110, scale: 1.35, rotateX: 0, rotateY: 0, rotateZ: -90 }
+            ? { x: scatterX * -2.2, y: -105, scale: 1.38, rotateX: 0, rotateY: 0, rotateZ: -120 }
             : undefined
         }
         animate={
           rolling
             ? {
-                y: [-110, 0, -24, 0, -7, 0],
-                rotateX: [0, 900, 1620, 2160 + target.x - 14],
-                rotateY: [0, 720, 1440, 2160 + target.y + 18],
-                rotateZ: [-90, 180, -110, 45, 0],
-                scale: [1.35, 0.94, 1.08, 1],
+                x: [scatterX * -2.2, scatterX * 0.85, scatterX * -0.35, 0],
+                y: [-105, 4, -26, 2, -8, 0],
+                rotateX: [0, 1080, 1800, 2520 + target.x - 14],
+                rotateY: [0, 900, 1620, 2340 + target.y + 18],
+                rotateZ: [-120, 220, -140, 50, 0],
+                scale: [1.38, 0.92, 1.1, 1],
               }
             : {
+                x: 0,
                 y: 0,
                 rotateX: target.x - 14,
                 rotateY: target.y + 18,
@@ -199,8 +202,8 @@ export const CubeDice3D: React.FC<{
               }
         }
         transition={{
-          duration: rolling ? 0.58 : 0.3,
-          times: rolling ? [0, 0.42, 0.62, 0.78, 0.9, 1] : undefined,
+          duration: rolling ? 0.62 : 0.28,
+          times: rolling ? [0, 0.4, 0.62, 0.78, 0.9, 1] : undefined,
           ease: 'easeOut',
         }}
       >
