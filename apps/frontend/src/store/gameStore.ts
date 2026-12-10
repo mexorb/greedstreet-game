@@ -63,6 +63,7 @@ export interface LocalPlayerConfig {
   aiDifficulty?: AIDifficulty;
   color?: string;
   clientId?: string;
+  avatarUrl?: string;
 }
 
 interface GameStore {
@@ -217,6 +218,7 @@ function buildPlayers(
     isAI: cfg.isAI,
     aiDifficulty: cfg.aiDifficulty,
     clientId: cfg.clientId,
+    avatarUrl: cfg.avatarUrl,
     isBankrupt: false,
     isConnected: true,
     playerIndex: index,
@@ -825,8 +827,19 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
 
     declareBankruptcy: async () => {
-      const { currentPlayerId, gameState, makeMove } = get();
+      const { currentPlayerId, gameState, activeRoomCode, makeMove } = get();
       if (!currentPlayerId || !gameState) return;
+      const actor = gameState.players.find((p) => p.id === currentPlayerId);
+      // Only the owning human device (or the host on behalf of an AI) can declare bankruptcy
+      if (
+        activeRoomCode &&
+        actor &&
+        !actor.isAI &&
+        actor.clientId &&
+        actor.clientId !== TAB_CLIENT_ID
+      ) {
+        return;
+      }
       await makeMove({
         playerId: currentPlayerId,
         turn: gameState.turn,

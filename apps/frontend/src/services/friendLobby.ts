@@ -5,6 +5,7 @@ export interface FriendLobbyMember {
   id: string;
   name: string;
   color: string;
+  avatarUrl?: string;
   isHost: boolean;
   isReady?: boolean;
   joinedAt: number;
@@ -62,6 +63,12 @@ export type RoomSyncMessage =
   | { type: 'JOIN_REQUEST'; member: FriendLobbyMember; password?: string }
   | { type: 'JOIN_REJECTED'; targetId: string; reason: string }
   | { type: 'READY_TOGGLE'; memberId: string; isReady: boolean }
+  | {
+      type: 'MEMBER_UPDATE';
+      memberId: string;
+      patch: Partial<Pick<FriendLobbyMember, 'name' | 'color' | 'avatarUrl'>>;
+    }
+  | { type: 'EMOTE'; senderId: string; playerId: string; playerName: string; emoji: string; ts: number }
   | { type: 'SYNC_REQUEST'; senderId: string }
   | { type: 'START_GAME'; gameId: string; gameState: GameState }
   | { type: 'STATE_SYNC'; gameState: GameState; senderTabId: string }

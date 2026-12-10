@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Volume2, VolumeX, Sparkles, Globe2, Trash2, Save, RotateCcw, Check } from 'lucide-react';
+import { Volume2, VolumeX, Sparkles, Globe2, Trash2, Save, RotateCcw, Check, Palette, Camera } from 'lucide-react';
 import { WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
+import { useAppTheme, type AppThemeMode } from '../services/appTheme';
+import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
 import {
   playPropertyNoteSound,
   playChanceCardSound,
@@ -25,6 +27,8 @@ export function Settings() {
   const [autoFlipCards, setAutoFlipCards] = useState(
     () => localStorage.getItem('greedstreet_autoflip') !== 'false'
   );
+  const [appTheme, setAppTheme] = useAppTheme();
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(() => getStoredAvatar());
   const [savedToast, setSavedToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -166,6 +170,83 @@ export function Settings() {
             <h2 className="font-['Fredoka',sans-serif] text-base font-bold text-white">
               Player &amp; Board Preferences
             </h2>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
+              Material You Theme Mode
+            </label>
+            <div className="grid grid-cols-3 gap-2 max-w-md">
+              {(
+                [
+                  { id: 'dark', label: 'Dark Mode' },
+                  { id: 'light', label: 'Light Mode' },
+                  { id: 'amoled', label: 'AMOLED Black' },
+                ] as { id: AppThemeMode; label: string }[]
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setAppTheme(m.id)}
+                  className={`py-2 px-3 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${
+                    appTheme === m.id
+                      ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                      : 'bg-black/25 border-white/15 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
+              Custom Profile Image
+            </label>
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-full bg-black/35 border-2 border-amber-300/70 overflow-hidden flex items-center justify-center flex-shrink-0">
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt="Profile" className="w-full h-full object-cover" />
+                ) : (
+                  <Palette className="w-5 h-5 text-amber-300" />
+                )}
+              </div>
+              <label className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold text-white">
+                <Camera className="w-3.5 h-3.5 text-amber-300" />
+                Upload Photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const compressed = await compressAvatarFile(file);
+                      saveStoredAvatar(compressed);
+                      setAvatarUrl(compressed);
+                      showToast('Profile image updated!');
+                    } catch {
+                      showToast('Invalid image file');
+                    }
+                  }}
+                />
+              </label>
+              {avatarUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveStoredAvatar(null);
+                    setAvatarUrl(null);
+                    showToast('Profile image removed');
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="space-y-1.5">

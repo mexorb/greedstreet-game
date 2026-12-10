@@ -1,15 +1,22 @@
 // Game Shell Layout
 import { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { Home, PlusCircle, Gamepad2, Settings, User, LogOut, X } from 'lucide-react';
+import { Home, PlusCircle, Gamepad2, Settings, User, LogOut, X, Sun, Moon, Contrast } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { useAuth } from '../../hooks/useAuth';
+import { useAppTheme, type AppThemeMode } from '../../services/appTheme';
 import clsx from 'clsx';
 
 export function Layout({ children }: { children?: React.ReactNode }) {
   const location = useLocation();
   const { currentGameId } = useGameStore();
   const { user, isAuthenticated, isGuest, guestLogin, googleLogin, logout } = useAuth();
+  const [appTheme, setAppTheme] = useAppTheme();
+  const cycleAppTheme = () => {
+    const order: AppThemeMode[] = ['dark', 'light', 'amoled'];
+    const next = order[(order.indexOf(appTheme) + 1) % order.length];
+    setAppTheme(next);
+  };
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [guestName, setGuestName] = useState('');
   const [googleName, setGoogleName] = useState('');
@@ -212,7 +219,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   // During active gameplay, let Game.tsx own the full viewport without extra chrome
   if (isInGameRoute) {
     return (
-      <div className="min-h-screen bg-[#071510] text-white">
+      <div className="gs-game-shell min-h-screen bg-[#071510] text-white">
         {children ?? <Outlet />}
       </div>
     );
@@ -228,9 +235,9 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   ];
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_#123524_0%,_#081710_55%,_#040c08_100%)] text-white flex flex-col">
+    <div className="gs-app-shell min-h-screen bg-[radial-gradient(ellipse_at_top,_#123524_0%,_#081710_55%,_#040c08_100%)] text-white flex flex-col">
       {/* Sleek Game Top Bar */}
-      <header className="sticky top-0 z-40 border-b border-emerald-800/40 bg-[#07160f]/85 backdrop-blur-md">
+      <header className="gs-app-header sticky top-0 z-40 border-b border-emerald-800/40 bg-[#07160f]/85 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <NavLink to="/" className="flex items-center gap-3 group">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 via-red-600 to-red-800 border-2 border-amber-300/80 shadow-lg shadow-red-900/40 flex items-center justify-center transform group-hover:scale-105 transition-transform">
@@ -267,6 +274,21 @@ export function Layout({ children }: { children?: React.ReactNode }) {
           </nav>
 
           <div className="flex items-center gap-2.5 flex-shrink-0 whitespace-nowrap">
+            <button
+              type="button"
+              onClick={cycleAppTheme}
+              title={`Theme: ${appTheme.toUpperCase()} (Click to switch Dark / Light / AMOLED)`}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-[11px] font-bold whitespace-nowrap"
+            >
+              {appTheme === 'light' ? (
+                <Sun className="w-3.5 h-3.5 text-amber-400" />
+              ) : appTheme === 'amoled' ? (
+                <Contrast className="w-3.5 h-3.5 text-emerald-300" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 text-sky-300" />
+              )}
+              <span className="hidden sm:inline uppercase">{appTheme}</span>
+            </button>
             {isAuthenticated && user ? (
               <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 whitespace-nowrap shrink-0">
                 <span className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">

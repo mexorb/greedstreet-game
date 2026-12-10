@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Bot, User, Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Palette, Check, Users, Copy, Link2, Lock, Unlock } from 'lucide-react';
+import { Bot, User, Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Palette, Check, Users, Copy, Link2, Lock, Unlock, Camera } from 'lucide-react';
 import { Input } from '@monopoly/ui-components';
 import { AIDifficulty, DEFAULT_RULES_CONFIG, WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { RulebookModal } from '../components/RulebookModal';
 import { useAuth } from '../hooks/useAuth';
 import { pickRandomAIName, pickRandomAINames } from '../services/localAI';
+import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
 import {
   TAB_CLIENT_ID,
   generateRoomCode,
@@ -88,7 +89,7 @@ export function Play() {
     const humanName = user?.username || 'Player 1';
     const [ai1, ai2, ai3] = pickRandomAINames(3, [humanName]);
     return [
-      { name: humanName, isAI: false, color: '#10B981' },
+      { name: humanName, isAI: false, color: '#10B981', avatarUrl: getStoredAvatar() || undefined },
       {
         name: ai1,
         isAI: true,
@@ -140,7 +141,35 @@ export function Play() {
   };
 
   const updatePlayer = (index: number, patch: Partial<LocalPlayerConfig>) => {
+    const target = players[index];
     setPlayers(players.map((p, i) => (i === index ? { ...p, ...patch } : p)));
+    if (roomCode && target?.clientId === TAB_CLIENT_ID) {
+      const memberPatch: Partial<Pick<FriendLobbyMember, 'name' | 'color' | 'avatarUrl'>> = {};
+      if (patch.name !== undefined) memberPatch.name = patch.name;
+      if (patch.color !== undefined) memberPatch.color = patch.color;
+      if (patch.avatarUrl !== undefined) memberPatch.avatarUrl = patch.avatarUrl;
+      if (Object.keys(memberPatch).length > 0) {
+        if (isHost) {
+          setRoomMembers((prev) => {
+            const next = prev.map((m) =>
+              m.id === TAB_CLIENT_ID ? { ...m, ...memberPatch } : m
+            );
+            saveRoomRoster(roomCode, next);
+            broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
+            return next;
+          });
+        } else {
+          setRoomMembers((prev) =>
+            prev.map((m) => (m.id === TAB_CLIENT_ID ? { ...m, ...memberPatch } : m))
+          );
+          broadcastRoomMessage(roomCode, {
+            type: 'MEMBER_UPDATE',
+            memberId: TAB_CLIENT_ID,
+            patch: memberPatch,
+          });
+        }
+      }
+    }
   };
 
   // Subscribe to global live Open Public Rooms directory
@@ -220,6 +249,15 @@ export function Play() {
             broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
             return next;
           });
+        } else if (msg.type === 'MEMBER_UPDATE' && isHost) {
+          setRoomMembers((prev) => {
+            const next = prev.map((m) =>
+              m.id === msg.memberId ? { ...m, ...msg.patch } : m
+            );
+            saveRoomRoster(roomCode, next);
+            broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
+            return next;
+          });
         } else if (msg.type === 'SYNC_REQUEST' && isHost) {
           const meta = loadRoomMeta(roomCode);
           if (meta) {
@@ -291,12 +329,14 @@ export function Play() {
         isAI: false,
         color: adminMember.color,
         clientId: adminMember.id,
+        avatarUrl: adminMember.avatarUrl,
       };
       const friendSlots: LocalPlayerConfig[] = guestMembers.map((m) => ({
         name: m.name,
         isAI: false,
         color: m.color,
         clientId: m.id,
+        avatarUrl: m.avatarUrl,
       }));
       const humanCount = 1 + friendSlots.length;
       const aiSlotsNeeded = Math.max(0, Math.min(existingAIs.length, 6 - humanCount));
@@ -338,6 +378,7 @@ export function Play() {
       id: TAB_CLIENT_ID,
       name: hostName,
       color: players[0]?.color || '#10B981',
+      avatarUrl: players[0]?.avatarUrl || getStoredAvatar() || undefined,
       isHost: true,
       isReady: true,
       joinedAt: Date.now(),
@@ -377,6 +418,7 @@ export function Play() {
       id: TAB_CLIENT_ID,
       name: myName,
       color: PLAYER_COLOR_CATALOG[roomMembers.length % PLAYER_COLOR_CATALOG.length].hex,
+      avatarUrl: getStoredAvatar() || undefined,
       isHost: false,
       isReady: false,
       joinedAt: Date.now(),
@@ -472,6 +514,7 @@ export function Play() {
       id: TAB_CLIENT_ID,
       name: hostName,
       color: players[0]?.color || '#10B981',
+      avatarUrl: players[0]?.avatarUrl || getStoredAvatar() || undefined,
       isHost: true,
       isReady: true,
       joinedAt: Date.now(),
@@ -524,6 +567,7 @@ export function Play() {
         isAI: false,
         color: m.color,
         clientId: m.id,
+        avatarUrl: m.avatarUrl,
       }));
       const aiFillers = players.filter((p) => p.isAI);
       finalPlayers = [...friendHumans, ...aiFillers].slice(0, 6);
@@ -1067,14 +1111,52 @@ export function Play() {
                     const memberInfo = roomCode
                       ? roomMembers.find((m) => m.id === player.clientId)
                       : undefined;
-                    const isSelfRow = Boolean(memberInfo && memberInfo.id === TAB_CLIENT_ID);
+                    const isSelfRow = Boolean(
+                      (!roomCode && !player.isAI && index === 0) ||
+                        (memberInfo && memberInfo.id === TAB_CLIENT_ID)
+                    );
+                    const isLockedRemote = Boolean(
+                      roomCode && memberInfo && memberInfo.id !== TAB_CLIENT_ID
+                    );
                     return (
                       <div className="flex-1 min-w-[130px] flex flex-wrap items-center gap-1.5">
+                        {player.avatarUrl && (
+                          <img
+                            src={player.avatarUrl}
+                            alt={player.name}
+                            className="w-7 h-7 rounded-full object-cover border border-white/70 flex-shrink-0"
+                          />
+                        )}
                         <Input
                           value={player.name}
+                          disabled={isLockedRemote}
                           onChange={(e) => updatePlayer(index, { name: e.target.value })}
                           placeholder={`Player ${index + 1}`}
                         />
+                        {isSelfRow && (
+                          <label
+                            title="Upload custom profile image"
+                            className="cursor-pointer w-7 h-7 rounded-full bg-white/10 hover:bg-white/25 border border-white/25 flex items-center justify-center flex-shrink-0"
+                          >
+                            <Camera className="w-3.5 h-3.5 text-amber-300" />
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                try {
+                                  const dataUrl = await compressAvatarFile(file);
+                                  saveStoredAvatar(dataUrl);
+                                  updatePlayer(index, { avatarUrl: dataUrl });
+                                } catch {
+                                  // ignore invalid image
+                                }
+                              }}
+                            />
+                          </label>
+                        )}
                         {roomCode && !player.isAI && memberInfo?.isHost && (
                           <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wide flex-shrink-0">
                             ADMIN
@@ -1086,7 +1168,7 @@ export function Play() {
                           </span>
                         )}
                         {roomCode && !player.isAI && memberInfo && (
-                          isSelfRow ? (
+                          memberInfo.id === TAB_CLIENT_ID ? (
                             <button
                               type="button"
                               onClick={handleToggleReady}

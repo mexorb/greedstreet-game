@@ -705,3 +705,76 @@
     }
   }
 }
+
+/* Material You Inspired App Theme Modes (Dark, Light, AMOLED) */
+:root[data-app-theme='light'] body {
+  background-color: #eef6f1;
+  color: #10261b;
+}
+
+:root[data-app-theme='light'] .gs-app-shell {
+  background: radial-gradient(ellipse at top, #f7fbf8 0%, #e4f0e9 60%, #d5e6dc 100%) !important;
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .gs-app-header {
+  background: rgba(247, 251, 248, 0.88) !important;
+  border-color: rgba(16, 38, 27, 0.14) !important;
+}
+
+:root[data-app-theme='light'] .gs-app-header .text-white,
+:root[data-app-theme='light'] section.backdrop-blur-sm .text-white,
+:root[data-app-theme='light'] section.backdrop-blur-2xl .text-white {
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] section.backdrop-blur-sm,
+:root[data-app-theme='light'] section.backdrop-blur-2xl {
+  background: rgba(255, 255, 255, 0.86) !important;
+  border-color: rgba(16, 38, 27, 0.14) !important;
+  color: #10261b !important;
+  box-shadow: 0 12px 32px rgba(16, 38, 27, 0.1) !important;
+}
+
+:root[data-app-theme='light'] section.backdrop-blur-sm .text-slate-200,
+:root[data-app-theme='light'] section.backdrop-blur-sm .text-slate-300,
+:root[data-app-theme='light'] section.backdrop-blur-2xl .text-slate-200,
+:root[data-app-theme='light'] section.backdrop-blur-2xl .text-slate-300 {
+  color: #334e40 !important;
+}
+
+:root[data-app-theme='light'] section.backdrop-blur-sm .bg-black\/25,
+:root[data-app-theme='light'] section.backdrop-blur-sm .bg-black\/30,
+:root[data-app-theme='light'] section.backdrop-blur-sm .bg-black\/35,
+:root[data-app-theme='light'] section.backdrop-blur-2xl .bg-black\/25,
+:root[data-app-theme='light'] section.backdrop-blur-2xl .bg-black\/30,
+:root[data-app-theme='light'] section.backdrop-blur-2xl .bg-black\/35 {
+  background-color: rgba(16, 38, 27, 0.06) !important;
+  border-color: rgba(16, 38, 27, 0.14) !important;
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell {
+  background: radial-gradient(ellipse at top, #e2efe7 0%, #cde3d7 60%, #b8d7c6 100%) !important;
+}
+
+:root[data-app-theme='amoled'] body {
+  background-color: #000000;
+  color: #f8fafc;
+}
+
+:root[data-app-theme='amoled'] .gs-app-shell,
+:root[data-app-theme='amoled'] .gs-game-shell {
+  background: #000000 !important;
+}
+
+:root[data-app-theme='amoled'] .gs-app-header {
+  background: rgba(0, 0, 0, 0.94) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+:root[data-app-theme='amoled'] section.backdrop-blur-sm,
+:root[data-app-theme='amoled'] section.backdrop-blur-2xl {
+  background: rgba(10, 10, 12, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}

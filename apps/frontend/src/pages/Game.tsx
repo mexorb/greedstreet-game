@@ -2,7 +2,9 @@
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
-import { TAB_CLIENT_ID, openRoomChannel } from '../services/friendLobby';
+import { TAB_CLIENT_ID, openRoomChannel, broadcastRoomMessage } from '../services/friendLobby';
+import { useAppTheme, type AppThemeMode } from '../services/appTheme';
+import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Settings,
@@ -19,6 +21,9 @@ import {
   Plus,
   Minus,
   Palette,
+  Smile,
+  Camera,
+  Trash2,
 } from 'lucide-react';
 import { useGame } from '../hooks/useGame';
 import {
@@ -172,6 +177,16 @@ export function Game() {
   const [flippedDeck, setFlippedDeck] = useState<FlippedBoardCardType | null>(null);
   const [ownedFilter, setOwnedFilter] = useState<'all' | 'buildable' | 'mortgaged'>('all');
   const [feedExpanded, setFeedExpanded] = useState(false);
+  const [appTheme, setAppTheme] = useAppTheme();
+  const [animationsEnabled, setAnimationsEnabled] = useState(
+    () => localStorage.getItem('greedstreet_animations') !== 'false'
+  );
+  const [autoFlipCards, setAutoFlipCards] = useState(
+    () => localStorage.getItem('greedstreet_autoflip') !== 'false'
+  );
+  const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(() => getStoredAvatar());
+  const [activeEmotes, setActiveEmotes] = useState<Record<string, { emoji: string; ts: number }>>({});
+  const [showEmoteBar, setShowEmoteBar] = useState(false);
   const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(20);
   const [timerMaxSeconds, setTimerMaxSeconds] = useState<number>(20);
   const [floatingCashEvents, setFloatingCashEvents] = useState<{ id: string; text: string }[]>([]);
@@ -236,6 +251,20 @@ export function Game() {
       (msg) => {
         if (msg.type === 'STATE_SYNC' && msg.senderTabId !== TAB_CLIENT_ID) {
           applyRemoteGameState(msg.gameState);
+        } else if (msg.type === 'EMOTE') {
+          const ts = msg.ts;
+          setActiveEmotes((curr) => ({
+            ...curr,
+            [msg.playerId]: { emoji: msg.emoji, ts },
+          }));
+          setTimeout(() => {
+            setActiveEmotes((curr) => {
+              if (curr[msg.playerId]?.ts !== ts) return curr;
+              const next = { ...curr };
+              delete next[msg.playerId];
+              return next;
+            });
+          }, 3200);
         }
       },
       {}
@@ -664,6 +693,36 @@ export function Game() {
     [selectedPropertyId]
   );
 
+  const handleSendEmote = (emoji: string) => {
+    if (!gameState) return;
+    const senderPlayer =
+      (roomCode ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID) : undefined) ||
+      (!currentPlayer?.isAI ? currentPlayer : gameState.players.find((p) => !p.isAI)) ||
+      currentPlayer;
+    if (!senderPlayer) return;
+    const ts = Date.now();
+    setActiveEmotes((curr) => ({ ...curr, [senderPlayer.id]: { emoji, ts } }));
+    setTimeout(() => {
+      setActiveEmotes((curr) => {
+        if (curr[senderPlayer.id]?.ts !== ts) return curr;
+        const next = { ...curr };
+        delete next[senderPlayer.id];
+        return next;
+      });
+    }, 3200);
+    if (roomCode) {
+      broadcastRoomMessage(roomCode, {
+        type: 'EMOTE',
+        senderId: TAB_CLIENT_ID,
+        playerId: senderPlayer.id,
+        playerName: senderPlayer.name,
+        emoji,
+        ts,
+      });
+    }
+    setShowEmoteBar(false);
+  };
+
   const handleRollWithSound = () => {
     lastManualRollAtRef.current = Date.now();
     playDiceRollSound(muted);
@@ -838,7 +897,25 @@ export function Game() {
           />
           <div className="relative z-10 flex items-center gap-2.5 pl-1">
             <div className="relative flex-shrink-0">
-              <PlayerAvatar index={themeIdx} isAI={player.isAI} size={40} />
+              {player.avatarUrl ? (
+                <img
+                  src={player.avatarUrl}
+                  alt={player.name}
+                  className="w-10 h-10 rounded-full object-cover border-2 border-white shadow-md"
+                />
+              ) : (
+                <PlayerAvatar index={themeIdx} isAI={player.isAI} size={40} />
+              )}
+              {activeEmotes[player.id] && (
+                <motion.span
+                  key={activeEmotes[player.id].ts}
+                  initial={{ opacity: 0, scale: 0.4, y: 8 }}
+                  animate={{ opacity: 1, scale: 1.25, y: -12 }}
+                  className="absolute -top-3 -right-2 z-20 px-1.5 py-0.5 rounded-full bg-white text-base shadow-lg border border-slate-900"
+                >
+                  {activeEmotes[player.id].emoji}
+                </motion.span>
+              )}
               {isActive && (
                 <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-lime-400 border-2 border-slate-950 shadow-[0_0_8px_#a3e635] animate-pulse" />
               )}
@@ -1326,6 +1403,30 @@ export function Game() {
                 <span>{activeTrade ? 'REVIEW TRADE' : 'TRADE'}</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => setShowEmoteBar((v) => !v)}
+                className={`w-full py-1.5 px-3 rounded-full text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 ${iphoneGlassBtn}`}
+              >
+                <Smile className="w-3.5 h-3.5" />
+                <span>EMOTES</span>
+              </button>
+
+              {showEmoteBar && (
+                <div className="grid grid-cols-5 gap-1 p-2 rounded-2xl bg-black/35 border border-white/20">
+                  {['😂', '🔥', '😎', '😭', '🤝', '💸', '🏠', '👑', '🎲', '😈'].map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => handleSendEmote(em)}
+                      className="text-lg py-1 rounded-xl hover:bg-white/15 active:scale-90 transition-transform"
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {possibleActions.includes('payBail') && (
                 <button
                   type="button"
@@ -1552,6 +1653,13 @@ export function Game() {
       {/* Mobile Bottom Colored Table Actions (< lg, safe-area aware) */}
       <div className="fixed bottom-2 inset-x-2 z-30 lg:hidden pb-[env(safe-area-inset-bottom)]">
         <div className="backdrop-blur-sm bg-slate-900/80 border border-white/30 rounded-full px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_10px_28px_rgba(0,0,0,0.4)] flex items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowEmoteBar((v) => !v)}
+            className="px-3 py-1.5 rounded-full bg-white/15 border border-white/30 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-1"
+          >
+            <Smile className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             onClick={() => setShowBuildModal(true)}
@@ -2016,7 +2124,7 @@ export function Game() {
         )}
       </AnimatePresence>
 
-      {/* Settings Modal */}
+      {/* Settings Modal (Synced with Main Menu Settings + Owner-Only Bankruptcy) */}
       <AnimatePresence>
         {showSettings && (
           <Modal
@@ -2026,36 +2134,186 @@ export function Game() {
             title="Game Settings"
           >
             <div className="space-y-4">
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={!muted}
-                  onChange={(e) => setMuted(!e.target.checked)}
-                  className="w-4 h-4 accent-red-600"
-                />
-                <span className="text-white">Sound Effects</span>
-              </label>
-              <hr className="border-gray-700" />
-              <Button
-                variant="danger"
-                className="w-full"
-                onClick={() => {
-                  declareBankruptcy();
-                  setShowSettings(false);
-                }}
-              >
-                Declare Bankruptcy
-              </Button>
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => {
-                  leaveGame();
-                  navigate('/play');
-                }}
-              >
-                Leave Game
-              </Button>
+              {/* Material You Theme Mode */}
+              <div className="space-y-1.5">
+                <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300 uppercase tracking-wider">
+                  Material You Theme
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'dark', label: 'Dark' },
+                      { id: 'light', label: 'Light' },
+                      { id: 'amoled', label: 'AMOLED' },
+                    ] as { id: AppThemeMode; label: string }[]
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setAppTheme(m.id)}
+                      className={`py-1.5 px-2.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${
+                        appTheme === m.id
+                          ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                          : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Audio & SFX Tests */}
+              <div className="space-y-2 rounded-2xl bg-black/20 border border-white/15 p-3">
+                <label className="flex items-center justify-between cursor-pointer">
+                  <span className="text-sm font-bold text-white">Sound Effects</span>
+                  <input
+                    type="checkbox"
+                    checked={!muted}
+                    onChange={(e) => {
+                      const nextMuted = !e.target.checked;
+                      setMuted(nextMuted);
+                      localStorage.setItem('greedstreet_muted', String(nextMuted));
+                    }}
+                    className="w-4 h-4 accent-emerald-500"
+                  />
+                </label>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => playPropertyNoteSound(muted)}
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-amber-200"
+                  >
+                    Test Note SFX
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => playChanceCardSound(muted)}
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-sky-200"
+                  >
+                    Test Card SFX
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => playTaxSound(muted)}
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-rose-200"
+                  >
+                    Test Tax SFX
+                  </button>
+                </div>
+              </div>
+
+              {/* Gameplay & Visual Toggles */}
+              <div className="grid sm:grid-cols-2 gap-2">
+                <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
+                  <span className="text-xs font-semibold text-slate-200">3D Animations</span>
+                  <input
+                    type="checkbox"
+                    checked={animationsEnabled}
+                    onChange={(e) => {
+                      setAnimationsEnabled(e.target.checked);
+                      localStorage.setItem('greedstreet_animations', String(e.target.checked));
+                    }}
+                    className="w-4 h-4 accent-emerald-500"
+                  />
+                </label>
+                <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
+                  <span className="text-xs font-semibold text-slate-200">Auto-Flip Cards</span>
+                  <input
+                    type="checkbox"
+                    checked={autoFlipCards}
+                    onChange={(e) => {
+                      setAutoFlipCards(e.target.checked);
+                      localStorage.setItem('greedstreet_autoflip', String(e.target.checked));
+                    }}
+                    className="w-4 h-4 accent-emerald-500"
+                  />
+                </label>
+              </div>
+
+              {/* Local Profile Photo */}
+              <div className="flex items-center justify-between gap-2 bg-black/20 border border-white/15 rounded-2xl px-3 py-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-full bg-white/10 border border-amber-300/60 overflow-hidden flex items-center justify-center">
+                    {myAvatarUrl ? (
+                      <img src={myAvatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                    ) : (
+                      <Camera className="w-4 h-4 text-amber-300" />
+                    )}
+                  </div>
+                  <span className="text-xs font-bold text-white">Profile Photo</span>
+                </div>
+                <label className="cursor-pointer px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold text-amber-200">
+                  Upload
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      try {
+                        const compressed = await compressAvatarFile(file);
+                        saveStoredAvatar(compressed);
+                        setMyAvatarUrl(compressed);
+                      } catch {
+                        // ignore invalid file
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+
+              <hr className="border-white/15" />
+
+              {/* Owner-Only Bankruptcy */}
+              {isMyTurn &&
+              !currentPlayer.isAI &&
+              (!roomCode || !currentPlayer.clientId || currentPlayer.clientId === TAB_CLIENT_ID) ? (
+                <Button
+                  variant="danger"
+                  className="w-full"
+                  onClick={() => {
+                    declareBankruptcy();
+                    setShowSettings(false);
+                  }}
+                >
+                  Declare Bankruptcy ({currentPlayer.name})
+                </Button>
+              ) : (
+                <p className="text-[11px] text-center text-slate-400">
+                  Only the active player can declare bankruptcy on their own turn.
+                </p>
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      if (typeof indexedDB !== 'undefined') {
+                        indexedDB.deleteDatabase('monopoly-offline-db');
+                      }
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="flex-1 py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Clear Saves
+                </button>
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => {
+                    leaveGame();
+                    navigate('/play');
+                  }}
+                >
+                  Leave Game
+                </Button>
+              </div>
             </div>
           </Modal>
         )}

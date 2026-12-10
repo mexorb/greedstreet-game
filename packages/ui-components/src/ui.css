@@ -380,6 +380,45 @@
   padding: 20px 22px;
 }
 
+/* Material You Light & AMOLED Modal Surfaces */
+:root[data-app-theme='light'] .modal {
+  background: linear-gradient(160deg, #ffffff 0%, #f1f7f3 60%, #e5f0ea 100%);
+  border: 1.5px solid rgba(16, 38, 27, 0.16);
+  color: #10261b;
+  box-shadow: 0 24px 60px rgba(16, 38, 27, 0.22);
+}
+
+:root[data-app-theme='light'] .modal-header {
+  background: rgba(16, 38, 27, 0.05);
+  border-bottom-color: rgba(16, 38, 27, 0.12);
+}
+
+:root[data-app-theme='light'] .modal-close {
+  background: rgba(16, 38, 27, 0.08);
+  border-color: rgba(16, 38, 27, 0.18);
+  color: #10261b;
+}
+
+:root[data-app-theme='light'] .modal-content .text-white {
+  color: #10261b;
+}
+
+:root[data-app-theme='light'] .modal-content .text-slate-200,
+:root[data-app-theme='light'] .modal-content .text-slate-300 {
+  color: #334e40;
+}
+
+:root[data-app-theme='amoled'] .modal {
+  background: linear-gradient(165deg, #0a0a0c 0%, #000000 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.9);
+}
+
+:root[data-app-theme='amoled'] .modal-header {
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+
 /* Toast */
 .toaster {
   position: fixed;
