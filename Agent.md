@@ -1,6 +1,6 @@
 # GREEDSTREET — Low-Token Developer & AI Guide
 
-> **Architecture**: 100% Browser-Only Monopoly (`React 18 + Vite + Tailwind + Framer Motion + Zustand + IndexedDB`). Zero backend, PostgreSQL, Redis, Docker, or native addons required to build or play.  
+> **Architecture**: 100% Browser-Only GreedStreet (`React 18 + Vite + Tailwind + Framer Motion + Zustand + IndexedDB`). Zero backend, PostgreSQL, Redis, Docker, or native addons required to build or play.  
 > **Keep in sync**: [README.md](./README.md), [ARCHITECTURE.md](./ARCHITECTURE.md), [DEVELOPMENT_GUIDE.md](./DEVELOPMENT_GUIDE.md), [PROJECT_PLAN.md](./PROJECT_PLAN.md), [docs/OFFICIAL_MONOPOLY_RULEBOOK.md](./docs/OFFICIAL_MONOPOLY_RULEBOOK.md).
 
 ---

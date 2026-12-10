@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Bot, User, Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Palette, Check, Users, Copy, Link2, Lock, Unlock, Camera } from 'lucide-react';
 import { Input } from '@monopoly/ui-components';
 import { AIDifficulty, DEFAULT_RULES_CONFIG, WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
@@ -655,32 +655,41 @@ export function Play() {
     });
   };
 
+  const queueMembersRef = useRef<OnlineQueueMember[]>(queueMembers);
+  queueMembersRef.current = queueMembers;
+  const queueAllReady =
+    inOnlineQueue &&
+    queueMembers.length >= 2 &&
+    queueMembers.every((m) => Boolean(m.isReady));
+  const latestQueueReadyAt = queueAllReady
+    ? Math.max(...queueMembers.map((m) => m.readyAt || 0))
+    : 0;
+
   // Auto-start admin-less Online Queue with synchronized 60-second (1-minute) countdown when 2+ players are Ready
   useEffect(() => {
-    if (!inOnlineQueue || queueMembers.length < 2) {
+    if (!queueAllReady) {
       setQueueCountdown(null);
       return;
     }
-    const allReady = queueMembers.every((m) => Boolean(m.isReady));
-    if (!allReady) {
-      setQueueCountdown(null);
-      return;
-    }
-    const syncStartAt =
-      Math.max(...queueMembers.map((m) => m.readyAt || m.updatedAt || Date.now())) + 60_000;
+    const syncStartAt = (latestQueueReadyAt || Date.now()) + 60_000;
     let launched = false;
+    let interval: ReturnType<typeof setInterval> | null = null;
 
     const tick = () => {
       const remaining = Math.max(0, Math.ceil((syncStartAt - Date.now()) / 1000));
       setQueueCountdown(remaining);
       if (remaining === 0 && !launched) {
         launched = true;
-        clearInterval(interval);
+        if (interval) {
+          clearInterval(interval);
+          interval = null;
+        }
+        const membersSnapshot = queueMembersRef.current;
         // Deterministic coordinator (no admin UI) creates the match once for everyone
-        const coordinator = [...queueMembers].sort((a, b) => a.id.localeCompare(b.id))[0];
+        const coordinator = [...membersSnapshot].sort((a, b) => a.id.localeCompare(b.id))[0];
         if (coordinator?.id === TAB_CLIENT_ID) {
           const matchCode = `QM-${generateRoomCode().slice(3)}`;
-          const matchPlayers: LocalPlayerConfig[] = queueMembers.slice(0, 6).map((m) => ({
+          const matchPlayers: LocalPlayerConfig[] = membersSnapshot.slice(0, 6).map((m) => ({
             name: m.name,
             isAI: false,
             color: m.color,
@@ -702,7 +711,7 @@ export function Play() {
                   gameId,
                   roomCode: matchCode,
                   gameState: createdState,
-                  playerIds: queueMembers.slice(0, 6).map((m) => m.id),
+                  playerIds: membersSnapshot.slice(0, 6).map((m) => m.id),
                 }
               : null;
             if (payload && queueSessionRef.current) {
@@ -725,12 +734,14 @@ export function Play() {
       }
     };
 
+    interval = setInterval(tick, 500);
     tick();
-    const interval = setInterval(tick, 500);
-    return () => clearInterval(interval);
+    return () => {
+      if (interval) clearInterval(interval);
+    };
   }, [
-    inOnlineQueue,
-    queueMembers,
+    queueAllReady,
+    latestQueueReadyAt,
     startLocalGame,
     startingMoney,
     freeParkingJackpot,
@@ -853,68 +864,6 @@ export function Play() {
     <div className="relative min-h-[calc(100vh-64px)] py-6 px-4 overflow-hidden">
       <GreedStreetBackdrop />
       <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
-
-      {/* Private Room Password Popup */}
-      {passwordModalRoomCode && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setPasswordModalRoomCode(null)}
-        >
-          <form
-            className="w-full max-w-sm rounded-3xl bg-[#1b223d] border-2 border-amber-300/60 p-5 space-y-3 text-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleJoinFriendRoom(passwordModalRoomCode);
-            }}
-          >
-            <div className="flex items-center gap-2">
-              <Lock className="w-5 h-5 text-amber-300" />
-              <h2 className="font-['Lilita_One',sans-serif] text-xl text-amber-300 tracking-wide">
-                Enter Room Password
-              </h2>
-            </div>
-            <p className="text-xs text-slate-300">
-              Room: <strong className="text-white">{activeRoomMeta?.name || passwordModalRoomCode}</strong> ({passwordModalRoomCode})
-            </p>
-            {roomError && (
-              <p className="text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-400/40 rounded-xl px-3 py-1.5">
-                {roomError}
-              </p>
-            )}
-            <input
-              type="text"
-              value={friendNameInput}
-              onChange={(e) => setFriendNameInput(e.target.value)}
-              placeholder="Your Name (optional)"
-              className="w-full px-3.5 py-2 rounded-full bg-black/35 border border-white/25 text-white text-xs focus:outline-none focus:border-amber-300"
-            />
-            <input
-              type="password"
-              autoFocus
-              value={joinPasswordInput}
-              onChange={(e) => setJoinPasswordInput(e.target.value)}
-              placeholder="Room Password"
-              className="w-full px-3.5 py-2 rounded-full bg-black/35 border border-amber-300/50 text-white text-xs focus:outline-none focus:border-amber-300"
-            />
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setPasswordModalRoomCode(null)}
-                className="px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold text-slate-200"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-green-700"
-              >
-                Join Room
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
 
       <div className="relative z-10 max-w-5xl mx-auto space-y-5">
         <motion.div
@@ -1162,6 +1111,60 @@ export function Play() {
                 {roomError}
               </p>
             )}
+
+            <AnimatePresence initial={false}>
+              {passwordModalRoomCode && (
+                <motion.form
+                  key="inline-room-password"
+                  initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.98 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                  className="bg-black/35 border border-amber-300/55 rounded-2xl p-3 space-y-2 shadow-lg"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleJoinFriendRoom(passwordModalRoomCode);
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                      <Lock className="w-3.5 h-3.5 text-amber-300" />
+                      Password for {activeRoomMeta?.name || passwordModalRoomCode}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPasswordModalRoomCode(null)}
+                      className="text-[11px] font-bold text-slate-300 hover:text-white px-2 py-0.5 rounded-full bg-white/10"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={friendNameInput}
+                      onChange={(e) => setFriendNameInput(e.target.value)}
+                      placeholder="Your Name (optional)"
+                      className="flex-1 min-w-[130px] px-3 py-1.5 rounded-full bg-black/35 border border-white/25 text-white text-xs focus:outline-none focus:border-amber-300"
+                    />
+                    <input
+                      type="password"
+                      autoFocus
+                      value={joinPasswordInput}
+                      onChange={(e) => setJoinPasswordInput(e.target.value)}
+                      placeholder="Room Password"
+                      className="flex-1 min-w-[130px] px-3 py-1.5 rounded-full bg-black/35 border border-amber-300/50 text-white text-xs focus:outline-none focus:border-amber-300"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-green-700 whitespace-nowrap"
+                    >
+                      Join Room
+                    </button>
+                  </div>
+                </motion.form>
+              )}
+            </AnimatePresence>
 
             {!roomCode && showCreateRoom && (
               <div className="bg-black/30 border border-sky-400/35 rounded-2xl p-3 space-y-2.5">

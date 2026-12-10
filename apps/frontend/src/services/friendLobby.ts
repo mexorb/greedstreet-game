@@ -220,8 +220,26 @@ export interface ActiveRoomMatch {
   updatedAt: number;
 }
 
-const ACTIVE_MATCH_TTL_MS = 6 * 60 * 60 * 1000;
+const ACTIVE_MATCH_TTL_MS = 10 * 60 * 1000;
 const ACTIVE_MATCH_INDEX_KEY = 'greedstreet_active_matches_idx';
+
+export function destroyActiveRoomMatch(roomCode: string): void {
+  if (!roomCode) return;
+  try {
+    const clean = cleanTopicCode(roomCode);
+    localStorage.removeItem(`greedstreet_active_match_${clean}`);
+    const idxRaw = localStorage.getItem(ACTIVE_MATCH_INDEX_KEY);
+    if (idxRaw) {
+      const idx = JSON.parse(idxRaw) as ActiveRoomMatch[];
+      localStorage.setItem(
+        ACTIVE_MATCH_INDEX_KEY,
+        JSON.stringify(idx.filter((m) => m.roomCode !== clean))
+      );
+    }
+  } catch {
+    // ignore
+  }
+}
 
 export function saveActiveRoomMatch(roomCode: string, gameId: string, roomName?: string): void {
   if (!roomCode || !gameId) return;

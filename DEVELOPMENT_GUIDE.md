@@ -1,4 +1,4 @@
-# Monopoly Game - Development Setup Guide
+# GREEDSTREET — Development Setup Guide
 
 > **Note (Current Browser-Only Mode)**: `apps/frontend` runs completely in the browser with no Docker, PostgreSQL, or backend server needed! For fast install/dev/test/build steps see [Agent.md](./Agent.md).
 
@@ -175,7 +175,7 @@ pnpm docker:up
 ## Project Structure
 
 ```
-monopoly-game/
+greedstreet-game/
 ├── apps/
 │   ├── frontend/          # React + Vite + Tailwind (THIS GUIDE)
 │   ├── backend/           # Fastify + Prisma + Socket.io (TODO)

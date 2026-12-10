@@ -1,6 +1,6 @@
-# 🎲 GREEDSTREET — Browser Monopoly Game
+# 🎲 GREEDSTREET — Browser Board Game
 
-> **100% Browser-Ready Monopoly**: Play Pass & Play or against dynamic AI opponents across 7 World Editions — no backend server, database, or Docker setup required. See [Agent.md](./Agent.md) for the low-token developer & AI architecture map and [docs/OFFICIAL_MONOPOLY_RULEBOOK.md](./docs/OFFICIAL_MONOPOLY_RULEBOOK.md) for exact rules.
+> **100% Browser-Ready GreedStreet**: Play Online, with Friends, or against dynamic AI opponents across 7 World Editions — no backend server, database, or Docker setup required. See [Agent.md](./Agent.md) for the low-token developer & AI architecture map and [docs/OFFICIAL_MONOPOLY_RULEBOOK.md](./docs/OFFICIAL_MONOPOLY_RULEBOOK.md) for exact rules.
 
 ---
 

@@ -1,4 +1,4 @@
-# Advanced Monopoly Game - Project Plan & Progress Tracker
+# GREEDSTREET — Project Plan & Progress Tracker
 
 > **Last Updated**: 2026-12-09  
 > **Status**: Playable Browser-Only `GREEDSTREET` app complete (`apps/frontend`, `@monopoly/game-engine`, `@monopoly/ui-components`, `@monopoly/shared`). See [Agent.md](./Agent.md) for the low-token code map & build steps!  
@@ -8,7 +8,7 @@
 
 ## 📋 Project Overview
 
-Building an **advanced web-based Monopoly game** with:
+Building an **advanced web-based GreedStreet game** with:
 - Real-time multiplayer with friend lobbies
 - Custom rules/house rules engine
 - AI opponents with difficulty levels
@@ -24,7 +24,7 @@ Building an **advanced web-based Monopoly game** with:
 
 ### Monorepo Structure Created
 ```
-monopoly-game/
+greedstreet-game/
 ├── apps/
 │   ├── frontend/          # React + TypeScript + Vite (TO BE CREATED)
 │   ├── backend/           # Node.js + Fastify + Socket.io (TO BE CREATED)

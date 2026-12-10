@@ -7,6 +7,8 @@ import {
   openRoomChannel,
   broadcastRoomMessage,
   saveActiveRoomMatch,
+  destroyActiveRoomMatch,
+  deleteRoom,
 } from '../services/friendLobby';
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
 import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
@@ -218,6 +220,7 @@ export function Game() {
   const prevChestCountRef = useRef<number | null>(null);
   const lastSeenRentIdRef = useRef<string | null>(null);
   const moveFinishAtRef = useRef<number>(0);
+  const lastPeerSyncAtRef = useRef<number>(Date.now());
   const missedTurnsRef = useRef<Record<string, number>>({});
   const pawnMoveTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const chanceTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -277,11 +280,13 @@ export function Game() {
       roomCode,
       (msg) => {
         if (msg.type === 'STATE_SYNC' && msg.senderTabId !== TAB_CLIENT_ID) {
+          lastPeerSyncAtRef.current = Date.now();
           applyRemoteGameState(msg.gameState);
           if (msg.gameState?.id) {
             saveActiveRoomMatch(roomCode, msg.gameState.id);
           }
         } else if (msg.type === 'SYNC_REQUEST' && msg.senderId !== TAB_CLIENT_ID) {
+          lastPeerSyncAtRef.current = Date.now();
           const latest = useGameStore.getState().gameState;
           if (latest) {
             broadcastRoomMessage(roomCode, {
@@ -319,6 +324,23 @@ export function Game() {
       setActiveRoomCode(null);
     };
   }, [roomCode, setActiveRoomCode, applyRemoteGameState]);
+
+  // Destroy idle multiplayer live match if no other player joins/syncs within 10 minutes
+  useEffect(() => {
+    if (!roomCode || !gameState || gameState.phase === 'gameOver') return;
+    const humanCount = gameState.players.filter((p) => !p.isAI).length;
+    if (humanCount < 2) return;
+    lastPeerSyncAtRef.current = Date.now();
+    const timer = setInterval(() => {
+      if (Date.now() - lastPeerSyncAtRef.current >= 10 * 60 * 1000) {
+        clearInterval(timer);
+        destroyActiveRoomMatch(roomCode);
+        deleteRoom(roomCode);
+        navigate('/play');
+      }
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [roomCode, gameState?.id, gameState?.phase, navigate]);
 
   // 16-second yellow "COLLECT RENT" alert beside the visited property (persists across turn end, turns grey while closing)
   useEffect(() => {

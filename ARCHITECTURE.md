@@ -1,9 +1,9 @@
-# Advanced Monopoly Game - Architecture Document
+# GREEDSTREET — Architecture Document
 
 > **Current Reality**: `apps/frontend` runs **100% browser-only** using `@monopoly/shared`, `@monopoly/game-engine`, `@monopoly/rules-engine`, and `@monopoly/ui-components` with IndexedDB persistence (`apps/backend` and `apps/ai-worker` are unimplemented future blueprints). See [Agent.md](./Agent.md) for the exact live file map.
 
 ## Project Overview
-A web-based, real-time multiplayer Monopoly game with:
+A web-based, real-time multiplayer GreedStreet game with:
 - Real-time multiplayer with friend lobbies
 - Custom rules/house rules engine
 - AI opponents with difficulty levels
@@ -17,7 +17,7 @@ A web-based, real-time multiplayer Monopoly game with:
 
 ### Monorepo Structure (Nx or Turborepo)
 ```
-monopoly-game/
+greedstreet-game/
 ├── apps/
 │   ├── frontend/          # React + TypeScript + Vite
 │   ├── backend/           # Node.js + TypeScript + Fastify
