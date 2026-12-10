@@ -182,7 +182,9 @@ export function Game() {
     propertyId: string;
     boardPosition: number;
     visitorName: string;
+    ownerId: string;
     ownerName: string;
+    ownerIsAI: boolean;
     amount: number;
     isExpiring?: boolean;
   } | null>(null);
@@ -263,7 +265,9 @@ export function Game() {
           propertyId: rentEv.propertyId,
           boardPosition: rentEv.boardPosition,
           visitorName: rentEv.visitorName,
+          ownerId: rentEv.ownerId,
           ownerName: owner?.name ?? 'Owner',
+          ownerIsAI: Boolean(owner?.isAI),
           amount: rentEv.amount,
           isExpiring: false,
         });
@@ -275,6 +279,20 @@ export function Game() {
         playCashChimeSound(muted);
       }, waitMs)
     );
+
+    if (owner?.isAI) {
+      rentTimersRef.current.push(
+        setTimeout(() => {
+          playCashChimeSound(muted);
+          setBoardNotification({
+            id: `rent-collected-${rentEv.id}`,
+            tone: 'chance',
+            text: `${owner.name} collected $${rentEv.amount} rent from ${rentEv.visitorName}!`,
+          });
+          setActiveRentAlert((prev) => (prev && prev.id === rentEv.id ? null : prev));
+        }, waitMs + 2200)
+      );
+    }
 
     rentTimersRef.current.push(
       setTimeout(() => setBoardNotification(null), waitMs + 4200)
@@ -296,8 +314,15 @@ export function Game() {
     );
   }, [gameState?.lastRentEvent?.id, muted]);
 
+  const canCollectActiveRent = Boolean(
+    activeRentAlert &&
+      !activeRentAlert.ownerIsAI &&
+      currentPlayer &&
+      currentPlayer.id === activeRentAlert.ownerId
+  );
+
   const handleCollectRent = () => {
-    if (!activeRentAlert) return;
+    if (!activeRentAlert || !canCollectActiveRent) return;
     playCashChimeSound(muted);
     setBoardNotification({
       id: `rent-collected-${activeRentAlert.id}`,
@@ -323,7 +348,7 @@ export function Game() {
   }, [aiTradeStatusMsg, clearTradeStatus]);
 
   // Phase-specific decreasing timer: 20s to roll, 20s to end turn, 25s to buy/auction property
-  const isAuctionPhase = Boolean(showAuctionModal && activeAuction && !isPawnMoving);
+  const isAuctionPhase = Boolean(gameState?.phase === 'auction' && activeAuction && !isPawnMoving);
   const canRollNow = possibleActions.includes('rollDice');
   const canEndTurnNow = possibleActions.includes('endTurn');
 
@@ -344,12 +369,15 @@ export function Game() {
     return () => clearInterval(interval);
   }, [gameState?.turn, gameState?.currentPlayerIndex, gameState?.phase, isAuctionPhase, isPawnMoving, canRollNow, canEndTurnNow]);
 
-  // Auto-enforce action when timer reaches 0 for human player
+  // Auto-enforce action when timer reaches 0 (including finalizing stalled auctions even if popup was minimized)
   useEffect(() => {
-    if (!gameState || !isMyTurn || currentPlayer?.isAI || isPawnMoving || turnSecondsLeft > 0) return;
+    if (!gameState || isPawnMoving || turnSecondsLeft > 0) return;
     if (isAuctionPhase) {
       passAuction(true);
-    } else if (canRollNow && !diceRolling) {
+      return;
+    }
+    if (!isMyTurn || currentPlayer?.isAI) return;
+    if (canRollNow && !diceRolling) {
       lastManualRollAtRef.current = Date.now();
       playDiceRollSound(muted);
       rollDice();
@@ -654,11 +682,17 @@ export function Game() {
   }
 
   const handleActionClick = (action: string, data?: any) => {
+    const ownedProp =
+      data?.propertyId
+        ? gameState.board.find((p) => p.id === data.propertyId)
+        : undefined;
     switch (action) {
       case 'rollDice':
+        if (!isMyTurn) return;
         handleRollWithSound();
         break;
       case 'buyProperty':
+        if (!isMyTurn) return;
         buyProperty(data.propertyId);
         break;
       case 'bid':
@@ -668,12 +702,15 @@ export function Game() {
         passAuction();
         break;
       case 'payBail':
+        if (!isMyTurn) return;
         payJailBail();
         break;
       case 'useGOOJF':
+        if (!isMyTurn) return;
         useGetOutOfJailFree();
         break;
       case 'endTurn':
+        if (!isMyTurn) return;
         endTurn();
         break;
       case 'inspectCurrentProperty':
@@ -686,15 +723,19 @@ export function Game() {
         }
         break;
       case 'buildHouse':
+        if (!isMyTurn || !ownedProp || ownedProp.ownerId !== currentPlayer.id) return;
         buildHouse(data.propertyId);
         break;
       case 'sellHouse':
+        if (!isMyTurn || !ownedProp || ownedProp.ownerId !== currentPlayer.id) return;
         sellHouse(data.propertyId);
         break;
       case 'mortgageProperty':
+        if (!isMyTurn || !ownedProp || ownedProp.ownerId !== currentPlayer.id) return;
         mortgageProperty(data.propertyId);
         break;
       case 'unmortgageProperty':
+        if (!isMyTurn || !ownedProp || ownedProp.ownerId !== currentPlayer.id) return;
         unmortgageProperty(data.propertyId);
         break;
       case 'acceptTrade':
@@ -1149,16 +1190,17 @@ export function Game() {
                   possibleActions.includes('buyProperty') ||
                   Boolean(
                     currentSpace &&
-                      !currentSpace.ownerId &&
-                      (currentSpace.type === 'street' ||
-                        currentSpace.type === 'railroad' ||
-                        currentSpace.type === 'utility')
+                    !currentSpace.ownerId &&
+                    (currentSpace.type === 'street' ||
+                      currentSpace.type === 'railroad' ||
+                      currentSpace.type === 'utility')
                   ))
               }
               inspectPropertyLabel="CHECK"
               isMyTurn={isMyTurn}
               boardNotification={boardNotification}
               activeRentAlert={activeRentAlert}
+              canCollectRent={canCollectActiveRent}
               onDismissRentAlert={handleCollectRent}
               boardTheme={boardTheme}
             />
@@ -1348,11 +1390,10 @@ export function Game() {
                         key={tab.id}
                         type="button"
                         onClick={() => setOwnedFilter(tab.id)}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${
-                          ownedFilter === tab.id
-                            ? 'bg-amber-300 text-slate-950'
-                            : 'bg-white/10 text-slate-200 hover:bg-white/20'
-                        }`}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition-colors ${ownedFilter === tab.id
+                          ? 'bg-amber-300 text-slate-950'
+                          : 'bg-white/10 text-slate-200 hover:bg-white/20'
+                          }`}
                       >
                         {tab.label}
                       </button>
@@ -1366,136 +1407,136 @@ export function Game() {
                         return true;
                       })
                       .map((prop) => {
-                    const cardColor = prop.group ? GROUP_BADGE_COLORS[prop.group] : '#475569';
-                    const useDarkText = prop.group ? GROUP_LIGHT_TEXT_SETS.has(prop.group) : false;
-                    const isSelected = selectedPropertyId === prop.id;
-                    const currentRent = prop.isMortgaged
-                      ? 0
-                      : prop.rent[prop.houses] ?? prop.rent[0] ?? 0;
-                    const visitors = gameState.players.filter(
-                      (p) =>
-                        !p.isBankrupt &&
-                        p.id !== prop.ownerId &&
-                        (animatedPositions[p.id] ?? p.position) === prop.boardPosition
-                    );
-                    const isRecentRent = activeRentAlert?.propertyId === prop.id;
-                    const visitorLabel =
-                      visitors.length > 0
-                        ? visitors.map((v) => v.name).join(', ')
-                        : activeRentAlert?.visitorName;
+                        const cardColor = prop.group ? GROUP_BADGE_COLORS[prop.group] : '#475569';
+                        const useDarkText = prop.group ? GROUP_LIGHT_TEXT_SETS.has(prop.group) : false;
+                        const isSelected = selectedPropertyId === prop.id;
+                        const currentRent = prop.isMortgaged
+                          ? 0
+                          : prop.rent[prop.houses] ?? prop.rent[0] ?? 0;
+                        const visitors = gameState.players.filter(
+                          (p) =>
+                            !p.isBankrupt &&
+                            p.id !== prop.ownerId &&
+                            (animatedPositions[p.id] ?? p.position) === prop.boardPosition
+                        );
+                        const isRecentRent = activeRentAlert?.propertyId === prop.id;
+                        const visitorLabel =
+                          visitors.length > 0
+                            ? visitors.map((v) => v.name).join(', ')
+                            : activeRentAlert?.visitorName;
 
-                    if (uiProfile !== 'classic') {
-                      return (
-                        <motion.button
-                          key={prop.id}
-                          type="button"
-                          whileHover={{ scale: 1.02, y: -1 }}
-                          whileTap={{ scale: 0.98 }}
-                          transition={{ duration: 0.18 }}
-                          onClick={() => handlePropertyClick(prop)}
-                          className={`w-full rounded-xl overflow-hidden text-left border-2 transition-all shadow-md ${isSelected
-                            ? 'border-amber-300 ring-2 ring-amber-300/70'
-                            : 'border-slate-950/85'
-                            } ${prop.isMortgaged ? 'opacity-65 grayscale' : ''}`}
-                        >
-                          <div
+                        if (uiProfile !== 'classic') {
+                          return (
+                            <motion.button
+                              key={prop.id}
+                              type="button"
+                              whileHover={{ scale: 1.02, y: -1 }}
+                              whileTap={{ scale: 0.98 }}
+                              transition={{ duration: 0.18 }}
+                              onClick={() => handlePropertyClick(prop)}
+                              className={`w-full rounded-xl overflow-hidden text-left border-2 transition-all shadow-md ${isSelected
+                                ? 'border-amber-300 ring-2 ring-amber-300/70'
+                                : 'border-slate-950/85'
+                                } ${prop.isMortgaged ? 'opacity-65 grayscale' : ''}`}
+                            >
+                              <div
+                                style={{ backgroundColor: cardColor }}
+                                className={`relative px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b-2 border-slate-950/85 ${useDarkText ? 'text-slate-950' : 'text-white'
+                                  }`}
+                              >
+                                <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
+                                <span className="relative z-10 font-['Fredoka',sans-serif] text-xs font-bold truncate drop-shadow-sm">
+                                  {prop.name}
+                                </span>
+                                {prop.houses > 0 && (
+                                  <span className="relative z-10 inline-flex items-center gap-0.5 flex-shrink-0">
+                                    {prop.houses === 5 ? (
+                                      <MiniHotel3D size={13} />
+                                    ) : (
+                                      Array.from({ length: prop.houses }, (_, idx) => (
+                                        <MiniHouse3D key={idx} size={11} />
+                                      ))
+                                    )}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="bg-[#fffdf5] text-slate-950 px-2.5 py-1.5">
+                                <div className="flex items-center justify-between text-[10px] font-extrabold">
+                                  <span className="text-slate-600">DEED {formatMoney(prop.price)}</span>
+                                  <span className={prop.isMortgaged ? 'text-rose-600' : 'text-emerald-700'}>
+                                    {prop.isMortgaged
+                                      ? 'MORTGAGED'
+                                      : currentRent > 0
+                                        ? `RENT ${formatMoney(currentRent)}`
+                                        : 'RAIL / UTIL'}
+                                  </span>
+                                </div>
+                                {(visitors.length > 0 || isRecentRent) && (
+                                  <div className="mt-1 px-2 py-0.5 rounded-full bg-amber-300 border border-slate-950/30 text-slate-950 text-[9px] font-black flex items-center justify-between gap-1">
+                                    <span className="truncate">Visitor: {visitorLabel}</span>
+                                    {isRecentRent && <span>+{formatMoney(activeRentAlert.amount)}</span>}
+                                  </div>
+                                )}
+                              </div>
+                            </motion.button>
+                          );
+                        }
+
+                        return (
+                          <motion.button
+                            key={prop.id}
+                            type="button"
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ rotateY: 180 }}
+                            transition={{ duration: 0.25 }}
+                            onClick={() => handlePropertyClick(prop)}
                             style={{ backgroundColor: cardColor }}
-                            className={`relative px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b-2 border-slate-950/85 ${useDarkText ? 'text-slate-950' : 'text-white'
+                            className={`relative overflow-hidden w-full rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-left border transition-all shadow-md ${isSelected
+                              ? 'border-white ring-2 ring-amber-300'
+                              : 'border-white/40'
+                              } ${useDarkText ? 'text-slate-950' : 'text-white'} ${prop.isMortgaged ? 'opacity-60 grayscale' : ''
                               }`}
                           >
-                            <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
-                            <span className="relative z-10 font-['Fredoka',sans-serif] text-xs font-bold truncate drop-shadow-sm">
-                              {prop.name}
-                            </span>
-                            {prop.houses > 0 && (
-                              <span className="relative z-10 inline-flex items-center gap-0.5 flex-shrink-0">
-                                {prop.houses === 5 ? (
-                                  <MiniHotel3D size={13} />
-                                ) : (
-                                  Array.from({ length: prop.houses }, (_, idx) => (
-                                    <MiniHouse3D key={idx} size={11} />
-                                  ))
+                            <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
+                            <div className="relative z-10 min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <p className="text-xs font-extrabold truncate">
+                                  {prop.name}
+                                </p>
+                                {prop.houses > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 flex-shrink-0">
+                                    {prop.houses === 5 ? (
+                                      <MiniHotel3D size={13} />
+                                    ) : (
+                                      Array.from({ length: prop.houses }, (_, idx) => (
+                                        <MiniHouse3D key={idx} size={11} />
+                                      ))
+                                    )}
+                                  </span>
                                 )}
-                              </span>
-                            )}
-                          </div>
-                          <div className="bg-[#fffdf5] text-slate-950 px-2.5 py-1.5">
-                            <div className="flex items-center justify-between text-[10px] font-extrabold">
-                              <span className="text-slate-600">DEED {formatMoney(prop.price)}</span>
-                              <span className={prop.isMortgaged ? 'text-rose-600' : 'text-emerald-700'}>
-                                {prop.isMortgaged
-                                  ? 'MORTGAGED'
-                                  : currentRent > 0
-                                    ? `RENT ${formatMoney(currentRent)}`
-                                    : 'RAIL / UTIL'}
-                              </span>
-                            </div>
-                            {(visitors.length > 0 || isRecentRent) && (
-                              <div className="mt-1 px-2 py-0.5 rounded-full bg-amber-300 border border-slate-950/30 text-slate-950 text-[9px] font-black flex items-center justify-between gap-1">
-                                <span className="truncate">Visitor: {visitorLabel}</span>
-                                {isRecentRent && <span>+{formatMoney(activeRentAlert.amount)}</span>}
                               </div>
-                            )}
-                          </div>
-                        </motion.button>
-                      );
-                    }
-
-                    return (
-                      <motion.button
-                        key={prop.id}
-                        type="button"
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ rotateY: 180 }}
-                        transition={{ duration: 0.25 }}
-                        onClick={() => handlePropertyClick(prop)}
-                        style={{ backgroundColor: cardColor }}
-                        className={`relative overflow-hidden w-full rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-left border transition-all shadow-md ${isSelected
-                          ? 'border-white ring-2 ring-amber-300'
-                          : 'border-white/40'
-                          } ${useDarkText ? 'text-slate-950' : 'text-white'} ${prop.isMortgaged ? 'opacity-60 grayscale' : ''
-                          }`}
-                      >
-                        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
-                        <div className="relative z-10 min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-1">
-                            <p className="text-xs font-extrabold truncate">
-                              {prop.name}
-                            </p>
-                            {prop.houses > 0 && (
-                              <span className="inline-flex items-center gap-0.5 flex-shrink-0">
-                                {prop.houses === 5 ? (
-                                  <MiniHotel3D size={13} />
-                                ) : (
-                                  Array.from({ length: prop.houses }, (_, idx) => (
-                                    <MiniHouse3D key={idx} size={11} />
-                                  ))
-                                )}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center justify-between text-[10px] font-bold opacity-90 mt-0.5">
-                            <span>Value {formatMoney(prop.price)}</span>
-                            <span>
-                              {prop.isMortgaged
-                                ? 'MORTGAGED'
-                                : currentRent > 0
-                                  ? `Rent ${formatMoney(currentRent)}`
-                                  : 'Utility / Rail'}
-                            </span>
-                          </div>
-                          {(visitors.length > 0 || isRecentRent) && (
-                            <div className="mt-1 px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black flex items-center justify-between gap-1 shadow">
-                              <span className="truncate">Visitor: {visitorLabel}</span>
-                              {isRecentRent && (
-                                <span>+{formatMoney(activeRentAlert.amount)}</span>
+                              <div className="flex items-center justify-between text-[10px] font-bold opacity-90 mt-0.5">
+                                <span>Value {formatMoney(prop.price)}</span>
+                                <span>
+                                  {prop.isMortgaged
+                                    ? 'MORTGAGED'
+                                    : currentRent > 0
+                                      ? `Rent ${formatMoney(currentRent)}`
+                                      : 'Utility / Rail'}
+                                </span>
+                              </div>
+                              {(visitors.length > 0 || isRecentRent) && (
+                                <div className="mt-1 px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black flex items-center justify-between gap-1 shadow">
+                                  <span className="truncate">Visitor: {visitorLabel}</span>
+                                  {isRecentRent && (
+                                    <span>+{formatMoney(activeRentAlert.amount)}</span>
+                                  )}
+                                </div>
                               )}
                             </div>
-                          )}
-                        </div>
-                      </motion.button>
-                    );
-                  })}
+                          </motion.button>
+                        );
+                      })}
                   </div>
                 </>
               )}

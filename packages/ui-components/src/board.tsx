@@ -145,6 +145,7 @@ interface BoardProps {
     amount: number;
     isExpiring?: boolean;
   } | null;
+  canCollectRent?: boolean;
   onDismissRentAlert?: () => void;
   boardTheme?: BoardThemeId;
 }
@@ -594,6 +595,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
   isMyTurn = true,
   boardNotification = null,
   activeRentAlert = null,
+  canCollectRent = true,
   onDismissRentAlert,
   boardTheme = 'mint-classic',
 }) => {
@@ -966,16 +968,27 @@ export const Board: React.FC<BoardProps> = React.memo(({
               <motion.button
                 key={activeRentAlert.id}
                 type="button"
-                onClick={() => onDismissRentAlert?.()}
+                disabled={!canCollectRent}
+                onClick={() => {
+                  if (canCollectRent) onDismissRentAlert?.();
+                }}
                 style={{ left: `${inwardX}%`, top: `${inwardY}%` }}
-                className={`board-rent-popup ${activeRentAlert.isExpiring ? 'is-expiring' : ''}`}
+                className={`board-rent-popup ${activeRentAlert.isExpiring ? 'is-expiring' : ''} ${
+                  !canCollectRent ? 'is-locked' : ''
+                }`}
                 initial={{ opacity: 0, scale: 0.65, y: 8 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={{ opacity: 0, y: 28, scale: 0.68, rotate: [0, -10, 12, -8, 14] }}
                 transition={{ duration: 0.42, ease: 'easeIn' }}
-                title="Click to collect rent"
+                title={
+                  canCollectRent
+                    ? 'Click to collect rent'
+                    : `Only ${activeRentAlert.ownerName} can collect this rent`
+                }
               >
-                <span className="board-rent-popup-tag">COLLECT RENT</span>
+                <span className="board-rent-popup-tag">
+                  {canCollectRent ? 'COLLECT RENT' : `${activeRentAlert.ownerName.toUpperCase()}'S RENT`}
+                </span>
                 <span className="board-rent-popup-detail">
                   +{formatMoney(activeRentAlert.amount)} • {activeRentAlert.visitorName}
                 </span>

@@ -235,8 +235,8 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
             </div>
 
             {humanBidder && !humanPassed && humanBidder.id !== activeAuction.currentBidderId && (
-              <div className="grid grid-cols-4 gap-1.5">
-                {[10, 25, 50, 100].map((inc) => {
+              <div className="grid grid-cols-4 gap-2">
+                {[10, 20, 50, 100].map((inc) => {
                   const targetAmt = activeAuction.currentBid + inc;
                   return (
                     <button
@@ -244,10 +244,12 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                       type="button"
                       disabled={humanBidder.money < targetAmt}
                       onClick={() => onAuctionBid(activeAuction.id, targetAmt, humanBidder.id)}
-                      className="py-1.5 px-1 rounded-full bg-sky-500/25 hover:bg-sky-500/45 active:scale-95 disabled:opacity-40 border border-sky-300/50 text-sky-100 text-[11px] font-extrabold transition-all"
+                      className="py-2 px-1.5 rounded-2xl bg-gradient-to-b from-sky-400/35 to-blue-600/35 hover:from-sky-400/55 hover:to-blue-600/55 active:scale-95 disabled:opacity-40 border border-sky-300/60 text-white shadow-md transition-all"
                     >
-                      +${inc}
-                      <span className="block text-[9px] text-sky-200/80 font-bold">
+                      <span className="block font-['Lilita_One',sans-serif] text-lg sm:text-xl leading-none text-amber-300 drop-shadow">
+                        +{inc}
+                      </span>
+                      <span className="block text-[10px] text-sky-100/90 font-extrabold mt-0.5">
                         {formatMoney(targetAmt)}
                       </span>
                     </button>
