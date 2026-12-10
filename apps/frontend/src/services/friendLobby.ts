@@ -16,6 +16,8 @@ export interface RoomMeta {
   visibility: 'public' | 'private';
   password?: string;
   hostName: string;
+  hostClientId?: string;
+  playerCount?: number;
   createdAt: number;
 }
 
@@ -72,10 +74,14 @@ function getOrCreateTabClientId(): string {
       : `tab-${Math.random().toString(36).slice(2, 10)}`;
   if (typeof window === 'undefined') return fallback;
   try {
-    const existing = window.sessionStorage.getItem('greedstreet_client_id');
-    if (existing) return existing;
-    window.sessionStorage.setItem('greedstreet_client_id', fallback);
-    return fallback;
+    // Persist across refreshes & new tabs on the same browser so Admin never loses ownership
+    const existingLocal = window.localStorage.getItem('greedstreet_device_id');
+    if (existingLocal) return existingLocal;
+    const existingSession = window.sessionStorage.getItem('greedstreet_client_id');
+    const chosen = existingSession || fallback;
+    window.localStorage.setItem('greedstreet_device_id', chosen);
+    window.sessionStorage.setItem('greedstreet_client_id', chosen);
+    return chosen;
   } catch {
     return fallback;
   }
@@ -86,11 +92,11 @@ export const TAB_CLIENT_ID = getOrCreateTabClientId();
 export function markRoomHost(roomCode: string, host: boolean): void {
   if (typeof window === 'undefined') return;
   try {
-    const raw = window.sessionStorage.getItem('greedstreet_host_rooms');
+    const raw = window.localStorage.getItem('greedstreet_host_rooms');
     const set = new Set<string>(raw ? (JSON.parse(raw) as string[]) : []);
     if (host) set.add(roomCode);
     else set.delete(roomCode);
-    window.sessionStorage.setItem('greedstreet_host_rooms', JSON.stringify(Array.from(set)));
+    window.localStorage.setItem('greedstreet_host_rooms', JSON.stringify(Array.from(set)));
   } catch {
     // ignore storage errors
   }
@@ -180,13 +186,75 @@ function rememberEnvelope(id: string): boolean {
   return true;
 }
 
+function publicRoomTopic(roomCode: string): string {
+  return `greedstreet/v1/public-rooms/${cleanTopicCode(roomCode)}`;
+}
+
+export function subscribePublicRooms(onRoomsChange: (rooms: RoomMeta[]) => void): () => void {
+  if (typeof window === 'undefined' || typeof WebSocket === 'undefined') {
+    return () => {};
+  }
+  const byCode = new Map<string, RoomMeta>();
+  for (const local of listRooms().filter((r) => r.visibility === 'public')) {
+    byCode.set(local.code, local);
+  }
+  onRoomsChange(Array.from(byCode.values()));
+
+  const client = mqtt.connect(MQTT_BROKERS[0], {
+    clientId: `gs-dir-${TAB_CLIENT_ID.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
+    clean: true,
+    connectTimeout: 5000,
+    reconnectPeriod: 4000,
+  });
+
+  client.on('connect', () => {
+    client.subscribe('greedstreet/v1/public-rooms/+', { qos: 0 });
+  });
+
+  client.on('message', (topic, rawPayload) => {
+    const code = topic.split('/').pop() || '';
+    const text = rawPayload.toString().trim();
+    if (!text) {
+      byCode.delete(code);
+      onRoomsChange(
+        Array.from(byCode.values()).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+      );
+      return;
+    }
+    try {
+      const meta = JSON.parse(text) as RoomMeta;
+      if (!meta?.code || meta.visibility !== 'public') return;
+      // Ignore stale directory entries older than 3 hours
+      if (Date.now() - (meta.createdAt ?? 0) > 3 * 60 * 60 * 1000) return;
+      byCode.set(meta.code, meta);
+      onRoomsChange(
+        Array.from(byCode.values()).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+      );
+    } catch {
+      // ignore malformed directory entry
+    }
+  });
+
+  return () => {
+    try {
+      client.end(true);
+    } catch {
+      // ignore
+    }
+  };
+}
+
 export function isLocalRoomHost(roomCode: string): boolean {
+  const meta = loadRoomMeta(roomCode);
+  if (meta?.hostClientId && meta.hostClientId === TAB_CLIENT_ID) {
+    return true;
+  }
   if (activeRoomSession && activeRoomSession.roomCode === roomCode) {
     return activeRoomSession.isHost;
   }
   if (typeof window !== 'undefined') {
     try {
-      const raw = window.sessionStorage.getItem('greedstreet_host_rooms');
+      const raw = window.localStorage.getItem('greedstreet_host_rooms');
       if (raw && (JSON.parse(raw) as string[]).includes(roomCode)) {
         return true;
       }
@@ -217,11 +285,18 @@ function publishRetainedSnapshot(roomCode: string, client: MqttClient): void {
   const roster = loadRoomRoster(roomCode);
   if (!meta && roster.length === 0) return;
   const safeMeta: RoomMeta | undefined = meta
-    ? { ...meta, password: meta.visibility === 'private' ? '***' : undefined }
+    ? {
+        ...meta,
+        password: meta.visibility === 'private' ? '***' : undefined,
+        playerCount: roster.length || 1,
+      }
     : undefined;
   const snap: RoomSnapshot = { meta: safeMeta, members: roster };
   try {
     client.publish(snapshotTopic(roomCode), JSON.stringify(snap), { retain: true, qos: 0 });
+    if (safeMeta?.visibility === 'public') {
+      client.publish(publicRoomTopic(roomCode), JSON.stringify(safeMeta), { retain: true, qos: 0 });
+    }
   } catch {
     // ignore
   }
@@ -417,12 +492,23 @@ export function openRoomChannel(
   };
 }
 
+export function unpublishPublicRoom(roomCode: string): void {
+  if (activeRoomSession?.roomCode === roomCode && activeRoomSession.client?.connected) {
+    try {
+      activeRoomSession.client.publish(publicRoomTopic(roomCode), '', { retain: true, qos: 0 });
+    } catch {
+      // ignore
+    }
+  }
+}
+
 export function deleteRoom(roomCode: string): void {
   markRoomHost(roomCode, false);
-  // Wipe retained snapshot on broker before sending ROOM_CLOSED
+  // Wipe retained snapshot & public directory entry on broker before sending ROOM_CLOSED
   if (activeRoomSession?.roomCode === roomCode && activeRoomSession.client?.connected) {
     try {
       activeRoomSession.client.publish(snapshotTopic(roomCode), '', { retain: true, qos: 0 });
+      activeRoomSession.client.publish(publicRoomTopic(roomCode), '', { retain: true, qos: 0 });
     } catch {
       // ignore
     }

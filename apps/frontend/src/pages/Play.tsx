@@ -22,6 +22,8 @@ import {
   closeRoomChannel,
   markRoomHost,
   isLocalRoomHost,
+  subscribePublicRooms,
+  unpublishPublicRoom,
   broadcastRoomMessage,
   deleteRoom,
   type FriendLobbyMember,
@@ -50,6 +52,7 @@ export function Play() {
   );
   const [peerStatus, setPeerStatus] = useState<'connecting' | 'ready' | 'error'>('connecting');
   const [myReady, setMyReady] = useState<boolean>(false);
+  const [autoStartSeconds, setAutoStartSeconds] = useState<number | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [showCreateRoom, setShowCreateRoom] = useState<boolean>(false);
   const [roomVisibility, setRoomVisibility] = useState<'public' | 'private'>('public');
@@ -137,6 +140,14 @@ export function Play() {
     setPlayers(players.map((p, i) => (i === index ? { ...p, ...patch } : p)));
   };
 
+  // Subscribe to global live Open Public Rooms directory
+  useEffect(() => {
+    const unsub = subscribePublicRooms((rooms) => {
+      setPublicRooms(rooms);
+    });
+    return unsub;
+  }, []);
+
   // Subscribe to live friend room updates when a room code is active
   useEffect(() => {
     if (!roomCode) return;
@@ -148,6 +159,11 @@ export function Play() {
         if (msg.type === 'ROOM_META') {
           saveRoomMeta(msg.meta);
           setRemoteRoomMeta(msg.meta);
+          if (msg.meta.hostClientId === TAB_CLIENT_ID) {
+            markRoomHost(roomCode, true);
+            setIsHost(true);
+            setJoinedRoom(true);
+          }
           setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
         } else if (msg.type === 'LOBBY_ROSTER') {
           setRoomMembers(msg.members);
@@ -308,6 +324,8 @@ export function Play() {
       visibility: roomVisibility,
       password: roomVisibility === 'private' ? newRoomPassword.trim() : undefined,
       hostName,
+      hostClientId: TAB_CLIENT_ID,
+      playerCount: 1,
       createdAt: Date.now(),
     };
     saveRoomMeta(meta);
@@ -425,6 +443,50 @@ export function Play() {
     setRoomError(null);
   };
 
+  const handleQuickOnlineMatch = () => {
+    setRoomError(null);
+    const openMatch = publicRooms.find(
+      (r) => r.visibility === 'public' && (r.playerCount ?? 1) < 6 && r.hostClientId !== TAB_CLIENT_ID
+    );
+    if (openMatch) {
+      handleJoinFriendRoom(openMatch.code);
+      return;
+    }
+    // No open online room found — create a public online table automatically
+    const code = generateRoomCode();
+    const hostName = players[0]?.name?.trim() || user?.username || 'Host Player';
+    const meta: RoomMeta = {
+      code,
+      name: `${hostName}'s Online Match`,
+      visibility: 'public',
+      hostName,
+      hostClientId: TAB_CLIENT_ID,
+      playerCount: 1,
+      createdAt: Date.now(),
+    };
+    saveRoomMeta(meta);
+    const hostMember: FriendLobbyMember = {
+      id: TAB_CLIENT_ID,
+      name: hostName,
+      color: players[0]?.color || '#10B981',
+      isHost: true,
+      isReady: true,
+      joinedAt: Date.now(),
+    };
+    const nextRoster = [hostMember];
+    markRoomHost(code, true);
+    setRoomCode(code);
+    setJoinCodeInput(code);
+    setIsHost(true);
+    setMyReady(true);
+    setJoinedRoom(true);
+    setShowCreateRoom(false);
+    setRoomMembers(nextRoster);
+    saveRoomRoster(code, nextRoster);
+    setSearchParams({ room: code });
+    broadcastRoomMessage(code, { type: 'LOBBY_ROSTER', members: nextRoster });
+  };
+
   const handleToggleReady = () => {
     if (!roomCode || isHost) return;
     const nextReady = !myReady;
@@ -442,6 +504,7 @@ export function Play() {
   const handleStart = async () => {
     let finalPlayers = players;
     if (roomCode && roomMembers.length > 0) {
+      unpublishPublicRoom(roomCode);
       const friendHumans: LocalPlayerConfig[] = roomMembers.map((m) => ({
         name: m.name,
         isAI: false,
@@ -488,6 +551,34 @@ export function Play() {
 
     navigate(`/game/${gameId}`);
   };
+
+  // Auto-start 3s countdown when ALL human players in a multiplayer room (2+) are Ready
+  useEffect(() => {
+    if (!roomCode || roomMembers.length < 2) {
+      setAutoStartSeconds(null);
+      return;
+    }
+    const allReady = roomMembers.every((m) => Boolean(m.isReady));
+    if (!allReady) {
+      setAutoStartSeconds(null);
+      return;
+    }
+    setAutoStartSeconds(3);
+    const interval = setInterval(() => {
+      setAutoStartSeconds((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          clearInterval(interval);
+          if (isHost) {
+            void handleStart();
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [roomCode, roomMembers, isHost]);
 
   return (
     <div className="relative min-h-[calc(100vh-64px)] py-6 px-4 overflow-hidden">
@@ -562,17 +653,27 @@ export function Play() {
                 </h2>
               </div>
               {!roomCode ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRoomError(null);
-                    setShowCreateRoom((prev) => !prev);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-sky-400 to-blue-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-blue-700 shadow hover:brightness-105 whitespace-nowrap"
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  {showCreateRoom ? 'Close' : 'Create Room'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleQuickOnlineMatch}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-green-700 shadow hover:brightness-105 whitespace-nowrap"
+                  >
+                    <Globe2 className="w-3.5 h-3.5" />
+                    Quick Online Match
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoomError(null);
+                      setShowCreateRoom((prev) => !prev);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-sky-400 to-blue-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-blue-700 shadow hover:brightness-105 whitespace-nowrap"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    {showCreateRoom ? 'Close' : 'Create Room'}
+                  </button>
+                </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -723,7 +824,7 @@ export function Play() {
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/40 text-[11px] font-bold text-emerald-200"
                       >
                         <Unlock className="w-3 h-3" />
-                        {rm.name} ({rm.code})
+                        {rm.name} ({rm.code}) • {rm.playerCount ?? 1}/6
                       </button>
                     ))}
                   </div>
@@ -819,8 +920,13 @@ export function Play() {
                         : 'Connecting Relay...'}
                   </span>
                 </div>
+                {autoStartSeconds !== null && autoStartSeconds > 0 && (
+                  <div className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-extrabold text-center animate-pulse">
+                    All players ready! Starting match in {autoStartSeconds}s...
+                  </div>
+                )}
                 <p className="text-[10px] text-slate-400">
-                  Friends opening your share link in another tab/window sync live into this lobby and game.
+                  Share the link for Private/Public rooms, or click Quick Online Match to play worldwide. Game auto-starts when all joined players are Ready.
                 </p>
               </div>
             )}
@@ -847,7 +953,35 @@ export function Play() {
                 const activeHex =
                   player.color || DEFAULT_PLAYER_COLORS[index % DEFAULT_PLAYER_COLORS.length];
                 const isPickerOpen = openColorPickerIdx === index;
-                return (
+                // Auto-start 3s countdown when ALL human players in a multiplayer room (2+) are Ready
+  useEffect(() => {
+    if (!roomCode || roomMembers.length < 2) {
+      setAutoStartSeconds(null);
+      return;
+    }
+    const allReady = roomMembers.every((m) => Boolean(m.isReady));
+    if (!allReady) {
+      setAutoStartSeconds(null);
+      return;
+    }
+    setAutoStartSeconds(3);
+    const interval = setInterval(() => {
+      setAutoStartSeconds((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          clearInterval(interval);
+          if (isHost) {
+            void handleStart();
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [roomCode, roomMembers, isHost]);
+
+  return (
                 <div
                   key={index}
                   className="relative flex flex-wrap items-center gap-2 p-2.5 bg-black/25 border border-white/15 rounded-2xl"
@@ -883,7 +1017,35 @@ export function Play() {
                           const takenBy = players.find(
                             (p, pi) => pi !== index && p.color?.toLowerCase() === swatch.hex.toLowerCase()
                           );
-                          return (
+                          // Auto-start 3s countdown when ALL human players in a multiplayer room (2+) are Ready
+  useEffect(() => {
+    if (!roomCode || roomMembers.length < 2) {
+      setAutoStartSeconds(null);
+      return;
+    }
+    const allReady = roomMembers.every((m) => Boolean(m.isReady));
+    if (!allReady) {
+      setAutoStartSeconds(null);
+      return;
+    }
+    setAutoStartSeconds(3);
+    const interval = setInterval(() => {
+      setAutoStartSeconds((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          clearInterval(interval);
+          if (isHost) {
+            void handleStart();
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [roomCode, roomMembers, isHost]);
+
+  return (
                             <button
                               key={swatch.hex}
                               type="button"
@@ -923,7 +1085,35 @@ export function Play() {
                     const memberInfo = roomCode
                       ? roomMembers.find((m) => m.id === player.clientId)
                       : undefined;
-                    return (
+                    // Auto-start 3s countdown when ALL human players in a multiplayer room (2+) are Ready
+  useEffect(() => {
+    if (!roomCode || roomMembers.length < 2) {
+      setAutoStartSeconds(null);
+      return;
+    }
+    const allReady = roomMembers.every((m) => Boolean(m.isReady));
+    if (!allReady) {
+      setAutoStartSeconds(null);
+      return;
+    }
+    setAutoStartSeconds(3);
+    const interval = setInterval(() => {
+      setAutoStartSeconds((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          clearInterval(interval);
+          if (isHost) {
+            void handleStart();
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [roomCode, roomMembers, isHost]);
+
+  return (
                       <div className="flex-1 min-w-[130px] flex items-center gap-1.5">
                         <Input
                           value={player.name}
