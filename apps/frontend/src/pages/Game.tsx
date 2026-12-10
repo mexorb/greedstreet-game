@@ -878,7 +878,7 @@ export function Game() {
         endTurn();
         break;
       case 'inspectCurrentProperty':
-        if (gameState.phase === 'auction' && activeAuction) {
+        if (activeAuction || possibleActions.includes('buyProperty')) {
           setShowAuctionModal(true);
         } else if (currentSpace) {
           playPropertyNoteSound(muted);
@@ -914,9 +914,8 @@ export function Game() {
   const handlePropertyClick = (property: any) => {
     playPropertyNoteSound(muted);
     if (
-      gameState.phase === 'auction' &&
-      activeAuction &&
-      activeAuction.propertyId === property.id
+      (activeAuction && activeAuction.propertyId === property.id) ||
+      (possibleActions.includes('buyProperty') && currentSpace?.id === property.id)
     ) {
       setShowAuctionModal(true);
       return;
@@ -1242,7 +1241,7 @@ export function Game() {
   };
 
   return (
-    <div className="min-h-screen bg-[#16192b] text-white relative overflow-x-hidden pb-16 lg:pb-1">
+    <div className="min-h-screen bg-transparent text-white relative overflow-x-hidden pb-16 lg:pb-1">
       {/* Main Full-Screen 16:9 3-Column Layout (Board Maximized to Full Viewport Height) */}
       <main className="relative z-10 max-w-[1640px] mx-auto px-2 sm:px-3 py-2">
         {gameState.phase === 'gameOver' && (
@@ -1453,20 +1452,22 @@ export function Game() {
               canEndTurn={possibleActions.includes('endTurn') && !isPawnMoving}
               canInspectProperty={
                 !isPawnMoving &&
-                !possibleActions.includes('rollDice') &&
                 !showPropertyDetail &&
                 !showAuctionModal &&
-                ((gameState.phase === 'auction' && Boolean(activeAuction)) ||
-                  possibleActions.includes('buyProperty') ||
-                  Boolean(
-                    currentSpace &&
-                    !currentSpace.ownerId &&
-                    (currentSpace.type === 'street' ||
-                      currentSpace.type === 'railroad' ||
-                      currentSpace.type === 'utility')
-                  ))
+                ((auctionOpenBidding && Boolean(activeAuction)) ||
+                  (isMyTurn &&
+                    !possibleActions.includes('rollDice') &&
+                    (Boolean(activeAuction) ||
+                      possibleActions.includes('buyProperty') ||
+                      Boolean(
+                        currentSpace &&
+                        !currentSpace.ownerId &&
+                        (currentSpace.type === 'street' ||
+                          currentSpace.type === 'railroad' ||
+                          currentSpace.type === 'utility')
+                      ))))
               }
-              inspectPropertyLabel="CHECK"
+              inspectPropertyLabel={auctionOpenBidding && activeAuction ? 'CHECK BID' : 'CHECK'}
               isMyTurn={isMyTurn}
               boardNotification={boardNotification}
               activeRentAlert={activeRentAlert}

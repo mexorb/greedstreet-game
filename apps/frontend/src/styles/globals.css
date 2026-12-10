@@ -808,8 +808,46 @@
   color: #10261b !important;
 }
 
+:root[data-app-theme='light'] .gs-app-shell .text-rose-200,
+:root[data-app-theme='light'] .gs-app-shell .text-rose-300 {
+  color: #be123c !important;
+}
+
+:root[data-app-theme='light'] .gs-app-shell .bg-slate-900,
+:root[data-app-theme='light'] .gs-app-shell .bg-slate-950\/60 {
+  background-color: #e8f3ec !important;
+  color: #10261b !important;
+  border-color: rgba(16, 38, 27, 0.2) !important;
+}
+
+:root[data-app-theme='light'] .gs-app-shell .bg-gradient-to-b.from-red-600 .text-amber-200 {
+  color: #fde68a !important;
+}
+
+:root[data-app-theme='light'] .gs-app-shell .text-slate-950 {
+  color: #020617 !important;
+}
+
 :root[data-app-theme='light'] .gs-game-shell {
   background: radial-gradient(ellipse at top, #e2efe7 0%, #cde3d7 60%, #b8d7c6 100%) !important;
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm {
+  background: rgba(255, 255, 255, 0.88) !important;
+  border-color: rgba(16, 38, 27, 0.16) !important;
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm .text-white,
+:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm .text-slate-200,
+:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm .text-slate-300 {
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm .text-amber-200,
+:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm .text-amber-300 {
+  color: #92400e !important;
 }
 
 :root[data-app-theme='amoled'] body {
@@ -822,13 +860,28 @@
   background: #000000 !important;
 }
 
+:root[data-app-theme='amoled'] .gs-backdrop {
+  background: #000000 !important;
+}
+
+:root[data-app-theme='amoled'] .gs-backdrop svg {
+  opacity: 0.22 !important;
+}
+
 :root[data-app-theme='amoled'] .gs-app-header {
-  background: rgba(0, 0, 0, 0.94) !important;
+  background: rgba(0, 0, 0, 0.96) !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
-:root[data-app-theme='amoled'] section.backdrop-blur-sm,
-:root[data-app-theme='amoled'] section.backdrop-blur-2xl {
-  background: rgba(10, 10, 12, 0.96) !important;
+:root[data-app-theme='amoled'] .gs-app-shell .backdrop-blur-sm,
+:root[data-app-theme='amoled'] .gs-app-shell .backdrop-blur-2xl,
+:root[data-app-theme='amoled'] .gs-game-shell .backdrop-blur-sm,
+:root[data-app-theme='amoled'] .gs-game-shell .backdrop-blur-xl {
+  background: rgba(6, 6, 8, 0.96) !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+:root[data-app-theme='amoled'] .modal-content {
+  background: #07070a !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
 }

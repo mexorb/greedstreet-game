@@ -724,10 +724,10 @@ export const Board: React.FC<BoardProps> = React.memo(({
               />
             </div>
 
-            {/* Center Board Turn Button: ROLL DICE -> VIEW DEED / END TURN */}
-            {isMyTurn && (canRollDice || canEndTurn || canInspectProperty) ? (
+            {/* Center Board Turn Button: ROLL DICE -> CHECK / CHECK BID / END TURN */}
+            {(isMyTurn && (canRollDice || canEndTurn)) || canInspectProperty ? (
               <div className="flex items-center justify-center gap-2 flex-wrap">
-                {!canRollDice && canInspectProperty && (
+                {(!isMyTurn || !canRollDice) && canInspectProperty && (
                   <button
                     type="button"
                     disabled={diceRolling}

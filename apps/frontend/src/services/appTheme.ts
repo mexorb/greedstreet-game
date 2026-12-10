@@ -6,14 +6,18 @@ const THEME_STORAGE_KEY = 'greedstreet_app_theme';
 const THEME_EVENT = 'greedstreet-theme-change';
 
 export function getStoredAppTheme(): AppThemeMode {
-  if (typeof window === 'undefined') return 'dark';
+  if (typeof window === 'undefined') return 'amoled';
   try {
     const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (raw === 'light' || raw === 'amoled' || raw === 'dark') return raw;
   } catch {
     // ignore storage errors
   }
-  return 'dark';
+  return 'amoled';
+}
+
+if (typeof document !== 'undefined') {
+  document.documentElement.dataset.appTheme = getStoredAppTheme();
 }
 
 export function applyAppTheme(mode: AppThemeMode): void {
