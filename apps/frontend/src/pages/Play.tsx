@@ -20,6 +20,8 @@ import {
   verifyRoomPassword,
   openRoomChannel,
   closeRoomChannel,
+  markRoomHost,
+  isLocalRoomHost,
   broadcastRoomMessage,
   deleteRoom,
   type FriendLobbyMember,
@@ -43,7 +45,11 @@ export function Play() {
   const initialRoom = searchParams.get('room')?.trim().toUpperCase() || '';
   const [roomCode, setRoomCode] = useState<string>(initialRoom);
   const [joinCodeInput, setJoinCodeInput] = useState<string>(initialRoom);
-  const [isHost, setIsHost] = useState<boolean>(false);
+  const [isHost, setIsHost] = useState<boolean>(() =>
+    initialRoom ? isLocalRoomHost(initialRoom) : false
+  );
+  const [peerStatus, setPeerStatus] = useState<'connecting' | 'ready' | 'error'>('connecting');
+  const [myReady, setMyReady] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [showCreateRoom, setShowCreateRoom] = useState<boolean>(false);
   const [roomVisibility, setRoomVisibility] = useState<'public' | 'private'>('public');
@@ -57,7 +63,13 @@ export function Play() {
   const [friendNameInput, setFriendNameInput] = useState<string>(
     () => user?.username || localStorage.getItem('greedstreet_player_name') || ''
   );
-  const [joinedRoom, setJoinedRoom] = useState<boolean>(false);
+  const [joinedRoom, setJoinedRoom] = useState<boolean>(() =>
+    Boolean(
+      initialRoom &&
+        (isLocalRoomHost(initialRoom) ||
+          loadRoomRoster(initialRoom).some((m) => m.id === TAB_CLIENT_ID))
+    )
+  );
   const [roomMembers, setRoomMembers] = useState<FriendLobbyMember[]>(() =>
     initialRoom ? loadRoomRoster(initialRoom) : []
   );
@@ -140,6 +152,11 @@ export function Play() {
         } else if (msg.type === 'LOBBY_ROSTER') {
           setRoomMembers(msg.members);
           saveRoomRoster(roomCode, msg.members);
+          const me = msg.members.find((m) => m.id === TAB_CLIENT_ID);
+          if (me) {
+            setJoinedRoom(true);
+            setMyReady(Boolean(me.isReady));
+          }
         } else if (msg.type === 'JOIN_REQUEST' && isHost) {
           const meta = loadRoomMeta(roomCode);
           if (meta?.visibility === 'private' && (meta.password ?? '') !== (msg.password ?? '')) {
@@ -150,9 +167,36 @@ export function Play() {
             });
             return;
           }
+          const sanitizedMember: FriendLobbyMember = {
+            ...msg.member,
+            isHost: false,
+            isReady: Boolean(msg.member.isReady),
+          };
           setRoomMembers((prev) => {
-            const exists = prev.some((m) => m.id === msg.member.id);
-            const next = exists ? prev : [...prev, msg.member];
+            const exists = prev.some((m) => m.id === sanitizedMember.id);
+            const next = exists
+              ? prev.map((m) =>
+                  m.id === sanitizedMember.id
+                    ? { ...m, name: sanitizedMember.name, color: sanitizedMember.color }
+                    : m
+                )
+              : [...prev, sanitizedMember];
+            saveRoomRoster(roomCode, next);
+            broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
+            return next;
+          });
+          if (meta) {
+            const safeMeta: RoomMeta = {
+              ...meta,
+              password: meta.visibility === 'private' ? '***' : undefined,
+            };
+            broadcastRoomMessage(roomCode, { type: 'ROOM_META', meta: safeMeta });
+          }
+        } else if (msg.type === 'READY_TOGGLE' && isHost) {
+          setRoomMembers((prev) => {
+            const next = prev.map((m) =>
+              m.id === msg.memberId ? { ...m, isReady: msg.isReady } : m
+            );
             saveRoomRoster(roomCode, next);
             broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
             return next;
@@ -162,6 +206,7 @@ export function Play() {
           setRoomError(msg.reason);
         } else if (msg.type === 'ROOM_CLOSED') {
           closeRoomChannel(roomCode);
+          markRoomHost(roomCode, false);
           setRoomCode('');
           setRemoteRoomMeta(null);
           setJoinCodeInput('');
@@ -178,16 +223,29 @@ export function Play() {
           navigate(`/game/${msg.gameId}?room=${encodeURIComponent(roomCode)}`);
         }
       },
-      { isHost }
+      { isHost, onPeerStatus: setPeerStatus }
     );
 
     return unsubscribe;
   }, [roomCode, isHost, navigate, setActiveRoomCode]);
 
+  // If a joined guest refreshes the page, automatically re-sync their existing TAB_CLIENT_ID once P2P connects
+  useEffect(() => {
+    if (!roomCode || isHost || !joinedRoom || peerStatus !== 'ready') return;
+    const cachedMe = loadRoomRoster(roomCode).find((m) => m.id === TAB_CLIENT_ID);
+    if (!cachedMe) return;
+    broadcastRoomMessage(roomCode, {
+      type: 'JOIN_REQUEST',
+      member: { ...cachedMe, isHost: false },
+      password: joinPasswordInput.trim() || undefined,
+    });
+  }, [roomCode, isHost, joinedRoom, peerStatus, joinPasswordInput]);
+
   // Sync joined room members into the Players list: Admin is Player 1, joined friends replace AI bot slots
   useEffect(() => {
     if (!roomCode || roomMembers.length === 0) return;
-    const adminMember = roomMembers.find((m) => m.isHost) || roomMembers[0];
+    const adminMember = roomMembers.find((m) => m.isHost);
+    if (!adminMember) return;
     const guestMembers = roomMembers.filter((m) => m.id !== adminMember.id);
 
     setPlayers((prev) => {
@@ -245,12 +303,15 @@ export function Play() {
       name: hostName,
       color: players[0]?.color || '#10B981',
       isHost: true,
+      isReady: true,
       joinedAt: Date.now(),
     };
     const nextRoster = [hostMember];
+    markRoomHost(code, true);
     setRoomCode(code);
     setJoinCodeInput(code);
     setIsHost(true);
+    setMyReady(true);
     setJoinedRoom(true);
     setShowCreateRoom(false);
     setRoomMembers(nextRoster);
@@ -270,20 +331,29 @@ export function Play() {
       return;
     }
 
+    const myName = friendNameInput.trim() || user?.username || `Friend ${roomMembers.length + 1}`;
+    try {
+      localStorage.setItem('greedstreet_player_name', myName);
+    } catch {
+      // ignore
+    }
     const myMember: FriendLobbyMember = {
       id: TAB_CLIENT_ID,
-      name: friendNameInput.trim() || user?.username || `Friend ${roomMembers.length + 1}`,
+      name: myName,
       color: PLAYER_COLOR_CATALOG[roomMembers.length % PLAYER_COLOR_CATALOG.length].hex,
       isHost: false,
+      isReady: false,
       joinedAt: Date.now(),
     };
     const existing = loadRoomRoster(cleanCode);
     const nextRoster = existing.some((m) => m.id === myMember.id)
-      ? existing
+      ? existing.map((m) => (m.id === myMember.id ? { ...m, name: myMember.name } : m))
       : [...existing, myMember];
+    markRoomHost(cleanCode, false);
     setRoomCode(cleanCode);
     setJoinCodeInput(cleanCode);
     setIsHost(false);
+    setMyReady(false);
     setJoinedRoom(true);
     setRoomMembers(nextRoster);
     saveRoomRoster(cleanCode, nextRoster);
@@ -324,16 +394,34 @@ export function Play() {
   };
 
   const handleLeaveFriendRoom = () => {
-    if (roomCode) closeRoomChannel(roomCode);
+    if (roomCode) {
+      markRoomHost(roomCode, false);
+      closeRoomChannel(roomCode);
+    }
     setRoomCode('');
     setRemoteRoomMeta(null);
     setJoinCodeInput('');
     setIsHost(false);
+    setMyReady(false);
     setJoinedRoom(false);
     setRoomMembers([]);
     setActiveRoomCode(null);
     setSearchParams({});
     setRoomError(null);
+  };
+
+  const handleToggleReady = () => {
+    if (!roomCode || isHost) return;
+    const nextReady = !myReady;
+    setMyReady(nextReady);
+    setRoomMembers((prev) =>
+      prev.map((m) => (m.id === TAB_CLIENT_ID ? { ...m, isReady: nextReady } : m))
+    );
+    broadcastRoomMessage(roomCode, {
+      type: 'READY_TOGGLE',
+      memberId: TAB_CLIENT_ID,
+      isReady: nextReady,
+    });
   };
 
   const handleStart = async () => {
@@ -414,14 +502,35 @@ export function Play() {
               <BookOpen className="w-4 h-4 text-amber-300" />
               Rulebook
             </button>
-            <button
-              type="button"
-              onClick={handleStart}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 hover:brightness-105 text-slate-950 font-['Lilita_One',sans-serif] text-base tracking-wide border-2 border-slate-950 border-b-4 shadow-xl active:translate-y-0.5 transition-all"
-            >
-              <PlayIcon className="w-4 h-4 fill-current" />
-              START MATCH
-            </button>
+            {!roomCode || isHost ? (
+              <button
+                type="button"
+                onClick={handleStart}
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 hover:brightness-105 text-slate-950 font-['Lilita_One',sans-serif] text-base tracking-wide border-2 border-slate-950 border-b-4 shadow-xl active:translate-y-0.5 transition-all"
+              >
+                <PlayIcon className="w-4 h-4 fill-current" />
+                {roomCode && roomMembers.length > 1
+                  ? `START MATCH (${roomMembers.filter((m) => m.isReady || m.isHost).length}/${roomMembers.length} READY)`
+                  : 'START MATCH'}
+              </button>
+            ) : joinedRoom ? (
+              <button
+                type="button"
+                onClick={handleToggleReady}
+                className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-full font-['Lilita_One',sans-serif] text-base tracking-wide border-2 border-slate-950 border-b-4 shadow-xl active:translate-y-0.5 transition-all ${
+                  myReady
+                    ? 'bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950'
+                    : 'bg-gradient-to-r from-amber-300 to-orange-400 text-slate-950'
+                }`}
+              >
+                <Check className="w-4 h-4" />
+                {myReady ? 'READY! (WAITING FOR ADMIN)' : 'CLICK TO READY UP'}
+              </button>
+            ) : (
+              <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/10 border border-white/25 text-amber-200 font-['Fredoka',sans-serif] text-xs font-bold">
+                Enter name below to join room
+              </span>
+            )}
           </div>
         </motion.div>
 
@@ -655,19 +764,45 @@ export function Play() {
                   </div>
                 )}
 
-                <div className="flex flex-wrap gap-1.5">
-                  {roomMembers.map((m) => (
-                    <span
-                      key={m.id}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-white"
-                    >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {roomMembers.map((m) => (
                       <span
-                        className="w-2.5 h-2.5 rounded-full border border-white"
-                        style={{ backgroundColor: m.color }}
-                      />
-                      {m.name} {m.isHost ? '(Host)' : ''}
-                    </span>
-                  ))}
+                        key={m.id}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-white"
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-white"
+                          style={{ backgroundColor: m.color }}
+                        />
+                        {m.name} {m.isHost ? '(Admin)' : ''}
+                        <span
+                          className={`px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase ${
+                            m.isHost || m.isReady
+                              ? 'bg-emerald-400/25 text-emerald-200 border border-emerald-400/40'
+                              : 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
+                          }`}
+                        >
+                          {m.isHost ? 'HOST' : m.isReady ? 'READY' : 'WAITING'}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                      peerStatus === 'ready'
+                        ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                        : peerStatus === 'error'
+                          ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+                          : 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                    }`}
+                  >
+                    {peerStatus === 'ready'
+                      ? 'P2P Connected'
+                      : peerStatus === 'error'
+                        ? 'P2P Retrying'
+                        : 'Connecting P2P...'}
+                  </span>
                 </div>
                 <p className="text-[10px] text-slate-400">
                   Friends opening your share link in another tab/window sync live into this lobby and game.
@@ -769,23 +904,41 @@ export function Play() {
                       </label>
                     </div>
                   )}
-                  <div className="flex-1 min-w-[130px] flex items-center gap-1.5">
-                    <Input
-                      value={player.name}
-                      onChange={(e) => updatePlayer(index, { name: e.target.value })}
-                      placeholder={`Player ${index + 1}`}
-                    />
-                    {roomCode && !player.isAI && index === 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wide flex-shrink-0">
-                        ADMIN
-                      </span>
-                    )}
-                    {roomCode && !player.isAI && index > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-sky-400/25 border border-sky-300/60 text-sky-200 text-[10px] font-black uppercase tracking-wide flex-shrink-0">
-                        FRIEND
-                      </span>
-                    )}
-                  </div>
+                  {(() => {
+                    const memberInfo = roomCode
+                      ? roomMembers.find((m) => m.id === player.clientId)
+                      : undefined;
+                    return (
+                      <div className="flex-1 min-w-[130px] flex items-center gap-1.5">
+                        <Input
+                          value={player.name}
+                          onChange={(e) => updatePlayer(index, { name: e.target.value })}
+                          placeholder={`Player ${index + 1}`}
+                        />
+                        {roomCode && !player.isAI && memberInfo?.isHost && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wide flex-shrink-0">
+                            ADMIN
+                          </span>
+                        )}
+                        {roomCode && !player.isAI && memberInfo && !memberInfo.isHost && (
+                          <>
+                            <span className="px-2 py-0.5 rounded-full bg-sky-400/25 border border-sky-300/60 text-sky-200 text-[10px] font-black uppercase tracking-wide flex-shrink-0">
+                              FRIEND
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase flex-shrink-0 ${
+                                memberInfo.isReady
+                                  ? 'bg-emerald-400/25 text-emerald-200 border border-emerald-400/50'
+                                  : 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
+                              }`}
+                            >
+                              {memberInfo.isReady ? 'READY' : 'WAIT'}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <div className="flex items-center gap-1">
                     <button

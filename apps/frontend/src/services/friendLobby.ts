@@ -6,6 +6,7 @@ export interface FriendLobbyMember {
   name: string;
   color: string;
   isHost: boolean;
+  isReady?: boolean;
   joinedAt: number;
 }
 
@@ -58,14 +59,42 @@ export type RoomSyncMessage =
   | { type: 'LOBBY_ROSTER'; members: FriendLobbyMember[] }
   | { type: 'JOIN_REQUEST'; member: FriendLobbyMember; password?: string }
   | { type: 'JOIN_REJECTED'; targetId: string; reason: string }
+  | { type: 'READY_TOGGLE'; memberId: string; isReady: boolean }
+  | { type: 'SYNC_REQUEST'; senderId: string }
   | { type: 'START_GAME'; gameId: string; gameState: GameState }
   | { type: 'STATE_SYNC'; gameState: GameState; senderTabId: string }
   | { type: 'ROOM_CLOSED'; roomCode: string };
 
-export const TAB_CLIENT_ID =
-  typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `tab-${Math.random().toString(36).slice(2, 10)}`;
+function getOrCreateTabClientId(): string {
+  const fallback =
+    typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `tab-${Math.random().toString(36).slice(2, 10)}`;
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const existing = window.sessionStorage.getItem('greedstreet_client_id');
+    if (existing) return existing;
+    window.sessionStorage.setItem('greedstreet_client_id', fallback);
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export const TAB_CLIENT_ID = getOrCreateTabClientId();
+
+export function markRoomHost(roomCode: string, host: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.sessionStorage.getItem('greedstreet_host_rooms');
+    const set = new Set<string>(raw ? (JSON.parse(raw) as string[]) : []);
+    if (host) set.add(roomCode);
+    else set.delete(roomCode);
+    window.sessionStorage.setItem('greedstreet_host_rooms', JSON.stringify(Array.from(set)));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -102,6 +131,16 @@ export function saveRoomRoster(roomCode: string, members: FriendLobbyMember[]): 
 export function isLocalRoomHost(roomCode: string): boolean {
   if (activePeerSession && activePeerSession.roomCode === roomCode) {
     return activePeerSession.isHost;
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.sessionStorage.getItem('greedstreet_host_rooms');
+      if (raw && (JSON.parse(raw) as string[]).includes(roomCode)) {
+        return true;
+      }
+    } catch {
+      // ignore
+    }
   }
   return loadRoomRoster(roomCode).some((m) => m.id === TAB_CLIENT_ID && m.isHost);
 }
@@ -304,8 +343,33 @@ export function openRoomChannel(
         }
       });
 
-      peer.on('error', () => {
-        if (activePeerSession === session) setStatus('error');
+      peer.on('error', (err) => {
+        if (activePeerSession !== session) return;
+        const errType = (err as { type?: string } | undefined)?.type;
+        // If host refreshed and old Peer ID is still clearing on signaling server, retry once
+        if (hostMode && errType === 'unavailable-id') {
+          setStatus('connecting');
+          setTimeout(() => {
+            if (activePeerSession !== session) return;
+            try {
+              peer?.destroy();
+              const retryPeer = new Peer(hostPeerId(roomCode));
+              session.peer = retryPeer;
+              retryPeer.on('open', () => {
+                if (activePeerSession !== session) return;
+                setStatus('ready');
+                retryPeer.on('connection', (incoming) => attachConnection(incoming));
+              });
+              retryPeer.on('error', () => {
+                if (activePeerSession === session) setStatus('error');
+              });
+            } catch {
+              setStatus('error');
+            }
+          }, 1600);
+          return;
+        }
+        setStatus('error');
       });
     } catch {
       setStatus('error');
@@ -321,6 +385,7 @@ export function openRoomChannel(
 }
 
 export function deleteRoom(roomCode: string): void {
+  markRoomHost(roomCode, false);
   broadcastRoomMessage(roomCode, { type: 'ROOM_CLOSED', roomCode });
   try {
     localStorage.removeItem(`greedstreet_room_meta_${roomCode}`);
