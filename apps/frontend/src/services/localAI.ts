@@ -63,6 +63,34 @@ export function pickRandomAIName(excludeNames: string[] = []): string {
   return pickRandomAINames(1, excludeNames)[0];
 }
 
+const FUNNY_PLAYER_NAMES = [
+  'Sir Tax Evader',
+  'Bankrupt Bob',
+  'Broke Billionaire',
+  'Lord Rent-a-Lot',
+  'Jailbird Jerry',
+  'Hotel Hoarder',
+  'Dice Gremlin',
+  'Penny Pincher',
+  'Free Parking Phil',
+  'GreedStreet Goblin',
+  'Chance Taker',
+  'Mortgage Mogul',
+  'Cashless Carl',
+  'Rent Collector Rex',
+  'Double Sixes Dan',
+  'Luxury Tax Larry',
+];
+
+export function pickFunnyPlayerName(excludeNames: string[] = []): string {
+  const taken = new Set(excludeNames.map((n) => n.trim().toLowerCase()));
+  const pool = FUNNY_PLAYER_NAMES.filter((n) => !taken.has(n.toLowerCase()));
+  if (pool.length > 0) {
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  return `Sarcastic Mogul #${Math.floor(100 + Math.random() * 900)}`;
+}
+
 export interface AIDecision {
   type:
     | 'rollDice'

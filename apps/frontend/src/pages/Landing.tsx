@@ -7,27 +7,27 @@ import { AIDifficulty, WORLD_EDITIONS, getBoardForEdition, formatMoney, type Boa
 import { useGameStore } from '../store/gameStore';
 import { useAuth } from '../hooks/useAuth';
 import { getStoredAvatar } from '../services/avatar';
-import { pickRandomAINames } from '../services/localAI';
+import { pickFunnyPlayerName, pickRandomAINames } from '../services/localAI';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { RulebookModal } from '../components/RulebookModal';
 
 const GAME_MODES = [
   {
     icon: Users,
-    title: 'Pass & Play',
-    description: 'Gather 2–6 friends around one screen for classic tabletop Monopoly.',
+    title: 'Online & Friends',
+    description: 'Queue worldwide with zero admin or host private password rooms with share links.',
     accent: 'from-emerald-500/20 to-emerald-900/10 border-emerald-500/30',
   },
   {
     icon: Bot,
     title: 'Smart AI Bots',
-    description: 'Challenge Easy, Medium, or Hard AI opponents that buy, build, and trade.',
+    description: 'Challenge Easy, Medium, or Hard GreedStreet AI opponents that buy, build, and trade.',
     accent: 'from-amber-500/20 to-amber-900/10 border-amber-500/30',
   },
   {
     icon: Sparkles,
-    title: 'House Rules',
-    description: 'Customize starting cash, Free Parking jackpots, and auction rules.',
+    title: 'Official & Custom Rules',
+    description: 'Plays official GreedStreet rules by default, with optional Free Parking & tax house rules.',
     accent: 'from-rose-500/20 to-rose-900/10 border-rose-500/30',
   },
 ];
@@ -39,6 +39,9 @@ export function Landing() {
   const [edition, setEdition] = useState<BoardEdition>('classic');
   const [quickDifficulty, setQuickDifficulty] = useState<AIDifficulty>(AIDifficulty.MEDIUM);
   const [showRulebook, setShowRulebook] = useState(false);
+  const [playerNameInput, setPlayerNameInput] = useState<string>(() =>
+    typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_player_name') || '' : ''
+  );
 
   const selectedEditionMeta =
     WORLD_EDITIONS.find((e) => e.id === edition) ?? WORLD_EDITIONS[0];
@@ -48,7 +51,13 @@ export function Landing() {
   );
 
   const handleQuickMatch = async () => {
-    const humanName = user?.username?.trim() || 'Player 1';
+    const humanName =
+      playerNameInput.trim() || user?.username?.trim() || pickFunnyPlayerName();
+    try {
+      localStorage.setItem('greedstreet_player_name', humanName);
+    } catch {
+      // ignore
+    }
     const [ai1, ai2, ai3] = pickRandomAINames(3, [humanName]);
     const gameId = await startLocalGame(
       [
@@ -89,7 +98,7 @@ export function Landing() {
                 </h1>
               </div>
               <p className="font-['Fredoka',sans-serif] text-lg sm:text-xl text-slate-100 font-medium pt-2 max-w-xl leading-relaxed">
-                Roll the dice, claim SUNSET AVE to GREEDSTREET, build 3D houses &amp; hotels, and rule the city under classic original Monopoly rules.
+                Roll the dice, claim SUNSET AVE to GREEDSTREET, build 3D houses &amp; hotels, and rule the city under classic original GreedStreet rules.
               </p>
             </div>
 
@@ -127,7 +136,7 @@ export function Landing() {
                 to="/play"
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-gradient-to-r from-amber-300 to-orange-400 hover:brightness-105 text-slate-950 font-['Fredoka',sans-serif] text-sm font-bold border-2 border-slate-950 border-b-4 shadow-xl active:translate-y-0.5 transition-all"
               >
-                Custom Game Setup
+                Play Online / Friends
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <button
@@ -184,8 +193,15 @@ export function Landing() {
                 </div>
               </div>
 
-              {/* Quick AI Difficulty Selector */}
-              <div className="rounded-2xl bg-black/25 border border-white/15 p-3 space-y-2">
+              {/* Quick Player Name & AI Difficulty Selector */}
+              <div className="rounded-2xl bg-black/25 border border-white/15 p-3 space-y-2.5">
+                <input
+                  type="text"
+                  value={playerNameInput}
+                  onChange={(e) => setPlayerNameInput(e.target.value)}
+                  placeholder="Your Name (blank = funny sarcastic name)"
+                  className="w-full px-3.5 py-1.5 rounded-full bg-black/30 border border-white/20 text-white font-['Fredoka',sans-serif] text-xs focus:outline-none focus:border-amber-300"
+                />
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-['Fredoka',sans-serif] font-bold text-slate-200 flex items-center gap-1.5">
                     <Gavel className="w-3.5 h-3.5 text-amber-300" />

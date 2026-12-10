@@ -756,7 +756,7 @@ export interface OnlineQueueStartPayload {
   playerIds: string[];
 }
 
-const ONLINE_QUEUE_TTL_MS = 10 * 60 * 1000;
+const ONLINE_QUEUE_TTL_MS = 45 * 1000;
 const ONLINE_QUEUE_TOPIC_PREFIX = 'greedstreet/v1/online-queue';
 const ONLINE_QUEUE_START_TOPIC = 'greedstreet/v1/online-queue-start';
 
@@ -815,6 +815,24 @@ export function joinOnlineQueue(
 
   let client: MqttClient | null = null;
   let closed = false;
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+
+  const publishCurrent = () => {
+    currentMember = { ...currentMember, updatedAt: Date.now() };
+    membersMap.set(currentMember.id, currentMember);
+    bc?.postMessage({ type: 'UPSERT', member: currentMember });
+    if (client?.connected && !closed) {
+      try {
+        client.publish(
+          `${ONLINE_QUEUE_TOPIC_PREFIX}/${currentMember.id}`,
+          JSON.stringify(currentMember),
+          { retain: true, qos: 0 }
+        );
+      } catch {
+        // ignore
+      }
+    }
+  };
 
   if (typeof window !== 'undefined' && typeof WebSocket !== 'undefined') {
     callbacks.onStatus?.('connecting');
@@ -823,7 +841,13 @@ export function joinOnlineQueue(
       clean: true,
       connectTimeout: 5500,
       reconnectPeriod: 2500,
-      keepalive: 25,
+      keepalive: 15,
+      will: {
+        topic: `${ONLINE_QUEUE_TOPIC_PREFIX}/${currentMember.id}`,
+        payload: '',
+        qos: 0,
+        retain: true,
+      },
     });
 
     client.on('connect', () => {
@@ -831,13 +855,15 @@ export function joinOnlineQueue(
       callbacks.onStatus?.('ready');
       client.subscribe([`${ONLINE_QUEUE_TOPIC_PREFIX}/+`, ONLINE_QUEUE_START_TOPIC], { qos: 0 }, () => {
         if (closed || !client) return;
-        client.publish(
-          `${ONLINE_QUEUE_TOPIC_PREFIX}/${currentMember.id}`,
-          JSON.stringify(currentMember),
-          { retain: true, qos: 0 }
-        );
+        publishCurrent();
       });
     });
+
+    heartbeatTimer = setInterval(() => {
+      if (closed) return;
+      publishCurrent();
+      emitQueue();
+    }, 15000);
 
     client.on('error', () => {
       if (!closed) callbacks.onStatus?.('error');
@@ -882,6 +908,40 @@ export function joinOnlineQueue(
     callbacks.onStatus?.('ready');
   }
 
+  const leave = () => {
+    if (closed) return;
+    closed = true;
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('beforeunload', leave);
+      window.removeEventListener('pagehide', leave);
+    }
+    bc?.postMessage({ type: 'REMOVE', id: currentMember.id });
+    bc?.close();
+    if (client) {
+      try {
+        if (client.connected) {
+          client.publish(`${ONLINE_QUEUE_TOPIC_PREFIX}/${currentMember.id}`, '', {
+            retain: true,
+            qos: 0,
+          });
+        }
+        client.end(true);
+      } catch {
+        // ignore
+      }
+      client = null;
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', leave);
+    window.addEventListener('pagehide', leave);
+  }
+
   return {
     updateMember: (patch) => {
       currentMember = { ...currentMember, ...patch, updatedAt: Date.now() };
@@ -910,24 +970,6 @@ export function joinOnlineQueue(
         }
       }
     },
-    leave: () => {
-      closed = true;
-      bc?.postMessage({ type: 'REMOVE', id: currentMember.id });
-      bc?.close();
-      if (client) {
-        try {
-          if (client.connected) {
-            client.publish(`${ONLINE_QUEUE_TOPIC_PREFIX}/${currentMember.id}`, '', {
-              retain: true,
-              qos: 0,
-            });
-          }
-          client.end(true);
-        } catch {
-          // ignore
-        }
-        client = null;
-      }
-    },
+    leave,
   };
 }

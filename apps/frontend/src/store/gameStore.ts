@@ -27,6 +27,7 @@ import {
   decideAIMove,
   evaluateAIAuctionBid,
   evaluateAITradeOffer,
+  pickFunnyPlayerName,
   pickRandomAIName,
 } from '../services/localAI';
 
@@ -535,10 +536,13 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
 
       // Fallback: start a quick 2-player local game (You vs AI)
+      const fallbackHuman =
+        (typeof localStorage !== 'undefined' && localStorage.getItem('greedstreet_player_name')?.trim()) ||
+        pickFunnyPlayerName();
       const players = buildPlayers(
         [
-          { name: 'Player 1', isAI: false },
-          { name: pickRandomAIName(['Player 1']), isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
+          { name: fallbackHuman, isAI: false },
+          { name: pickRandomAIName([fallbackHuman]), isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
         ],
         DEFAULT_RULES_CONFIG.startingMoney
       );

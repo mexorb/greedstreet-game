@@ -84,7 +84,7 @@ export const RulebookModal: React.FC<RulebookModalProps> = ({ open, onClose }) =
                     OG GREEDSTREET RULEBOOK
                   </h2>
                   <p className="text-xs text-slate-300 font-semibold">
-                    How to play &amp; classic Monopoly rules
+                    How to play &amp; classic GreedStreet rules
                   </p>
                 </div>
               </div>

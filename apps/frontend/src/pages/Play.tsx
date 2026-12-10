@@ -7,7 +7,7 @@ import { AIDifficulty, DEFAULT_RULES_CONFIG, WORLD_EDITIONS, type BoardEdition }
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { RulebookModal } from '../components/RulebookModal';
 import { useAuth } from '../hooks/useAuth';
-import { pickRandomAIName, pickRandomAINames } from '../services/localAI';
+import { pickFunnyPlayerName, pickRandomAIName, pickRandomAINames } from '../services/localAI';
 import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
 import {
   TAB_CLIENT_ID,
@@ -79,6 +79,12 @@ export function Play() {
   const [queueStatus, setQueueStatus] = useState<'connecting' | 'ready' | 'error'>('connecting');
   const [queueCountdown, setQueueCountdown] = useState<number | null>(null);
   const queueSessionRef = useRef<ReturnType<typeof joinOnlineQueue> | null>(null);
+  const [onlineNameInput, setOnlineNameInput] = useState<string>(
+    () =>
+      user?.username ||
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_player_name') : '') ||
+      ''
+  );
   const [friendNameInput, setFriendNameInput] = useState<string>(
     () =>
       user?.username ||
@@ -104,7 +110,9 @@ export function Play() {
   const [boardEdition, setBoardEdition] = useState<BoardEdition>('classic');
   const [openColorPickerIdx, setOpenColorPickerIdx] = useState<number | null>(null);
   const [players, setPlayers] = useState<LocalPlayerConfig[]>(() => {
-    const humanName = user?.username || 'Player 1';
+    const storedName =
+      typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_player_name')?.trim() : '';
+    const humanName = user?.username || storedName || pickFunnyPlayerName();
     const [ai1, ai2, ai3] = pickRandomAINames(3, [humanName]);
     return [
       { name: humanName, isAI: false, color: '#10B981', avatarUrl: getStoredAvatar() || undefined },
@@ -130,12 +138,12 @@ export function Play() {
   });
 
   const [startingMoney, setStartingMoney] = useState(DEFAULT_RULES_CONFIG.startingMoney);
-  const [freeParkingJackpot, setFreeParkingJackpot] = useState(true);
+  const [freeParkingJackpot, setFreeParkingJackpot] = useState(false);
   const [freeParkingJackpotAmount, setFreeParkingJackpotAmount] = useState(500);
   const [auctionOnDecline, setAuctionOnDecline] = useState(
     DEFAULT_RULES_CONFIG.auctionOnDecline
   );
-  const [freeParkingCollectsTaxes, setFreeParkingCollectsTaxes] = useState(true);
+  const [freeParkingCollectsTaxes, setFreeParkingCollectsTaxes] = useState(false);
   const [incomeTaxMode, setIncomeTaxMode] = useState<'flat' | 'classic10Percent'>('flat');
   const [showRulebook, setShowRulebook] = useState(false);
 
@@ -400,7 +408,7 @@ export function Play() {
       return;
     }
     const code = generateRoomCode();
-    const hostName = players[0]?.name?.trim() || user?.username || 'Host Player';
+    const hostName = players[0]?.name?.trim() || user?.username || pickFunnyPlayerName();
     const meta: RoomMeta = {
       code,
       name: newRoomName.trim() || `${hostName}'s Table`,
@@ -412,7 +420,9 @@ export function Play() {
       createdAt: Date.now(),
     };
     saveRoomMeta(meta);
+    setRemoteRoomMeta(meta);
     setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
+    setMyRooms(listMyRooms());
 
     const hostMember: FriendLobbyMember = {
       id: TAB_CLIENT_ID,
@@ -434,6 +444,11 @@ export function Play() {
     setRoomMembers(nextRoster);
     saveRoomRoster(code, nextRoster);
     setSearchParams({ room: code });
+    const safeMeta: RoomMeta = {
+      ...meta,
+      password: meta.visibility === 'private' ? '***' : undefined,
+    };
+    broadcastRoomMessage(code, { type: 'ROOM_META', meta: safeMeta });
     broadcastRoomMessage(code, { type: 'LOBBY_ROSTER', members: nextRoster });
   };
 
@@ -468,7 +483,10 @@ export function Play() {
       }
     }
 
-    const myName = friendNameInput.trim() || user?.username || `Friend ${roomMembers.length + 1}`;
+    const myName =
+      friendNameInput.trim() ||
+      user?.username ||
+      pickFunnyPlayerName(roomMembers.map((m) => m.name));
     try {
       localStorage.setItem('greedstreet_player_name', myName);
     } catch {
@@ -573,7 +591,16 @@ export function Play() {
       handleLeaveOnlineQueue();
       return;
     }
-    const myName = players[0]?.name?.trim() || user?.username || 'Player';
+    const chosenName =
+      onlineNameInput.trim() ||
+      user?.username?.trim() ||
+      pickFunnyPlayerName(queueMembers.map((m) => m.name));
+    setOnlineNameInput(chosenName);
+    try {
+      localStorage.setItem('greedstreet_player_name', chosenName);
+    } catch {
+      // ignore
+    }
     const myColor = players[0]?.color || '#10B981';
     const myAvatar = players[0]?.avatarUrl || getStoredAvatar() || undefined;
     setInOnlineQueue(true);
@@ -582,7 +609,7 @@ export function Play() {
     queueSessionRef.current = joinOnlineQueue(
       {
         id: TAB_CLIENT_ID,
-        name: myName,
+        name: chosenName,
         color: myColor,
         avatarUrl: myAvatar,
         isReady: false,
@@ -884,6 +911,18 @@ export function Play() {
                   {inOnlineQueue ? 'Leave Queue' : 'Play Online (Quick Match)'}
                 </button>
               </div>
+
+              {!inOnlineQueue && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={onlineNameInput}
+                    onChange={(e) => setOnlineNameInput(e.target.value)}
+                    placeholder="Your Name (leave blank for funny random name)"
+                    className="flex-1 min-w-[200px] px-3.5 py-1.5 rounded-full bg-black/30 border border-white/20 text-white font-['Fredoka',sans-serif] text-xs focus:outline-none focus:border-emerald-400"
+                  />
+                </div>
+              )}
 
               {inOnlineQueue ? (
                 <div className="space-y-2.5 bg-black/25 border border-emerald-400/35 rounded-2xl p-3">

@@ -5,6 +5,7 @@ import { WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
 import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
+import { pickFunnyPlayerName } from '../services/localAI';
 import {
   playPropertyNoteSound,
   playChanceCardSound,
@@ -16,7 +17,7 @@ export function Settings() {
     () => localStorage.getItem('greedstreet_muted') === 'true'
   );
   const [playerName, setPlayerName] = useState(
-    () => localStorage.getItem('greedstreet_player_name') || 'Player 1'
+    () => localStorage.getItem('greedstreet_player_name') || pickFunnyPlayerName()
   );
   const [defaultEdition, setDefaultEdition] = useState<BoardEdition>(
     () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'classic'
@@ -38,7 +39,7 @@ export function Settings() {
 
   const handleSave = () => {
     localStorage.setItem('greedstreet_muted', String(muted));
-    localStorage.setItem('greedstreet_player_name', playerName.trim() || 'Player 1');
+    localStorage.setItem('greedstreet_player_name', playerName.trim() || pickFunnyPlayerName());
     localStorage.setItem('greedstreet_edition', defaultEdition);
     localStorage.setItem('greedstreet_animations', String(animationsEnabled));
     localStorage.setItem('greedstreet_autoflip', String(autoFlipCards));
@@ -47,7 +48,7 @@ export function Settings() {
 
   const handleReset = () => {
     setMuted(false);
-    setPlayerName('Player 1');
+    setPlayerName(pickFunnyPlayerName());
     setDefaultEdition('classic');
     setAnimationsEnabled(true);
     setAutoFlipCards(true);
@@ -62,7 +63,7 @@ export function Settings() {
   const handleClearSavedGames = async () => {
     try {
       if (typeof indexedDB !== 'undefined') {
-        indexedDB.deleteDatabase('monopoly-offline-db');
+        indexedDB.deleteDatabase('greedstreet-game');
       }
       showToast('Offline saved games cleared!');
     } catch {
@@ -258,7 +259,7 @@ export function Settings() {
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               className="w-full max-w-xs px-4 py-2 rounded-full bg-black/30 border border-white/20 text-white font-['Fredoka',sans-serif] text-sm focus:outline-none focus:border-amber-300"
-              placeholder="Player 1"
+              placeholder="Sir Tax Evader"
             />
           </div>
 

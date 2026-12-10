@@ -730,15 +730,18 @@
   border-color: rgba(16, 38, 27, 0.14) !important;
 }
 
-:root[data-app-theme='light'] .gs-app-header .text-white,
+:root[data-app-theme='light'] .gs-app-shell .text-white,
 :root[data-app-theme='light'] .gs-app-shell .text-slate-100,
-:root[data-app-theme='light'] .gs-app-shell .backdrop-blur-sm .text-white,
-:root[data-app-theme='light'] .gs-app-shell .backdrop-blur-2xl .text-white {
+:root[data-app-theme='light'] .gs-app-shell .text-sky-100,
+:root[data-app-theme='light'] .gs-app-shell .text-emerald-100,
+:root[data-app-theme='light'] .gs-app-shell .text-amber-100,
+:root[data-app-theme='light'] .gs-app-header .text-white {
   color: #10261b !important;
 }
 
 :root[data-app-theme='light'] .gs-app-shell .text-slate-200,
 :root[data-app-theme='light'] .gs-app-shell .text-slate-300,
+:root[data-app-theme='light'] .gs-app-shell .text-slate-400,
 :root[data-app-theme='light'] .gs-app-shell .text-emerald-100\/75 {
   color: #334e40 !important;
 }
@@ -749,8 +752,34 @@
   color: #92400e !important;
 }
 
+:root[data-app-theme='light'] .gs-app-shell .text-sky-200,
+:root[data-app-theme='light'] .gs-app-shell .text-sky-300 {
+  color: #0369a1 !important;
+}
+
+:root[data-app-theme='light'] .gs-app-shell .text-emerald-200,
+:root[data-app-theme='light'] .gs-app-shell .text-emerald-300 {
+  color: #047857 !important;
+}
+
+:root[data-app-theme='light'] .gs-app-shell input,
+:root[data-app-theme='light'] .gs-app-shell select,
+:root[data-app-theme='light'] .gs-app-shell textarea {
+  background-color: #f1f7f3 !important;
+  border-color: rgba(16, 38, 27, 0.22) !important;
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .gs-app-shell input::placeholder,
+:root[data-app-theme='light'] .gs-app-shell textarea::placeholder {
+  color: #526b5e !important;
+}
+
 :root[data-app-theme='light'] .gs-app-shell .bg-gradient-to-b .text-amber-200,
+:root[data-app-theme='light'] .gs-app-shell .bg-sky-500,
 :root[data-app-theme='light'] .gs-app-shell .bg-sky-500.text-white,
+:root[data-app-theme='light'] .gs-app-shell .bg-emerald-500,
+:root[data-app-shell='light'] .gs-app-shell .bg-emerald-500.text-white,
 :root[data-app-theme='light'] .gs-app-header .bg-gradient-to-r.text-white,
 :root[data-app-theme='light'] .gs-app-header .bg-gradient-to-br .text-amber-200 {
   color: #ffffff !important;
