@@ -6,7 +6,7 @@ import React from 'react';
  */
 export const GreedStreetBackdrop: React.FC = () => {
   return (
-    <div className="pointer-events-none fixed inset-0 overflow-hidden z-0 bg-[#121629]">
+    <div className="gs-backdrop pointer-events-none fixed inset-0 overflow-hidden z-0 bg-[#121629]">
       <svg
         viewBox="0 0 1600 900"
         preserveAspectRatio="xMidYMid slice"

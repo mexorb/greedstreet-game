@@ -47,7 +47,7 @@ interface MonopolyDB extends DBSchema {
   };
 }
 
-const DB_NAME = 'monopoly-game';
+const DB_NAME = 'greedstreet-game';
 const DB_VERSION = 1;
 
 let dbInstance: IDBPDatabase<MonopolyDB> | null = null;

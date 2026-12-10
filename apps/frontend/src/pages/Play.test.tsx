@@ -122,4 +122,28 @@ describe('Play Lobby Crash & Join Regression', () => {
       expect(screen.getByRole('button', { name: /Play Online \(Quick Match\)/i })).toBeInTheDocument();
     });
   });
+
+  it('preserves private room password when masked ROOM_META snapshot arrives', async () => {
+    const { saveRoomMeta, loadRoomMeta, verifyRoomPassword } = await import('../services/friendLobby');
+    saveRoomMeta({
+      code: 'GR-PRIV1',
+      name: 'Secret Table',
+      visibility: 'private',
+      password: '1234',
+      hostName: 'Host',
+      createdAt: Date.now(),
+    });
+    // Simulate masked snapshot arriving on host
+    saveRoomMeta({
+      code: 'GR-PRIV1',
+      name: 'Secret Table',
+      visibility: 'private',
+      password: '***',
+      hostName: 'Host',
+      createdAt: Date.now(),
+    });
+    expect(loadRoomMeta('GR-PRIV1')?.password).toBe('1234');
+    expect(verifyRoomPassword('GR-PRIV1', '1234')).toBe(true);
+    expect(verifyRoomPassword('GR-PRIV1', 'wrong')).toBe(false);
+  });
 });

@@ -717,38 +717,63 @@
   color: #10261b !important;
 }
 
+:root[data-app-theme='light'] .gs-backdrop {
+  background: linear-gradient(135deg, #e0f2fe 0%, #ecfdf5 55%, #fef9c3 100%) !important;
+}
+
+:root[data-app-theme='light'] .gs-backdrop svg {
+  opacity: 0.24 !important;
+}
+
 :root[data-app-theme='light'] .gs-app-header {
-  background: rgba(247, 251, 248, 0.88) !important;
+  background: rgba(247, 251, 248, 0.92) !important;
   border-color: rgba(16, 38, 27, 0.14) !important;
 }
 
 :root[data-app-theme='light'] .gs-app-header .text-white,
-:root[data-app-theme='light'] section.backdrop-blur-sm .text-white,
-:root[data-app-theme='light'] section.backdrop-blur-2xl .text-white {
+:root[data-app-theme='light'] .gs-app-shell .text-slate-100,
+:root[data-app-theme='light'] .gs-app-shell .backdrop-blur-sm .text-white,
+:root[data-app-theme='light'] .gs-app-shell .backdrop-blur-2xl .text-white {
   color: #10261b !important;
 }
 
-:root[data-app-theme='light'] section.backdrop-blur-sm,
-:root[data-app-theme='light'] section.backdrop-blur-2xl {
-  background: rgba(255, 255, 255, 0.86) !important;
+:root[data-app-theme='light'] .gs-app-shell .text-slate-200,
+:root[data-app-theme='light'] .gs-app-shell .text-slate-300,
+:root[data-app-theme='light'] .gs-app-shell .text-emerald-100\/75 {
+  color: #334e40 !important;
+}
+
+:root[data-app-theme='light'] .gs-app-shell .text-amber-200,
+:root[data-app-theme='light'] .gs-app-shell .text-amber-300,
+:root[data-app-theme='light'] .gs-app-header .text-amber-300\/80 {
+  color: #92400e !important;
+}
+
+:root[data-app-theme='light'] .gs-app-shell .bg-gradient-to-b .text-amber-200,
+:root[data-app-theme='light'] .gs-app-shell .bg-sky-500.text-white,
+:root[data-app-theme='light'] .gs-app-header .bg-gradient-to-r.text-white,
+:root[data-app-theme='light'] .gs-app-header .bg-gradient-to-br .text-amber-200 {
+  color: #ffffff !important;
+}
+
+:root[data-app-theme='light'] .gs-app-shell .bg-white\/10,
+:root[data-app-theme='light'] .gs-app-shell .bg-white\/15 {
+  background-color: rgba(16, 38, 27, 0.08) !important;
+  border-color: rgba(16, 38, 27, 0.16) !important;
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .gs-app-shell .backdrop-blur-sm,
+:root[data-app-theme='light'] .gs-app-shell .backdrop-blur-2xl {
+  background: rgba(255, 255, 255, 0.88) !important;
   border-color: rgba(16, 38, 27, 0.14) !important;
   color: #10261b !important;
   box-shadow: 0 12px 32px rgba(16, 38, 27, 0.1) !important;
 }
 
-:root[data-app-theme='light'] section.backdrop-blur-sm .text-slate-200,
-:root[data-app-theme='light'] section.backdrop-blur-sm .text-slate-300,
-:root[data-app-theme='light'] section.backdrop-blur-2xl .text-slate-200,
-:root[data-app-theme='light'] section.backdrop-blur-2xl .text-slate-300 {
-  color: #334e40 !important;
-}
-
-:root[data-app-theme='light'] section.backdrop-blur-sm .bg-black\/25,
-:root[data-app-theme='light'] section.backdrop-blur-sm .bg-black\/30,
-:root[data-app-theme='light'] section.backdrop-blur-sm .bg-black\/35,
-:root[data-app-theme='light'] section.backdrop-blur-2xl .bg-black\/25,
-:root[data-app-theme='light'] section.backdrop-blur-2xl .bg-black\/30,
-:root[data-app-theme='light'] section.backdrop-blur-2xl .bg-black\/35 {
+:root[data-app-theme='light'] .gs-app-shell .bg-black\/25,
+:root[data-app-theme='light'] .gs-app-shell .bg-black\/30,
+:root[data-app-theme='light'] .gs-app-shell .bg-black\/35 {
   background-color: rgba(16, 38, 27, 0.06) !important;
   border-color: rgba(16, 38, 27, 0.14) !important;
   color: #10261b !important;

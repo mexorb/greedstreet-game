@@ -2,7 +2,12 @@
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
-import { TAB_CLIENT_ID, openRoomChannel, broadcastRoomMessage } from '../services/friendLobby';
+import {
+  TAB_CLIENT_ID,
+  openRoomChannel,
+  broadcastRoomMessage,
+  saveActiveRoomMatch,
+} from '../services/friendLobby';
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
 import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -252,6 +257,18 @@ export function Game() {
       (msg) => {
         if (msg.type === 'STATE_SYNC' && msg.senderTabId !== TAB_CLIENT_ID) {
           applyRemoteGameState(msg.gameState);
+          if (msg.gameState?.id) {
+            saveActiveRoomMatch(roomCode, msg.gameState.id);
+          }
+        } else if (msg.type === 'SYNC_REQUEST' && msg.senderId !== TAB_CLIENT_ID) {
+          const latest = useGameStore.getState().gameState;
+          if (latest) {
+            broadcastRoomMessage(roomCode, {
+              type: 'STATE_SYNC',
+              gameState: latest,
+              senderTabId: TAB_CLIENT_ID,
+            });
+          }
         } else if (msg.type === 'EMOTE') {
           const ts = msg.ts;
           setActiveEmotes((curr) => ({
@@ -268,7 +285,13 @@ export function Game() {
           }, 3200);
         }
       },
-      {}
+      {
+        onPeerStatus: (status) => {
+          if (status === 'ready') {
+            broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
+          }
+        },
+      }
     );
     return () => {
       unsubscribe();

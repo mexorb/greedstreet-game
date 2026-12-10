@@ -65,7 +65,17 @@ function isRoomExpired(meta: RoomMeta): boolean {
 export function saveRoomMeta(meta: RoomMeta): void {
   try {
     markRoomDeleted(meta.code, false);
-    const stamped: RoomMeta = { ...meta, lastActivityAt: Date.now() };
+    let resolvedPassword = meta.password;
+    if (resolvedPassword === '***') {
+      const existingRaw = localStorage.getItem(`greedstreet_room_meta_${meta.code}`);
+      if (existingRaw) {
+        const existing = JSON.parse(existingRaw) as RoomMeta;
+        if (existing.password && existing.password !== '***') {
+          resolvedPassword = existing.password;
+        }
+      }
+    }
+    const stamped: RoomMeta = { ...meta, password: resolvedPassword, lastActivityAt: Date.now() };
     localStorage.setItem(`greedstreet_room_meta_${meta.code}`, JSON.stringify(stamped));
     const list = listRooms().filter((r) => r.code !== meta.code);
     list.unshift(stamped);
@@ -199,6 +209,42 @@ export function saveRoomRoster(roomCode: string, members: FriendLobbyMember[]): 
     localStorage.setItem(`greedstreet_room_${roomCode}`, JSON.stringify(members));
   } catch {
     // ignore storage quota errors
+  }
+}
+
+export interface ActiveRoomMatch {
+  gameId: string;
+  roomCode: string;
+  updatedAt: number;
+}
+
+const ACTIVE_MATCH_TTL_MS = 6 * 60 * 60 * 1000;
+
+export function saveActiveRoomMatch(roomCode: string, gameId: string): void {
+  if (!roomCode || !gameId) return;
+  try {
+    const clean = cleanTopicCode(roomCode);
+    const entry: ActiveRoomMatch = { gameId, roomCode: clean, updatedAt: Date.now() };
+    localStorage.setItem(`greedstreet_active_match_${clean}`, JSON.stringify(entry));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadActiveRoomMatch(roomCode: string): ActiveRoomMatch | null {
+  if (!roomCode) return null;
+  try {
+    const clean = cleanTopicCode(roomCode);
+    const raw = localStorage.getItem(`greedstreet_active_match_${clean}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ActiveRoomMatch;
+    if (!parsed?.gameId || Date.now() - (parsed.updatedAt ?? 0) > ACTIVE_MATCH_TTL_MS) {
+      localStorage.removeItem(`greedstreet_active_match_${clean}`);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
   }
 }
 

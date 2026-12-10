@@ -217,7 +217,7 @@ import { Board, Piece, CardDisplay, DicePair } from '@monopoly/ui-components';
 ```bash
 # Clone and install
 git clone <repo-url>
-cd monopoly-game
+cd greedstreet-game
 pnpm install
 
 # Start infrastructure (PostgreSQL, Redis)

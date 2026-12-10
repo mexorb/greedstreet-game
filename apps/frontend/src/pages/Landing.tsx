@@ -5,6 +5,8 @@ import { motion } from 'framer-motion';
 import { Users, Bot, Sparkles, ArrowRight, Play, Dice5, Crown, BookOpen, Globe2, Gavel } from 'lucide-react';
 import { AIDifficulty, WORLD_EDITIONS, getBoardForEdition, formatMoney, type BoardEdition } from '@monopoly/shared';
 import { useGameStore } from '../store/gameStore';
+import { useAuth } from '../hooks/useAuth';
+import { getStoredAvatar } from '../services/avatar';
 import { pickRandomAINames } from '../services/localAI';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { RulebookModal } from '../components/RulebookModal';
@@ -32,6 +34,7 @@ const GAME_MODES = [
 
 export function Landing() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const startLocalGame = useGameStore((s) => s.startLocalGame);
   const [edition, setEdition] = useState<BoardEdition>('classic');
   const [quickDifficulty, setQuickDifficulty] = useState<AIDifficulty>(AIDifficulty.MEDIUM);
@@ -45,10 +48,11 @@ export function Landing() {
   );
 
   const handleQuickMatch = async () => {
-    const [ai1, ai2, ai3] = pickRandomAINames(3, ['Player 1']);
+    const humanName = user?.username?.trim() || 'Player 1';
+    const [ai1, ai2, ai3] = pickRandomAINames(3, [humanName]);
     const gameId = await startLocalGame(
       [
-        { name: 'Player 1', isAI: false, color: '#10B981' },
+        { name: humanName, isAI: false, color: '#10B981', avatarUrl: getStoredAvatar() || undefined },
         { name: ai1, isAI: true, aiDifficulty: quickDifficulty, color: '#F59E0B' },
         { name: ai2, isAI: true, aiDifficulty: quickDifficulty, color: '#2563EB' },
         { name: ai3, isAI: true, aiDifficulty: quickDifficulty, color: '#EF4444' },

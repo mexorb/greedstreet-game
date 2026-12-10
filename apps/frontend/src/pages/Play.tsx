@@ -28,6 +28,8 @@ import {
   broadcastRoomMessage,
   deleteRoom,
   joinOnlineQueue,
+  saveActiveRoomMatch,
+  loadActiveRoomMatch,
   type FriendLobbyMember,
   type OnlineQueueMember,
   type RoomMeta,
@@ -89,6 +91,9 @@ export function Play() {
     initialRoom ? loadRoomRoster(initialRoom) : []
   );
   const [remoteRoomMeta, setRemoteRoomMeta] = useState<RoomMeta | null>(null);
+  const [activeRoomMatchId, setActiveRoomMatchId] = useState<string | null>(() =>
+    initialRoom ? loadActiveRoomMatch(initialRoom)?.gameId ?? null : null
+  );
   const activeRoomMeta = roomCode ? (remoteRoomMeta ?? loadRoomMeta(roomCode)) : null;
 
   const [boardEdition, setBoardEdition] = useState<BoardEdition>('classic');
@@ -228,7 +233,10 @@ export function Play() {
           }
         } else if (msg.type === 'JOIN_REQUEST' && isHost) {
           const meta = loadRoomMeta(roomCode);
-          if (meta?.visibility === 'private' && (meta.password ?? '') !== (msg.password ?? '')) {
+          if (
+            meta?.visibility === 'private' &&
+            (meta.password ?? '').trim() !== (msg.password ?? '').trim()
+          ) {
             broadcastRoomMessage(roomCode, {
               type: 'JOIN_REJECTED',
               targetId: msg.member.id,
@@ -310,8 +318,14 @@ export function Play() {
           setRoomError('This room was deleted by the host.');
         } else if (msg.type === 'START_GAME') {
           await saveGameOffline(msg.gameState.id, msg.gameState);
+          saveActiveRoomMatch(roomCode, msg.gameId);
+          setActiveRoomMatchId(msg.gameId);
           setActiveRoomCode(roomCode);
           navigate(`/game/${msg.gameId}?room=${encodeURIComponent(roomCode)}`);
+        } else if (msg.type === 'STATE_SYNC' && msg.gameState?.id) {
+          await saveGameOffline(msg.gameState.id, msg.gameState);
+          saveActiveRoomMatch(roomCode, msg.gameState.id);
+          setActiveRoomMatchId(msg.gameState.id);
         }
       },
       { isHost, onPeerStatus: setPeerStatus }
@@ -424,9 +438,16 @@ export function Play() {
     if (!cleanCode) return;
 
     const meta = loadRoomMeta(cleanCode);
-    if (meta?.visibility === 'private' && !verifyRoomPassword(cleanCode, joinPasswordInput)) {
-      setRoomError('Incorrect room password. Please check with the host.');
-      return;
+    if (meta?.visibility === 'private') {
+      if (meta.password && meta.password !== '***') {
+        if (!verifyRoomPassword(cleanCode, joinPasswordInput.trim())) {
+          setRoomError('Incorrect room password. Please check with the host.');
+          return;
+        }
+      } else if (!joinPasswordInput.trim()) {
+        setRoomError('Please enter the room password.');
+        return;
+      }
     }
 
     const myName = friendNameInput.trim() || user?.username || `Friend ${roomMembers.length + 1}`;
@@ -707,6 +728,7 @@ export function Play() {
     });
 
     if (roomCode) {
+      saveActiveRoomMatch(roomCode, gameId);
       const createdState = useGameStore.getState().gameState;
       if (createdState) {
         broadcastRoomMessage(roomCode, {
@@ -1209,6 +1231,24 @@ export function Play() {
                         : 'Connecting Relay...'}
                   </span>
                 </div>
+                {roomCode && activeRoomMatchId && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-400/50">
+                    <span className="text-xs font-bold text-emerald-200">
+                      Live match in progress for this room!
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveRoomCode(roomCode);
+                        navigate(`/game/${activeRoomMatchId}?room=${encodeURIComponent(roomCode)}`);
+                      }}
+                      className="px-3.5 py-1 rounded-full bg-emerald-400 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold shadow hover:brightness-105"
+                    >
+                      Rejoin Live Match
+                    </button>
+                  </div>
+                )}
+
                 {autoStartSeconds !== null && autoStartSeconds > 0 && (
                   <div className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-extrabold text-center animate-pulse">
                     All players ready! Starting match in {autoStartSeconds}s...
