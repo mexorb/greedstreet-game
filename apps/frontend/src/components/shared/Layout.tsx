@@ -15,7 +15,111 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   const [googleName, setGoogleName] = useState('');
   const [googleEmail, setGoogleEmail] = useState('');
   const [authMode, setAuthMode] = useState<'choice' | 'google'>('choice');
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleError, setGoogleError] = useState<string | null>(null);
+  const [googleClientIdInput, setGoogleClientIdInput] = useState(() =>
+    typeof window !== 'undefined' ? window.localStorage.getItem('greedstreet_google_client_id') || '' : ''
+  );
   const isInGameRoute = location.pathname.startsWith('/game/');
+
+  const getGoogleClientId = () => {
+    const envId = (import.meta as { env?: Record<string, string> }).env?.VITE_GOOGLE_CLIENT_ID || '';
+    const savedId =
+      typeof window !== 'undefined' ? window.localStorage.getItem('greedstreet_google_client_id') || '' : '';
+    return (envId || savedId).trim();
+  };
+
+  const loadGoogleScript = () =>
+    new Promise<void>((resolve, reject) => {
+      const w = window as unknown as {
+        google?: { accounts?: { oauth2?: { initTokenClient: (cfg: unknown) => { requestAccessToken: () => void } } } };
+      };
+      if (w.google?.accounts?.oauth2) {
+        resolve();
+        return;
+      }
+      const existing = document.querySelector<HTMLScriptElement>('script[data-gsi-client="1"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(), { once: true });
+        existing.addEventListener('error', () => reject(new Error('Failed to load Google Sign-In script.')), {
+          once: true,
+        });
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://accounts.google.com/gsi/client';
+      script.async = true;
+      script.defer = true;
+      script.dataset.gsiClient = '1';
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('Failed to load Google Sign-In script.'));
+      document.head.appendChild(script);
+    });
+
+  const triggerGoogleOAuth = async (clientId: string) => {
+    setGoogleError(null);
+    setGoogleLoading(true);
+    try {
+      await loadGoogleScript();
+      const w = window as unknown as {
+        google?: {
+          accounts?: {
+            oauth2?: {
+              initTokenClient: (cfg: {
+                client_id: string;
+                scope: string;
+                callback: (resp: { access_token?: string; error?: string; error_description?: string }) => void;
+              }) => { requestAccessToken: () => void };
+            };
+          };
+        };
+      };
+      const oauth2 = w.google?.accounts?.oauth2;
+      if (!oauth2) {
+        throw new Error('Google OAuth client unavailable.');
+      }
+      const tokenClient = oauth2.initTokenClient({
+        client_id: clientId,
+        scope: 'openid email profile',
+        callback: async (resp) => {
+          if (resp.error || !resp.access_token) {
+            setGoogleError(resp.error_description || resp.error || 'Google Sign-In was cancelled.');
+            setGoogleLoading(false);
+            return;
+          }
+          try {
+            const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+              headers: { Authorization: `Bearer ${resp.access_token}` },
+            });
+            if (!res.ok) throw new Error('Could not read Google profile.');
+            const profile = (await res.json()) as { name?: string; email?: string };
+            if (!profile.email) throw new Error('Google account did not return an email.');
+            await googleLogin(profile.name || profile.email.split('@')[0], profile.email);
+            setShowAuthModal(false);
+            setAuthMode('choice');
+          } catch (err) {
+            setGoogleError(err instanceof Error ? err.message : 'Google Sign-In failed.');
+          } finally {
+            setGoogleLoading(false);
+          }
+        },
+      });
+      tokenClient.requestAccessToken();
+    } catch (err) {
+      setGoogleError(err instanceof Error ? err.message : 'Could not start Google Sign-In.');
+      setGoogleLoading(false);
+    }
+  };
+
+  const handleGoogleButtonClick = () => {
+    const clientId = getGoogleClientId();
+    if (clientId) {
+      void triggerGoogleOAuth(clientId);
+      return;
+    }
+    setGoogleError(null);
+    setAuthMode('google');
+  };
 
   // During active gameplay, let Game.tsx own the full viewport without extra chrome
   if (isInGameRoute) {
@@ -142,14 +246,20 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                 {/* Google Login */}
                 <button
                   type="button"
-                  onClick={() => setAuthMode('google')}
-                  className="w-full py-2.5 px-4 rounded-full bg-white text-slate-900 hover:bg-slate-100 font-['Fredoka',sans-serif] text-sm font-bold flex items-center justify-center gap-2.5 border-b-4 border-slate-300 shadow-lg transition-all"
+                  disabled={googleLoading}
+                  onClick={handleGoogleButtonClick}
+                  className="w-full py-2.5 px-4 rounded-full bg-white text-slate-900 hover:bg-slate-100 disabled:opacity-60 font-['Fredoka',sans-serif] text-sm font-bold flex items-center justify-center gap-2.5 border-b-4 border-slate-300 shadow-lg transition-all"
                 >
                   <span className="w-5 h-5 rounded-full bg-gradient-to-tr from-blue-500 via-red-500 to-amber-400 text-white text-xs font-black flex items-center justify-center">
                     G
                   </span>
-                  Continue with Google
+                  {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
                 </button>
+                {googleError && (
+                  <p className="text-[11px] text-rose-300 bg-rose-950/50 border border-rose-500/40 rounded-xl px-3 py-1.5 text-center">
+                    {googleError}
+                  </p>
+                )}
 
                 <div className="flex items-center gap-2 text-xs text-slate-400">
                   <div className="flex-1 h-px bg-white/15" />
@@ -188,51 +298,89 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                 </form>
               </div>
             ) : (
-              <form
-                className="space-y-3"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  await googleLogin(googleName, googleEmail);
-                  setGoogleName('');
-                  setGoogleEmail('');
-                  setShowAuthModal(false);
-                }}
-              >
-                <p className="text-xs text-slate-300">
-                  Enter your Google account display name &amp; Gmail for this browser session:
-                </p>
-                <input
-                  type="text"
-                  required
-                  value={googleName}
-                  onChange={(e) => setGoogleName(e.target.value)}
-                  placeholder="Google Display Name"
-                  className="w-full px-4 py-2 rounded-full bg-black/35 border border-white/25 text-white text-sm focus:outline-none focus:border-amber-300"
-                />
-                <input
-                  type="email"
-                  required
-                  value={googleEmail}
-                  onChange={(e) => setGoogleEmail(e.target.value)}
-                  placeholder="you@gmail.com"
-                  className="w-full px-4 py-2 rounded-full bg-black/35 border border-white/25 text-white text-sm focus:outline-none focus:border-amber-300"
-                />
-                <div className="flex gap-2 pt-1">
+              <div className="space-y-4">
+                <div className="space-y-2 p-3 rounded-2xl bg-black/25 border border-white/15">
+                  <p className="text-[11px] text-emerald-200 font-semibold">
+                    One-Click Google OAuth Setup
+                  </p>
+                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                    Paste your Google OAuth 2.0 Web Client ID once (add{' '}
+                    <span className="font-mono text-amber-200">https://mexorb.github.io</span> to Authorized JavaScript origins):
+                  </p>
+                  <input
+                    type="text"
+                    value={googleClientIdInput}
+                    onChange={(e) => setGoogleClientIdInput(e.target.value)}
+                    placeholder="1234567890-abc.apps.googleusercontent.com"
+                    className="w-full px-3 py-1.5 rounded-full bg-black/40 border border-white/25 text-white text-xs font-mono focus:outline-none focus:border-amber-300"
+                  />
                   <button
                     type="button"
-                    onClick={() => setAuthMode('choice')}
-                    className="flex-1 py-2 rounded-full bg-white/10 text-white text-xs font-bold"
+                    disabled={googleLoading || !googleClientIdInput.trim()}
+                    onClick={() => {
+                      const trimmed = googleClientIdInput.trim();
+                      window.localStorage.setItem('greedstreet_google_client_id', trimmed);
+                      void triggerGoogleOAuth(trimmed);
+                    }}
+                    className="w-full py-2 rounded-full bg-white text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-slate-300 disabled:opacity-50"
                   >
-                    Back
+                    {googleLoading ? 'Opening Google...' : 'Save Client ID & Sign In with Google'}
                   </button>
-                  <button
-                    type="submit"
-                    className="flex-1 py-2 rounded-full bg-white text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-slate-300"
-                  >
-                    Sign In with Google
-                  </button>
+                  {googleError && (
+                    <p className="text-[11px] text-rose-300">{googleError}</p>
+                  )}
                 </div>
-              </form>
+
+                <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-slate-400">
+                  <span className="flex-1 h-px bg-white/15" />
+                  or quick profile
+                  <span className="flex-1 h-px bg-white/15" />
+                </div>
+
+                <form
+                  className="space-y-2.5"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    await googleLogin(googleName, googleEmail);
+                    setGoogleName('');
+                    setGoogleEmail('');
+                    setShowAuthModal(false);
+                    setAuthMode('choice');
+                  }}
+                >
+                  <input
+                    type="text"
+                    required
+                    value={googleName}
+                    onChange={(e) => setGoogleName(e.target.value)}
+                    placeholder="Google Display Name"
+                    className="w-full px-4 py-2 rounded-full bg-black/35 border border-white/25 text-white text-sm focus:outline-none focus:border-amber-300"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={googleEmail}
+                    onChange={(e) => setGoogleEmail(e.target.value)}
+                    placeholder="you@gmail.com"
+                    className="w-full px-4 py-2 rounded-full bg-black/35 border border-white/25 text-white text-sm focus:outline-none focus:border-amber-300"
+                  />
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setAuthMode('choice')}
+                      className="flex-1 py-2 rounded-full bg-white/10 text-white text-xs font-bold"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="submit"
+                      className="flex-1 py-2 rounded-full bg-emerald-400 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-emerald-700"
+                    >
+                      Continue
+                    </button>
+                  </div>
+                </form>
+              </div>
             )}
           </div>
         </div>

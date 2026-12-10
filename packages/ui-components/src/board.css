@@ -4,10 +4,10 @@
   width: 100%;
   max-width: min(860px, 100%, calc(100dvh - 24px));
   margin: 0 auto;
-  padding: 10px;
+  padding: 3px;
   background: linear-gradient(145deg, #1b2d24 0%, #0f1c16 100%);
-  border: 2px solid #2e4a3b;
-  border-radius: 18px;
+  border: 1px solid #2e4a3b;
+  border-radius: 10px;
   box-shadow:
     0 24px 60px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
@@ -21,8 +21,8 @@
   aspect-ratio: 1 / 1;
   width: 100%;
   background: #1b2c23;
-  border: 2.5px solid #17241d;
-  border-radius: 8px;
+  border: 1px solid #17241d;
+  border-radius: 7px;
   overflow: hidden;
   gap: 1px;
 }
@@ -1337,8 +1337,8 @@
    ============================================ */
 @media (max-width: 640px) {
   .monopoly-board-frame {
-    padding: 5px;
-    border-radius: 14px;
+    padding: 2px;
+    border-radius: 9px;
   }
 
   .monopoly-center {

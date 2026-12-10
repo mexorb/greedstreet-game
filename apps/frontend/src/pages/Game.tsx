@@ -191,6 +191,8 @@ export function Game() {
   const prevChestCountRef = useRef<number | null>(null);
   const lastSeenRentIdRef = useRef<string | null>(null);
   const moveFinishAtRef = useRef<number>(0);
+  const pawnMoveTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const chanceTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const deckOpenModeRef = useRef<'manual' | 'auto' | null>(null);
   const autoDeckRollsLeftRef = useRef<number>(0);
   const prevDiceRollRef = useRef<unknown>(null);
@@ -223,11 +225,15 @@ export function Game() {
   useEffect(() => {
     setActiveRoomCode(roomCode);
     if (!roomCode) return;
-    const unsubscribe = openRoomChannel(roomCode, (msg) => {
-      if (msg.type === 'STATE_SYNC' && msg.senderTabId !== TAB_CLIENT_ID) {
-        applyRemoteGameState(msg.gameState);
-      }
-    });
+    const unsubscribe = openRoomChannel(
+      roomCode,
+      (msg) => {
+        if (msg.type === 'STATE_SYNC' && msg.senderTabId !== TAB_CLIENT_ID) {
+          applyRemoteGameState(msg.gameState);
+        }
+      },
+      {}
+    );
     return () => {
       unsubscribe();
       setActiveRoomCode(null);
@@ -372,10 +378,27 @@ export function Game() {
     }
   }, [gameState?.players, muted]);
 
+  // Clean up pawn & chance timers only on unmount so mid-turn state updates never cancel setIsPawnMoving(false)
+  useEffect(() => {
+    return () => {
+      pawnMoveTimersRef.current.forEach(clearTimeout);
+      chanceTimersRef.current.forEach(clearTimeout);
+    };
+  }, []);
+
+  // Safety guard: never leave Roll Dice locked if it is already the human player's roll phase after movement settles
+  useEffect(() => {
+    if (!isPawnMoving) return;
+    const remaining = Math.max(0, moveFinishAtRef.current - Date.now());
+    const guard = setTimeout(() => {
+      setIsPawnMoving(false);
+    }, remaining + 80);
+    return () => clearTimeout(guard);
+  }, [isPawnMoving, gameState?.turn, gameState?.currentPlayerIndex, possibleActions]);
+
   // Step-by-step marble/pawn movement with hop sound
   useEffect(() => {
     if (!gameState) return;
-    const timers: ReturnType<typeof setTimeout>[] = [];
 
     for (const p of gameState.players) {
       const prevPos = prevPosMapRef.current[p.id];
@@ -390,6 +413,9 @@ export function Game() {
       }
 
       if (prevPos !== targetPos) {
+        pawnMoveTimersRef.current.forEach(clearTimeout);
+        pawnMoveTimersRef.current = [];
+
         const steps = (targetPos - prevPos + 40) % 40;
         const landedSpace = gameState.board.find((b) => b.boardPosition === targetPos);
         const landedLower = landedSpace?.name.toLowerCase() ?? '';
@@ -407,8 +433,8 @@ export function Game() {
             tone: 'tax',
             text: `${p.name} was sent directly to JAIL! (Turn ends, no $200 GO salary)`,
           });
-          timers.push(setTimeout(() => setIsPawnMoving(false), 360));
-          timers.push(setTimeout(() => setBoardNotification(null), 4200));
+          pawnMoveTimersRef.current.push(setTimeout(() => setIsPawnMoving(false), 360));
+          pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
         } else {
           setIsPawnMoving(true);
           const finishMs = steps * 130 + 180;
@@ -436,20 +462,16 @@ export function Game() {
                   tone: 'tax',
                   text: `${p.name} paid $${paidAmt} ${taxLabel} to ${recipient}!`,
                 });
-                timers.push(setTimeout(() => setBoardNotification(null), 4200));
+                pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
               }
             }, s * 130);
-            timers.push(t);
+            pawnMoveTimersRef.current.push(t);
           }
 
-          timers.push(setTimeout(() => setIsPawnMoving(false), finishMs));
+          pawnMoveTimersRef.current.push(setTimeout(() => setIsPawnMoving(false), finishMs));
         }
       }
     }
-
-    return () => {
-      timers.forEach(clearTimeout);
-    };
   }, [gameState?.players, gameState?.lastTaxPaid, muted]);
 
   // Reliable Chance & Community Chest draw detector (waits for pawn arrival, works even on movement cards!)
@@ -467,11 +489,12 @@ export function Game() {
 
     const actor = gameState.players[gameState.currentPlayerIndex];
     const waitMs = Math.max(0, moveFinishAtRef.current - Date.now());
-    const timers: ReturnType<typeof setTimeout>[] = [];
 
     if (chanceLen > prevChanceCountRef.current) {
+      chanceTimersRef.current.forEach(clearTimeout);
+      chanceTimersRef.current = [];
       const drawn = gameState.chanceDiscard[chanceLen - 1];
-      timers.push(
+      chanceTimersRef.current.push(
         setTimeout(() => {
           deckOpenModeRef.current = 'auto';
           autoDeckRollsLeftRef.current = 2;
@@ -486,10 +509,12 @@ export function Game() {
           });
         }, waitMs)
       );
-      timers.push(setTimeout(() => setBoardNotification(null), waitMs + 4500));
+      chanceTimersRef.current.push(setTimeout(() => setBoardNotification(null), waitMs + 4500));
     } else if (chestLen > prevChestCountRef.current) {
+      chanceTimersRef.current.forEach(clearTimeout);
+      chanceTimersRef.current = [];
       const drawn = gameState.communityChestDiscard[chestLen - 1];
-      timers.push(
+      chanceTimersRef.current.push(
         setTimeout(() => {
           deckOpenModeRef.current = 'auto';
           autoDeckRollsLeftRef.current = 2;
@@ -504,15 +529,11 @@ export function Game() {
           });
         }, waitMs)
       );
-      timers.push(setTimeout(() => setBoardNotification(null), waitMs + 4500));
+      chanceTimersRef.current.push(setTimeout(() => setBoardNotification(null), waitMs + 4500));
     }
 
     prevChanceCountRef.current = chanceLen;
     prevChestCountRef.current = chestLen;
-
-    return () => {
-      timers.forEach(clearTimeout);
-    };
   }, [gameState?.chanceDiscard.length, gameState?.communityChestDiscard.length, muted]);
 
   // Play purchase sound whenever any player buys a property

@@ -127,24 +127,43 @@ export function Play() {
     if (!roomCode) return;
     setRoomMembers(loadRoomRoster(roomCode));
 
-    const unsubscribe = openRoomChannel(roomCode, async (msg) => {
-      if (msg.type === 'LOBBY_ROSTER') {
-        setRoomMembers(msg.members);
-        saveRoomRoster(roomCode, msg.members);
-      } else if (msg.type === 'JOIN_REQUEST' && isHost) {
-        setRoomMembers((prev) => {
-          const exists = prev.some((m) => m.id === msg.member.id);
-          const next = exists ? prev : [...prev, msg.member];
-          saveRoomRoster(roomCode, next);
-          broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
-          return next;
-        });
-      } else if (msg.type === 'START_GAME') {
-        await saveGameOffline(msg.gameState.id, msg.gameState);
-        setActiveRoomCode(roomCode);
-        navigate(`/game/${msg.gameId}?room=${encodeURIComponent(roomCode)}`);
-      }
-    });
+    const unsubscribe = openRoomChannel(
+      roomCode,
+      async (msg) => {
+        if (msg.type === 'ROOM_META') {
+          saveRoomMeta(msg.meta);
+          setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
+        } else if (msg.type === 'LOBBY_ROSTER') {
+          setRoomMembers(msg.members);
+          saveRoomRoster(roomCode, msg.members);
+        } else if (msg.type === 'JOIN_REQUEST' && isHost) {
+          const meta = loadRoomMeta(roomCode);
+          if (meta?.visibility === 'private' && (meta.password ?? '') !== (msg.password ?? '')) {
+            broadcastRoomMessage(roomCode, {
+              type: 'JOIN_REJECTED',
+              targetId: msg.member.id,
+              reason: 'Incorrect room password. Please check with the host.',
+            });
+            return;
+          }
+          setRoomMembers((prev) => {
+            const exists = prev.some((m) => m.id === msg.member.id);
+            const next = exists ? prev : [...prev, msg.member];
+            saveRoomRoster(roomCode, next);
+            broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
+            return next;
+          });
+        } else if (msg.type === 'JOIN_REJECTED' && msg.targetId === TAB_CLIENT_ID) {
+          setJoinedRoom(false);
+          setRoomError(msg.reason);
+        } else if (msg.type === 'START_GAME') {
+          await saveGameOffline(msg.gameState.id, msg.gameState);
+          setActiveRoomCode(roomCode);
+          navigate(`/game/${msg.gameId}?room=${encodeURIComponent(roomCode)}`);
+        }
+      },
+      { isHost }
+    );
 
     return unsubscribe;
   }, [roomCode, isHost, navigate, setActiveRoomCode]);
@@ -216,7 +235,11 @@ export function Play() {
     setRoomMembers(nextRoster);
     saveRoomRoster(cleanCode, nextRoster);
     setSearchParams({ room: cleanCode });
-    broadcastRoomMessage(cleanCode, { type: 'JOIN_REQUEST', member: myMember });
+    broadcastRoomMessage(cleanCode, {
+      type: 'JOIN_REQUEST',
+      member: myMember,
+      password: joinPasswordInput.trim() || undefined,
+    });
   };
 
   const handleCopyShareLink = async () => {
