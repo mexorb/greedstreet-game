@@ -74,11 +74,11 @@ export const CubeDice3D: React.FC<{
           transform,
           backfaceVisibility: 'hidden',
           background:
-            'linear-gradient(145deg, rgba(255,255,255,0.98) 0%, #f1f5f9 52%, #e2e8f0 100%)',
-          border: '1.5px solid rgba(15,23,42,0.22)',
+            'radial-gradient(circle at 26% 22%, #ffffff 0%, #f8fafc 46%, #e2e8f0 82%, #cbd5e1 100%)',
+          border: '1.5px solid rgba(255,255,255,0.92)',
           borderRadius: Math.round(size * 0.34),
           boxShadow:
-            'inset 0 3px 6px rgba(255,255,255,1), inset 0 -4px 8px rgba(15,23,42,0.14), 0 4px 12px rgba(15,23,42,0.18)',
+            'inset 0 3px 7px rgba(255,255,255,1), inset 0 -5px 9px rgba(15,23,42,0.18), 0 6px 14px rgba(15,23,42,0.28), 0 0 10px rgba(255,255,255,0.45)',
           display: 'grid',
           gridTemplateColumns: 'repeat(3, 1fr)',
           gridTemplateRows: 'repeat(3, 1fr)',
@@ -92,13 +92,23 @@ export const CubeDice3D: React.FC<{
         <div
           style={{
             position: 'absolute',
-            top: '6%',
-            left: '10%',
-            right: '10%',
-            height: '38%',
+            top: '5%',
+            left: '9%',
+            right: '9%',
+            height: '42%',
             borderRadius: '999px',
             background:
-              'linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.05) 100%)',
+              'linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(255,255,255,0.12) 100%)',
+            pointerEvents: 'none',
+          }}
+        />
+        {/* Diagonal Glossy Sheen */}
+        <div
+          style={{
+            position: 'absolute',
+            inset: '-25%',
+            background:
+              'linear-gradient(125deg, transparent 36%, rgba(255,255,255,0.58) 49%, transparent 62%)',
             pointerEvents: 'none',
           }}
         />
@@ -189,7 +199,7 @@ export const CubeDice3D: React.FC<{
               }
         }
         transition={{
-          duration: rolling ? 0.88 : 0.45,
+          duration: rolling ? 0.62 : 0.34,
           times: rolling ? [0, 0.42, 0.62, 0.78, 0.9, 1] : undefined,
           ease: 'easeOut',
         }}

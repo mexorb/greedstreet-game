@@ -128,6 +128,8 @@ interface BoardProps {
   animatedPositions?: Record<string, number>;
   canRollDice?: boolean;
   canEndTurn?: boolean;
+  canInspectProperty?: boolean;
+  inspectPropertyLabel?: string;
   isMyTurn?: boolean;
   boardNotification?: { id: string; text: string; tone: 'chance' | 'chest' | 'tax' } | null;
   activeRentAlert?: {
@@ -571,7 +573,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
   );
 });
 
-export const Board: React.FC<BoardProps> = ({
+export const Board: React.FC<BoardProps> = React.memo(({
   gameState,
   currentPlayer,
   onPropertyClick,
@@ -584,6 +586,8 @@ export const Board: React.FC<BoardProps> = ({
   animatedPositions,
   canRollDice = false,
   canEndTurn = false,
+  canInspectProperty = false,
+  inspectPropertyLabel = 'VIEW DEED',
   isMyTurn = true,
   boardNotification = null,
   activeRentAlert = null,
@@ -711,25 +715,41 @@ export const Board: React.FC<BoardProps> = ({
               />
             </div>
 
-            {/* Center Board Turn Button: ROLL DICE -> END TURN */}
-            {isMyTurn && (canRollDice || canEndTurn) ? (
-              <button
-                type="button"
-                disabled={diceRolling}
-                onClick={() =>
-                  onActionClick?.(canRollDice ? 'rollDice' : 'endTurn')
-                }
-                className={`center-turn-btn ${canRollDice ? 'is-roll' : 'is-end'
-                  } disabled:opacity-60`}
-              >
-                {diceRolling
-                  ? 'ROLLING...'
-                  : canRollDice
-                    ? currentPlayer.inJail
-                      ? 'ROLL DOUBLES (JAIL)'
-                      : 'ROLL DICE'
-                    : 'END TURN'}
-              </button>
+            {/* Center Board Turn Button: ROLL DICE -> VIEW DEED / END TURN */}
+            {isMyTurn && (canRollDice || canEndTurn || canInspectProperty) ? (
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                {!canRollDice && canInspectProperty && (
+                  <button
+                    type="button"
+                    disabled={diceRolling}
+                    onClick={() => onActionClick?.('inspectCurrentProperty')}
+                    className="center-turn-btn is-check disabled:opacity-60"
+                    title="Reopen property card to buy or inspect"
+                  >
+                    {inspectPropertyLabel}
+                  </button>
+                )}
+                {(canRollDice || canEndTurn) && (
+                  <button
+                    type="button"
+                    disabled={diceRolling}
+                    onClick={() =>
+                      onActionClick?.(canRollDice ? 'rollDice' : 'endTurn')
+                    }
+                    className={`center-turn-btn ${
+                      canRollDice ? 'is-roll' : 'is-end'
+                    } disabled:opacity-60`}
+                  >
+                    {diceRolling
+                      ? 'ROLLING...'
+                      : canRollDice
+                        ? currentPlayer.inJail
+                          ? 'ROLL DOUBLES (JAIL)'
+                          : 'ROLL DICE'
+                        : 'END TURN'}
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="center-turn-status">
                 {currentPlayer.isAI
@@ -962,7 +982,7 @@ export const Board: React.FC<BoardProps> = ({
       </div>
     </div>
   );
-};
+});
 
 // ============================================
 // Dice Display Component

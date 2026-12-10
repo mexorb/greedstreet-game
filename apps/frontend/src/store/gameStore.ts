@@ -345,7 +345,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         return;
       }
 
-      const randomDelay = 650 + Math.floor(Math.random() * 450);
+      const randomDelay = 450 + Math.floor(Math.random() * 380);
       aiTimer = setTimeout(async () => {
         const latestState = get().engine?.getState() as GameState | undefined;
         if (!latestState || latestState.phase !== GamePhase.AUCTION || !latestState.activeAuction) return;
@@ -390,10 +390,10 @@ export const useGameStore = create<GameStore>((set, get) => {
     const activePlayer = state.players[state.currentPlayerIndex];
     if (!activePlayer || !activePlayer.isAI) return;
 
-    // Wait until pawn hop animation finishes (~total * 115ms) before AI follows up
+    // Wait until pawn hop animation finishes (~total * 85ms) before AI follows up
     const aiDelayMs = state.diceRoll
-      ? Math.max(750, state.diceRoll.total * 120 + 250)
-      : 650;
+      ? Math.max(420, state.diceRoll.total * 85 + 140)
+      : 340;
 
     aiTimer = setTimeout(async () => {
       const latestEngine = get().engine;

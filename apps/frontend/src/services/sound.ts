@@ -22,60 +22,65 @@ export function playDiceRollSound(muted = false): void {
 
   const now = ctx.currentTime;
 
-  // Shared short noise buffer for crisp ivory-on-wood dice clatter
-  const noiseDuration = 0.045;
+  // Short noise burst for crisp acrylic/ivory dice-on-wood clack
+  const noiseDuration = 0.036;
   const bufferSize = Math.floor(ctx.sampleRate * noiseDuration);
   const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
   const data = noiseBuffer.getChannelData(0);
   for (let s = 0; s < bufferSize; s++) {
-    data[s] = (Math.random() * 2 - 1) * Math.exp(-s / (bufferSize * 0.35));
+    data[s] = (Math.random() * 2 - 1) * Math.exp(-s / (bufferSize * 0.26));
   }
 
-  // Natural tumbling bounce timings (initial drop + decelerating bounces)
+  // Dual-die bounce timings on a solid wooden table (initial drop + decelerating clatter)
   const bounces = [
-    { offset: 0.0, vol: 0.28, pitch: 980 },
-    { offset: 0.06, vol: 0.22, pitch: 1240 },
-    { offset: 0.135, vol: 0.26, pitch: 860 },
-    { offset: 0.22, vol: 0.19, pitch: 1380 },
-    { offset: 0.315, vol: 0.16, pitch: 920 },
-    { offset: 0.42, vol: 0.12, pitch: 1120 },
-    { offset: 0.52, vol: 0.08, pitch: 790 },
+    { offset: 0.0, vol: 0.34, woodFreq: 135, clackFreq: 2150 },
+    { offset: 0.046, vol: 0.28, woodFreq: 155, clackFreq: 2480 },
+    { offset: 0.105, vol: 0.3, woodFreq: 125, clackFreq: 1920 },
+    { offset: 0.17, vol: 0.22, woodFreq: 162, clackFreq: 2640 },
+    { offset: 0.245, vol: 0.17, woodFreq: 138, clackFreq: 2050 },
+    { offset: 0.33, vol: 0.12, woodFreq: 148, clackFreq: 2320 },
+    { offset: 0.42, vol: 0.075, woodFreq: 128, clackFreq: 1850 },
   ];
 
-  bounces.forEach(({ offset, vol, pitch }) => {
+  bounces.forEach(({ offset, vol, woodFreq, clackFreq }) => {
     const t = now + offset;
 
-    // 1. Crisp dice-click transient (filtered noise burst)
+    // 1. Crisp die-on-wood clack transient
     const noise = ctx.createBufferSource();
     noise.buffer = noiseBuffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1600 + Math.random() * 900, t);
-    filter.Q.setValueAtTime(1.8, t);
+    const clackFilter = ctx.createBiquadFilter();
+    clackFilter.type = 'bandpass';
+    clackFilter.frequency.setValueAtTime(clackFreq + (Math.random() - 0.5) * 260, t);
+    clackFilter.Q.setValueAtTime(2.4, t);
 
     const nGain = ctx.createGain();
     nGain.gain.setValueAtTime(vol, t);
-    nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.042);
+    nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.034);
 
-    noise.connect(filter);
-    filter.connect(nGain);
+    noise.connect(clackFilter);
+    clackFilter.connect(nGain);
     nGain.connect(ctx.destination);
     noise.start(t);
 
-    // 2. Subtle hollow dice body knock
-    const osc = ctx.createOscillator();
-    const oGain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(pitch + (Math.random() - 0.5) * 140, t);
-    osc.frequency.exponentialRampToValueAtTime(220, t + 0.032);
+    // 2. Warm wooden table resonance thud (low-passed wood body)
+    const woodOsc = ctx.createOscillator();
+    const woodFilter = ctx.createBiquadFilter();
+    const wGain = ctx.createGain();
+    woodOsc.type = 'triangle';
+    woodOsc.frequency.setValueAtTime(woodFreq + (Math.random() - 0.5) * 18, t);
+    woodOsc.frequency.exponentialRampToValueAtTime(56, t + 0.045);
 
-    oGain.gain.setValueAtTime(vol * 0.45, t);
-    oGain.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
+    woodFilter.type = 'lowpass';
+    woodFilter.frequency.setValueAtTime(480, t);
 
-    osc.connect(oGain);
-    oGain.connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.038);
+    wGain.gain.setValueAtTime(vol * 0.65, t);
+    wGain.gain.exponentialRampToValueAtTime(0.001, t + 0.048);
+
+    woodOsc.connect(woodFilter);
+    woodFilter.connect(wGain);
+    wGain.connect(ctx.destination);
+    woodOsc.start(t);
+    woodOsc.stop(t + 0.05);
   });
 }
 

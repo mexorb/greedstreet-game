@@ -1,6 +1,6 @@
 // Game Page - GREEDSTREET 3D Diorama & Responsive HUD
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
 import { TAB_CLIENT_ID, openRoomChannel } from '../services/friendLobby';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -437,7 +437,7 @@ export function Game() {
           pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
         } else {
           setIsPawnMoving(true);
-          const finishMs = steps * 130 + 180;
+          const finishMs = steps * 85 + 120;
           moveFinishAtRef.current = Date.now() + finishMs;
 
           for (let s = 1; s <= steps; s++) {
@@ -464,7 +464,7 @@ export function Game() {
                 });
                 pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
               }
-            }, s * 130);
+            }, s * 85);
             pawnMoveTimersRef.current.push(t);
           }
 
@@ -592,6 +592,11 @@ export function Game() {
     setFlippedDeck(deck);
   };
 
+  const highlightedProperties = useMemo(
+    () => (selectedPropertyId ? [selectedPropertyId] : []),
+    [selectedPropertyId]
+  );
+
   const handleRollWithSound = () => {
     lastManualRollAtRef.current = Date.now();
     playDiceRollSound(muted);
@@ -635,6 +640,15 @@ export function Game() {
         break;
       case 'endTurn':
         endTurn();
+        break;
+      case 'inspectCurrentProperty':
+        if (gameState.phase === 'auction' && activeAuction) {
+          setShowAuctionModal(true);
+        } else if (currentSpace) {
+          playPropertyNoteSound(muted);
+          selectProperty(currentSpace.id);
+          setShowPropertyDetail(true);
+        }
         break;
       case 'buildHouse':
         buildHouse(data.propertyId);
@@ -1077,7 +1091,7 @@ export function Game() {
               currentPlayer={currentPlayer}
               onPropertyClick={handlePropertyClick}
               onActionClick={handleActionClick}
-              highlightedProperties={selectedPropertyId ? [selectedPropertyId] : []}
+              highlightedProperties={highlightedProperties}
               showAnimations={true}
               diceRolling={diceRolling}
               floatingCashEvents={floatingCashEvents}
@@ -1086,6 +1100,14 @@ export function Game() {
               animatedPositions={animatedPositions}
               canRollDice={possibleActions.includes('rollDice') && !isPawnMoving}
               canEndTurn={possibleActions.includes('endTurn') && !isPawnMoving}
+              canInspectProperty={
+                !isPawnMoving &&
+                ((possibleActions.includes('buyProperty') && !showPropertyDetail) ||
+                  (gameState.phase === 'auction' && Boolean(activeAuction) && !showAuctionModal))
+              }
+              inspectPropertyLabel={
+                gameState.phase === 'auction' ? 'BUY / BID' : 'VIEW DEED'
+              }
               isMyTurn={isMyTurn}
               boardNotification={boardNotification}
               activeRentAlert={activeRentAlert}

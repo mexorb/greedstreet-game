@@ -20,6 +20,7 @@ import {
   verifyRoomPassword,
   openRoomChannel,
   broadcastRoomMessage,
+  deleteRoom,
   type FriendLobbyMember,
   type RoomMeta,
 } from '../services/friendLobby';
@@ -156,6 +157,16 @@ export function Play() {
         } else if (msg.type === 'JOIN_REJECTED' && msg.targetId === TAB_CLIENT_ID) {
           setJoinedRoom(false);
           setRoomError(msg.reason);
+        } else if (msg.type === 'ROOM_CLOSED') {
+          setRoomCode('');
+          setJoinCodeInput('');
+          setIsHost(false);
+          setJoinedRoom(false);
+          setRoomMembers([]);
+          setActiveRoomCode(null);
+          setSearchParams({});
+          setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
+          setRoomError('This room was deleted by the host.');
         } else if (msg.type === 'START_GAME') {
           await saveGameOffline(msg.gameState.id, msg.gameState);
           setActiveRoomCode(roomCode);
@@ -254,6 +265,33 @@ export function Play() {
     setTimeout(() => setCopiedLink(false), 2200);
   };
 
+  const handleDeleteFriendRoom = () => {
+    if (!roomCode) return;
+    deleteRoom(roomCode);
+    setRoomCode('');
+    setJoinCodeInput('');
+    setNewRoomName('');
+    setNewRoomPassword('');
+    setIsHost(false);
+    setJoinedRoom(false);
+    setRoomMembers([]);
+    setActiveRoomCode(null);
+    setSearchParams({});
+    setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
+    setRoomError(null);
+  };
+
+  const handleLeaveFriendRoom = () => {
+    setRoomCode('');
+    setJoinCodeInput('');
+    setIsHost(false);
+    setJoinedRoom(false);
+    setRoomMembers([]);
+    setActiveRoomCode(null);
+    setSearchParams({});
+    setRoomError(null);
+  };
+
   const handleStart = async () => {
     let finalPlayers = players;
     if (roomCode && roomMembers.length > 0) {
@@ -346,7 +384,7 @@ export function Play() {
           {/* Left: Players + Friend Multiplayer Lobby */}
           <div className="lg:col-span-7 space-y-4">
           {/* Multiplayer With Friends (Create Public/Private Room & Share Link) */}
-          <section className="backdrop-blur-2xl bg-[#1b223d]/80 border-2 border-sky-400/35 rounded-3xl p-4 space-y-3 shadow-2xl">
+          <section className="backdrop-blur-sm bg-[#1b223d]/85 border-2 border-sky-400/35 rounded-3xl p-4 space-y-3 shadow-2xl">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-sky-300" />
@@ -367,14 +405,35 @@ export function Play() {
                   {showCreateRoom ? 'Close' : 'Create Room'}
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={handleCopyShareLink}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 border border-emerald-300 text-emerald-200 font-['Fredoka',sans-serif] text-xs font-bold whitespace-nowrap"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  {copiedLink ? 'Link Copied!' : `Copy Link (${roomCode})`}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyShareLink}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 border border-emerald-300 text-emerald-200 font-['Fredoka',sans-serif] text-xs font-bold whitespace-nowrap"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    {copiedLink ? 'Link Copied!' : `Copy Link (${roomCode})`}
+                  </button>
+                  {isHost ? (
+                    <button
+                      type="button"
+                      onClick={handleDeleteFriendRoom}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/60 text-rose-200 font-['Fredoka',sans-serif] text-xs font-bold whitespace-nowrap"
+                      title="Delete this room"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Delete Room
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleLeaveFriendRoom}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-slate-200 font-['Fredoka',sans-serif] text-xs font-bold whitespace-nowrap"
+                    >
+                      Leave Room
+                    </button>
+                  )}
+                </div>
               )}
             </div>
 

@@ -59,7 +59,8 @@ export type RoomSyncMessage =
   | { type: 'JOIN_REQUEST'; member: FriendLobbyMember; password?: string }
   | { type: 'JOIN_REJECTED'; targetId: string; reason: string }
   | { type: 'START_GAME'; gameId: string; gameState: GameState }
-  | { type: 'STATE_SYNC'; gameState: GameState; senderTabId: string };
+  | { type: 'STATE_SYNC'; gameState: GameState; senderTabId: string }
+  | { type: 'ROOM_CLOSED'; roomCode: string };
 
 export const TAB_CLIENT_ID =
   typeof crypto !== 'undefined' && crypto.randomUUID
@@ -236,6 +237,28 @@ export function openRoomChannel(
       // ignore
     }
   };
+}
+
+export function deleteRoom(roomCode: string): void {
+  broadcastRoomMessage(roomCode, { type: 'ROOM_CLOSED', roomCode });
+  try {
+    localStorage.removeItem(`greedstreet_room_meta_${roomCode}`);
+    localStorage.removeItem(`greedstreet_room_${roomCode}`);
+    const nextDir = listRooms().filter((r) => r.code !== roomCode);
+    localStorage.setItem('greedstreet_rooms_dir', JSON.stringify(nextDir));
+  } catch {
+    // ignore storage errors
+  }
+  const conns = roomConnections.get(roomCode);
+  conns?.forEach((c) => {
+    try {
+      c.close();
+    } catch {
+      // ignore
+    }
+  });
+  roomConnections.delete(roomCode);
+  pendingOutgoing.delete(roomCode);
 }
 
 export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): void {

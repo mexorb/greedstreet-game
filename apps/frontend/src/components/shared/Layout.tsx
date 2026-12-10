@@ -1,5 +1,5 @@
 // Game Shell Layout
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { Home, PlusCircle, Gamepad2, Settings, User, LogOut, X } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
@@ -20,7 +20,26 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   const [googleClientIdInput, setGoogleClientIdInput] = useState(() =>
     typeof window !== 'undefined' ? window.localStorage.getItem('greedstreet_google_client_id') || '' : ''
   );
+  const [googleSsoReady, setGoogleSsoReady] = useState(false);
+  const googleSsoContainerRef = useRef<HTMLDivElement | null>(null);
   const isInGameRoute = location.pathname.startsWith('/game/');
+
+  const decodeGoogleJwt = (credential: string): { name?: string; email?: string } | null => {
+    try {
+      const part = credential.split('.')[1];
+      if (!part) return null;
+      const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+      const json = decodeURIComponent(
+        atob(base64)
+          .split('')
+          .map((c) => `%${(`00${c.charCodeAt(0).toString(16)}`).slice(-2)}`)
+          .join('')
+      );
+      return JSON.parse(json) as { name?: string; email?: string };
+    } catch {
+      return null;
+    }
+  };
 
   const getGoogleClientId = () => {
     const envId = (import.meta as { env?: Record<string, string> }).env?.VITE_GOOGLE_CLIENT_ID || '';
@@ -120,6 +139,75 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     setGoogleError(null);
     setAuthMode('google');
   };
+
+  // Initialize official Google SSO (One Tap + Google Sign-In button) when a Client ID is available
+  useEffect(() => {
+    if (!showAuthModal || authMode !== 'choice') {
+      setGoogleSsoReady(false);
+      return;
+    }
+    const clientId = getGoogleClientId();
+    if (!clientId) {
+      setGoogleSsoReady(false);
+      return;
+    }
+    let cancelled = false;
+    void loadGoogleScript()
+      .then(() => {
+        if (cancelled) return;
+        const w = window as unknown as {
+          google?: {
+            accounts?: {
+              id?: {
+                initialize: (cfg: {
+                  client_id: string;
+                  auto_select?: boolean;
+                  callback: (resp: { credential?: string }) => void;
+                }) => void;
+                renderButton: (
+                  parent: HTMLElement,
+                  options: Record<string, string | number>
+                ) => void;
+                prompt: () => void;
+              };
+            };
+          };
+        };
+        const gsiId = w.google?.accounts?.id;
+        if (!gsiId || !googleSsoContainerRef.current) return;
+        gsiId.initialize({
+          client_id: clientId,
+          auto_select: true,
+          callback: async (resp) => {
+            if (!resp.credential) return;
+            const profile = decodeGoogleJwt(resp.credential);
+            if (!profile?.email) {
+              setGoogleError('Google SSO did not return an email address.');
+              return;
+            }
+            await googleLogin(profile.name || profile.email.split('@')[0], profile.email);
+            setShowAuthModal(false);
+            setAuthMode('choice');
+          },
+        });
+        googleSsoContainerRef.current.innerHTML = '';
+        gsiId.renderButton(googleSsoContainerRef.current, {
+          theme: 'outline',
+          size: 'large',
+          shape: 'pill',
+          text: 'continue_with',
+          width: 340,
+        });
+        setGoogleSsoReady(true);
+        gsiId.prompt();
+      })
+      .catch(() => {
+        if (!cancelled) setGoogleSsoReady(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showAuthModal, authMode, googleLogin]);
 
   // During active gameplay, let Game.tsx own the full viewport without extra chrome
   if (isInGameRoute) {
@@ -243,18 +331,24 @@ export function Layout({ children }: { children?: React.ReactNode }) {
 
             {authMode === 'choice' ? (
               <div className="space-y-4">
-                {/* Google Login */}
-                <button
-                  type="button"
-                  disabled={googleLoading}
-                  onClick={handleGoogleButtonClick}
-                  className="w-full py-2.5 px-4 rounded-full bg-white text-slate-900 hover:bg-slate-100 disabled:opacity-60 font-['Fredoka',sans-serif] text-sm font-bold flex items-center justify-center gap-2.5 border-b-4 border-slate-300 shadow-lg transition-all"
-                >
-                  <span className="w-5 h-5 rounded-full bg-gradient-to-tr from-blue-500 via-red-500 to-amber-400 text-white text-xs font-black flex items-center justify-center">
-                    G
-                  </span>
-                  {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
-                </button>
+                {/* Google SSO (One Tap + Official Google Sign-In Button when Client ID is set) */}
+                <div
+                  ref={googleSsoContainerRef}
+                  className={googleSsoReady ? 'flex justify-center' : 'hidden'}
+                />
+                {!googleSsoReady && (
+                  <button
+                    type="button"
+                    disabled={googleLoading}
+                    onClick={handleGoogleButtonClick}
+                    className="w-full py-2.5 px-4 rounded-full bg-white text-slate-900 hover:bg-slate-100 disabled:opacity-60 font-['Fredoka',sans-serif] text-sm font-bold flex items-center justify-center gap-2.5 border-b-4 border-slate-300 shadow-lg transition-all"
+                  >
+                    <span className="w-5 h-5 rounded-full bg-gradient-to-tr from-blue-500 via-red-500 to-amber-400 text-white text-xs font-black flex items-center justify-center">
+                      G
+                    </span>
+                    {googleLoading ? 'Connecting to Google SSO...' : 'Continue with Google SSO'}
+                  </button>
+                )}
                 {googleError && (
                   <p className="text-[11px] text-rose-300 bg-rose-950/50 border border-rose-500/40 rounded-xl px-3 py-1.5 text-center">
                     {googleError}
