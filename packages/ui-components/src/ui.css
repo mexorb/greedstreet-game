@@ -290,41 +290,41 @@
   pointer-events: none;
 }
 
-/* Modal (Clean Lighter Frosted Glass Popup) */
+/* Modal (Fast 60fps Clean Frosted Glass Popup) */
 .modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(15, 23, 42, 0.38);
+  background: rgba(15, 23, 42, 0.58);
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 1000;
   padding: 20px;
-  backdrop-filter: blur(8px);
 }
 
 .modal {
   width: 100%;
   background: linear-gradient(
     160deg,
-    rgba(255, 255, 255, 0.24) 0%,
-    rgba(226, 232, 240, 0.16) 45%,
-    rgba(51, 65, 85, 0.68) 100%
+    rgba(51, 65, 85, 0.92) 0%,
+    rgba(30, 41, 59, 0.94) 55%,
+    rgba(15, 23, 42, 0.96) 100%
   );
-  backdrop-filter: blur(28px) saturate(165%);
-  -webkit-backdrop-filter: blur(28px) saturate(165%);
-  border: 1.5px solid rgba(255, 255, 255, 0.38);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
   border-radius: 26px;
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.55),
-    0 24px 60px rgba(15, 23, 42, 0.42);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
+    0 24px 60px rgba(15, 23, 42, 0.45);
   overflow: hidden;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
+  will-change: transform, opacity;
 }
 
 .modal-sm { max-width: 400px; }

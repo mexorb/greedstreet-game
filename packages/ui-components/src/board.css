@@ -1036,8 +1036,6 @@
   font-weight: 800;
   cursor: pointer;
   border: 1px solid rgba(255, 255, 255, 0.5);
-  backdrop-filter: blur(14px) saturate(180%);
-  -webkit-backdrop-filter: blur(14px) saturate(180%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.65),
     0 6px 14px rgba(15, 23, 42, 0.22);
@@ -1095,9 +1093,8 @@
 
 /* 2. iPhone Frost Glass */
 .monopoly-board-frame.theme-frost-glass {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.42) 0%, rgba(186, 230, 253, 0.35) 100%);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.52) 0%, rgba(186, 230, 253, 0.45) 100%);
   border: 2px solid rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(22px) saturate(160%);
 }
 
 .theme-frost-glass .monopoly-board-grid {
@@ -1106,12 +1103,11 @@
 }
 
 .theme-frost-glass .monopoly-center {
-  background: radial-gradient(circle at center, rgba(240, 249, 255, 0.85) 0%, rgba(224, 242, 254, 0.78) 65%, rgba(186, 230, 253, 0.82) 100%);
+  background: radial-gradient(circle at center, rgba(240, 249, 255, 0.92) 0%, rgba(224, 242, 254, 0.88) 65%, rgba(186, 230, 253, 0.9) 100%);
 }
 
 .theme-frost-glass .monopoly-tile {
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, 0.88);
 }
 
 .theme-frost-glass .monopoly-tile.is-corner {
@@ -1205,9 +1201,8 @@
 
 /* 7. Mint Frost Glass */
 .monopoly-board-frame.theme-mint-glass {
-  background: linear-gradient(145deg, rgba(167, 243, 208, 0.45) 0%, rgba(16, 185, 129, 0.35) 100%);
+  background: linear-gradient(145deg, rgba(167, 243, 208, 0.55) 0%, rgba(16, 185, 129, 0.45) 100%);
   border: 2px solid rgba(209, 250, 229, 0.72);
-  backdrop-filter: blur(22px) saturate(160%);
 }
 
 .theme-mint-glass .monopoly-board-grid {
@@ -1216,33 +1211,18 @@
 }
 
 .theme-mint-glass .monopoly-center {
-  background: radial-gradient(circle at center, rgba(236, 253, 245, 0.88) 0%, rgba(209, 250, 229, 0.8) 65%, rgba(167, 243, 208, 0.84) 100%);
+  background: radial-gradient(circle at center, rgba(236, 253, 245, 0.94) 0%, rgba(209, 250, 229, 0.88) 65%, rgba(167, 243, 208, 0.9) 100%);
 }
 
 .theme-mint-glass .monopoly-tile {
-  background: rgba(236, 253, 245, 0.82);
-  backdrop-filter: blur(10px);
+  background: rgba(236, 253, 245, 0.9);
 }
 
 .theme-mint-glass .monopoly-tile.is-corner {
-  background: rgba(209, 250, 229, 0.9);
+  background: rgba(209, 250, 229, 0.94);
 }
 
-/* Off-Centered Animated Place Art in Tile Corner (Default Across All Editions) */
-@keyframes cornerPlaceFloat {
-
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-    opacity: 0.16;
-  }
-
-  50% {
-    transform: translateY(-2.5px) scale(1.05);
-    opacity: 0.24;
-  }
-}
-
+/* Off-Centered Place Art in Tile Corner (Animates cleanly on hover/standing for 60fps!) */
 .tile-corner-place-art {
   position: absolute;
   right: 2px;
@@ -1250,9 +1230,16 @@
   width: 20px;
   height: 24px;
   color: #0f766e;
+  opacity: 0.17;
   pointer-events: none;
   z-index: 1;
-  animation: cornerPlaceFloat 5.5s ease-in-out infinite;
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+
+.monopoly-tile:hover .tile-corner-place-art,
+.monopoly-tile.is-standing .tile-corner-place-art {
+  transform: translateY(-2px) scale(1.08);
+  opacity: 0.28;
 }
 
 .theme-midnight-glass .tile-corner-place-art {
@@ -1262,9 +1249,8 @@
 
 /* 8. Sapphire Ocean Glass */
 .monopoly-board-frame.theme-sapphire-glass {
-  background: linear-gradient(145deg, rgba(30, 58, 138, 0.78) 0%, rgba(14, 165, 233, 0.68) 100%);
+  background: linear-gradient(145deg, rgba(30, 58, 138, 0.85) 0%, rgba(14, 165, 233, 0.78) 100%);
   border: 2px solid rgba(186, 230, 253, 0.7);
-  backdrop-filter: blur(22px) saturate(165%);
 }
 
 .theme-sapphire-glass .monopoly-board-grid {
@@ -1273,12 +1259,11 @@
 }
 
 .theme-sapphire-glass .monopoly-center {
-  background: radial-gradient(circle at center, rgba(224, 242, 254, 0.9) 0%, rgba(186, 230, 253, 0.85) 70%, rgba(125, 211, 252, 0.88) 100%);
+  background: radial-gradient(circle at center, rgba(224, 242, 254, 0.94) 0%, rgba(186, 230, 253, 0.9) 70%, rgba(125, 211, 252, 0.92) 100%);
 }
 
 .theme-sapphire-glass .monopoly-tile {
-  background: rgba(240, 249, 255, 0.84);
-  backdrop-filter: blur(10px);
+  background: rgba(240, 249, 255, 0.9);
 }
 
 .theme-sapphire-glass .monopoly-tile.is-corner {

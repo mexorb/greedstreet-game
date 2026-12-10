@@ -662,7 +662,7 @@ export function Game() {
     0
   );
   const iphoneGlassBtn =
-    'backdrop-blur-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_8px_20px_rgba(0,0,0,0.28)] transition-all';
+    'bg-white/15 hover:bg-white/25 active:scale-[0.98] border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_6px_14px_rgba(0,0,0,0.22)] transition-transform';
 
   const PLAYER_PILL_THEMES = [
     'bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-700 text-white',
@@ -714,7 +714,7 @@ export function Game() {
       return (
         <div
           key={player.id}
-          className={`relative overflow-hidden flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl backdrop-blur-2xl transition-all ${isActive ? activeBoxClass : idleBoxClass
+          className={`relative overflow-hidden flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl transition-colors ${isActive ? activeBoxClass : idleBoxClass
             } ${player.isBankrupt ? 'opacity-45 grayscale' : ''}`}
         >
           <div
@@ -722,28 +722,12 @@ export function Game() {
             style={{ backgroundColor: player.color }}
           />
           <div className="relative z-10 flex items-center gap-2.5 pl-1">
-            <motion.div
-              className="relative flex-shrink-0"
-              animate={
-                isActive
-                  ? { y: [0, -4, 0], scale: [1, 1.12, 0.98, 1.06, 1] }
-                  : { y: 0, scale: 1 }
-              }
-              transition={
-                isActive
-                  ? { repeat: Infinity, duration: 1.05, ease: 'easeInOut' }
-                  : { duration: 0.2 }
-              }
-            >
+            <div className="relative flex-shrink-0">
               <PlayerAvatar index={themeIdx} isAI={player.isAI} size={40} />
               {isActive && (
-                <motion.span
-                  animate={{ opacity: [1, 0.25, 1], scale: [1, 1.28, 1] }}
-                  transition={{ repeat: Infinity, duration: 0.85, ease: 'easeInOut' }}
-                  className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-lime-400 border-2 border-slate-950 shadow-[0_0_8px_#a3e635]"
-                />
+                <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-lime-400 border-2 border-slate-950 shadow-[0_0_8px_#a3e635] animate-pulse" />
               )}
-            </motion.div>
+            </div>
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-1">
@@ -801,7 +785,7 @@ export function Game() {
     return (
       <div
         key={player.id}
-        className={`relative overflow-hidden flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 backdrop-blur-xl transition-all ${pillTheme} ${isActive
+        className={`relative overflow-hidden flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 transition-colors ${pillTheme} ${isActive
           ? 'ring-2 ring-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_10px_26px_rgba(251,191,36,0.38)]'
           : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_16px_rgba(0,0,0,0.3)] opacity-90'
           } ${player.isBankrupt ? 'opacity-45' : ''}`}
@@ -810,31 +794,12 @@ export function Game() {
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
 
         <div className="relative z-10 flex items-center gap-2.5">
-          <motion.div
-            className="relative flex-shrink-0"
-            animate={
-              isActive
-                ? {
-                  y: [0, -5, 0],
-                  scale: [1, 1.14, 0.96, 1.08, 1],
-                }
-                : { y: 0, scale: 1 }
-            }
-            transition={
-              isActive
-                ? { repeat: Infinity, duration: 1.05, ease: 'easeInOut' }
-                : { duration: 0.2 }
-            }
-          >
+          <div className="relative flex-shrink-0">
             <PlayerAvatar index={themeIdx} isAI={player.isAI} size={42} />
             {isActive && (
-              <motion.span
-                animate={{ opacity: [1, 0.2, 1], scale: [1, 1.3, 1] }}
-                transition={{ repeat: Infinity, duration: 0.85, ease: 'easeInOut' }}
-                className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-lime-400 border-2 border-slate-950 shadow-[0_0_8px_#a3e635]"
-              />
+              <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-lime-400 border-2 border-slate-950 shadow-[0_0_8px_#a3e635] animate-pulse" />
             )}
-          </motion.div>
+          </div>
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-1">
@@ -992,7 +957,7 @@ export function Game() {
 
             {/* Live Activity Feed (Profile-Aware; below Owned Cards on mobile) */}
             <div
-              className={`order-5 lg:order-none pb-16 lg:pb-2.5 mb-0 backdrop-blur-2xl rounded-2xl p-2.5 transition-all ${uiProfile === 'monopoly-modern'
+              className={`order-5 lg:order-none pb-16 lg:pb-2.5 mb-0 backdrop-blur-sm rounded-2xl p-2.5 transition-colors ${uiProfile === 'monopoly-modern'
                 ? 'bg-white/18 border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_10px_28px_rgba(15,23,42,0.22)]'
                 : 'bg-gradient-to-br from-indigo-950/70 to-slate-900/80 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_24px_rgba(0,0,0,0.35)]'
                 }`}
@@ -1185,8 +1150,8 @@ export function Game() {
               </button>
             </div>
 
-            {/* Colored Table Actions with Funky Font & Lighter iPhone Glass Sheen */}
-            <div className="hidden lg:flex flex-col gap-2.5 backdrop-blur-2xl bg-white/20 border border-white/40 rounded-3xl p-3.5 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.6),0_14px_34px_rgba(15,23,42,0.28)]">
+            {/* Colored Table Actions with Funky Font & Fast Translucent Glass */}
+            <div className="hidden lg:flex flex-col gap-2.5 backdrop-blur-sm bg-white/18 border border-white/40 rounded-3xl p-3.5 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.6),0_14px_34px_rgba(15,23,42,0.28)]">
               <span className="font-['Lilita_One',sans-serif] text-xs tracking-[0.14em] bg-gradient-to-b from-yellow-200 via-amber-300 to-orange-400 bg-clip-text text-transparent text-center drop-shadow-[0_1px_1px_rgba(15,23,42,0.7)]">
                 TABLE ACTIONS
               </span>
@@ -1194,7 +1159,7 @@ export function Game() {
               <button
                 type="button"
                 onClick={() => setShowBuildModal(true)}
-                className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-rose-500/95 to-red-600/95 hover:brightness-110 active:scale-[0.98] backdrop-blur-xl border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(225,29,72,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-all"
+                className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-rose-500 to-red-600 hover:brightness-110 active:scale-[0.98] border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(225,29,72,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-transform"
               >
                 <Hammer className="w-4 h-4" />
                 <span>BUILD</span>
@@ -1213,7 +1178,7 @@ export function Game() {
                     setShowProposeTrade(true);
                   }
                 }}
-                className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-amber-400/95 to-orange-600/95 hover:brightness-110 active:scale-[0.98] backdrop-blur-xl border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(234,88,12,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-all"
+                className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-amber-400 to-orange-600 hover:brightness-110 active:scale-[0.98] border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(234,88,12,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-transform"
               >
                 <ArrowLeftRight className="w-4 h-4" />
                 <span>TRADE</span>
@@ -1245,7 +1210,7 @@ export function Game() {
 
             {/* Monopoly Title-Deed OWNED CARDS (Profile-Aware: Monopoly Luxe vs Retro Tabletop) */}
             <div
-              className={`backdrop-blur-2xl rounded-2xl p-3 transition-all ${uiProfile === 'monopoly-modern'
+              className={`backdrop-blur-sm rounded-2xl p-3 transition-colors ${uiProfile === 'monopoly-modern'
                 ? 'bg-white/18 border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_12px_30px_rgba(15,23,42,0.25)]'
                 : 'bg-white/10 border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_12px_30px_rgba(0,0,0,0.35)]'
                 }`}
@@ -1415,7 +1380,7 @@ export function Game() {
 
       {/* Mobile Bottom Colored Table Actions (< lg, safe-area aware) */}
       <div className="fixed bottom-2 inset-x-2 z-30 lg:hidden pb-[env(safe-area-inset-bottom)]">
-        <div className="backdrop-blur-2xl bg-white/15 border border-white/30 rounded-full px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_10px_28px_rgba(0,0,0,0.4)] flex items-center justify-center gap-2.5">
+        <div className="backdrop-blur-sm bg-slate-900/80 border border-white/30 rounded-full px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_10px_28px_rgba(0,0,0,0.4)] flex items-center justify-center gap-2.5">
           <button
             type="button"
             onClick={() => setShowBuildModal(true)}

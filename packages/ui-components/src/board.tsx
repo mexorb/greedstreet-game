@@ -417,7 +417,7 @@ interface BoardTileProps {
   onClick: () => void;
 }
 
-const BoardTile: React.FC<BoardTileProps> = ({
+const BoardTile: React.FC<BoardTileProps> = React.memo(({
   property,
   edge,
   allPlayers,
@@ -569,7 +569,7 @@ const BoardTile: React.FC<BoardTileProps> = ({
       </div>
     </button>
   );
-};
+});
 
 export const Board: React.FC<BoardProps> = ({
   gameState,
