@@ -913,8 +913,13 @@ export function Game() {
     railroad: 9,
     utility: 10,
   };
+  const humanPlayers = gameState.players.filter((p) => !p.isAI);
+  const localViewerPlayer =
+    gameState.players.find((p) => p.clientId === TAB_CLIENT_ID) ??
+    (!currentPlayer.isAI ? currentPlayer : humanPlayers[0] ?? currentPlayer);
+
   const myPurchasedProps = gameState.board
-    .filter((p) => p.ownerId === currentPlayer.id)
+    .filter((p) => p.ownerId === localViewerPlayer.id)
     .sort((a, b) => {
       const ga = a.group ? (GROUP_ORDER[a.group] ?? 99) : 99;
       const gb = b.group ? (GROUP_ORDER[b.group] ?? 99) : 99;
@@ -924,10 +929,10 @@ export function Game() {
   const getGroupProgress = (prop: (typeof myPurchasedProps)[number]) => {
     if (!prop.group) return { owned: 1, total: 1, fullSet: false };
     const groupProps = gameState.board.filter((p) => p.group === prop.group);
-    const owned = groupProps.filter((p) => p.ownerId === currentPlayer.id).length;
+    const owned = groupProps.filter((p) => p.ownerId === localViewerPlayer.id).length;
     const fullSet =
       groupProps.length > 0 &&
-      groupProps.every((p) => p.ownerId === currentPlayer.id && !p.isMortgaged);
+      groupProps.every((p) => p.ownerId === localViewerPlayer.id && !p.isMortgaged);
     return { owned, total: groupProps.length, fullSet };
   };
   const myPortfolioValue = myPurchasedProps.reduce(

@@ -67,6 +67,7 @@ export function Play() {
   const [newRoomName, setNewRoomName] = useState<string>('');
   const [newRoomPassword, setNewRoomPassword] = useState<string>('');
   const [joinPasswordInput, setJoinPasswordInput] = useState<string>('');
+  const [passwordModalRoomCode, setPasswordModalRoomCode] = useState<string | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
   const [publicRooms, setPublicRooms] = useState<RoomMeta[]>(() =>
     listRooms().filter((r) => r.visibility === 'public')
@@ -316,6 +317,9 @@ export function Play() {
         } else if (msg.type === 'JOIN_REJECTED' && msg.targetId === TAB_CLIENT_ID) {
           setJoinedRoom(false);
           setRoomError(msg.reason);
+          if (/password/i.test(msg.reason)) {
+            setPasswordModalRoomCode(roomCode);
+          }
         } else if (msg.type === 'ROOM_CLOSED') {
           closeRoomChannel(roomCode);
           markRoomHost(roomCode, false);
@@ -478,16 +482,19 @@ export function Play() {
         setIsHost(false);
         setJoinedRoom(false);
         setSearchParams({ room: cleanCode });
-        setRoomError('Please enter the room password below to join.');
+        setPasswordModalRoomCode(cleanCode);
+        setRoomError('Please enter the room password to join.');
         return;
       }
       if (meta.password && meta.password !== '***') {
         if (!verifyRoomPassword(cleanCode, joinPasswordInput.trim())) {
+          setPasswordModalRoomCode(cleanCode);
           setRoomError('Incorrect room password. Please check with the host.');
           return;
         }
       }
     }
+    setPasswordModalRoomCode(null);
 
     const myName =
       friendNameInput.trim() ||
@@ -642,10 +649,13 @@ export function Play() {
     if (!queueSessionRef.current) return;
     const next = !queueReady;
     setQueueReady(next);
-    queueSessionRef.current.updateMember({ isReady: next });
+    queueSessionRef.current.updateMember({
+      isReady: next,
+      readyAt: next ? Date.now() : undefined,
+    });
   };
 
-  // Auto-start admin-less Online Queue when 2+ players are queued and ALL are Ready
+  // Auto-start admin-less Online Queue with synchronized 60-second (1-minute) countdown when 2+ players are Ready
   useEffect(() => {
     if (!inOnlineQueue || queueMembers.length < 2) {
       setQueueCountdown(null);
@@ -656,54 +666,67 @@ export function Play() {
       setQueueCountdown(null);
       return;
     }
-    setQueueCountdown(3);
-    const interval = setInterval(() => {
-      setQueueCountdown((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
-          clearInterval(interval);
-          // Deterministic coordinator (no admin UI) creates the match once for everyone
-          const coordinator = [...queueMembers].sort((a, b) => a.id.localeCompare(b.id))[0];
-          if (coordinator?.id === TAB_CLIENT_ID) {
-            const matchCode = `QM-${generateRoomCode().slice(3)}`;
-            const matchPlayers: LocalPlayerConfig[] = queueMembers.slice(0, 6).map((m) => ({
-              name: m.name,
-              isAI: false,
-              color: m.color,
-              clientId: m.id,
-              avatarUrl: m.avatarUrl,
-            }));
-            void startLocalGame(matchPlayers, {
-              startingMoney,
-              freeParkingJackpot,
-              freeParkingJackpotAmount,
-              auctionOnDecline,
-              freeParkingCollectsTaxes,
-              incomeTaxMode,
-              boardEdition,
-            }).then((gameId) => {
-              const createdState = useGameStore.getState().gameState;
-              if (createdState && queueSessionRef.current) {
-                queueSessionRef.current.broadcastStart({
+    const syncStartAt =
+      Math.max(...queueMembers.map((m) => m.readyAt || m.updatedAt || Date.now())) + 60_000;
+    let launched = false;
+
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((syncStartAt - Date.now()) / 1000));
+      setQueueCountdown(remaining);
+      if (remaining === 0 && !launched) {
+        launched = true;
+        clearInterval(interval);
+        // Deterministic coordinator (no admin UI) creates the match once for everyone
+        const coordinator = [...queueMembers].sort((a, b) => a.id.localeCompare(b.id))[0];
+        if (coordinator?.id === TAB_CLIENT_ID) {
+          const matchCode = `QM-${generateRoomCode().slice(3)}`;
+          const matchPlayers: LocalPlayerConfig[] = queueMembers.slice(0, 6).map((m) => ({
+            name: m.name,
+            isAI: false,
+            color: m.color,
+            clientId: m.id,
+            avatarUrl: m.avatarUrl,
+          }));
+          void startLocalGame(matchPlayers, {
+            startingMoney,
+            freeParkingJackpot,
+            freeParkingJackpotAmount,
+            auctionOnDecline,
+            freeParkingCollectsTaxes,
+            incomeTaxMode,
+            boardEdition,
+          }).then((gameId) => {
+            const createdState = useGameStore.getState().gameState;
+            const payload = createdState
+              ? {
                   gameId,
                   roomCode: matchCode,
                   gameState: createdState,
                   playerIds: queueMembers.slice(0, 6).map((m) => m.id),
-                });
-              }
+                }
+              : null;
+            if (payload && queueSessionRef.current) {
+              queueSessionRef.current.broadcastStart(payload);
+              setTimeout(() => {
+                queueSessionRef.current?.broadcastStart(payload);
+              }, 200);
+            }
+            // Wait 700ms so MQTT PUBLISH flushes to all other queued players before closing socket
+            setTimeout(() => {
               queueSessionRef.current?.leave();
               queueSessionRef.current = null;
               setInOnlineQueue(false);
               setQueueMembers([]);
               setActiveRoomCode(matchCode);
               navigate(`/game/${gameId}?room=${encodeURIComponent(matchCode)}`);
-            });
-          }
-          return 0;
+            }, 700);
+          });
         }
-        return prev - 1;
-      });
-    }, 1000);
+      }
+    };
+
+    tick();
+    const interval = setInterval(tick, 500);
     return () => clearInterval(interval);
   }, [
     inOnlineQueue,
@@ -831,6 +854,68 @@ export function Play() {
       <GreedStreetBackdrop />
       <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
 
+      {/* Private Room Password Popup */}
+      {passwordModalRoomCode && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPasswordModalRoomCode(null)}
+        >
+          <form
+            className="w-full max-w-sm rounded-3xl bg-[#1b223d] border-2 border-amber-300/60 p-5 space-y-3 text-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleJoinFriendRoom(passwordModalRoomCode);
+            }}
+          >
+            <div className="flex items-center gap-2">
+              <Lock className="w-5 h-5 text-amber-300" />
+              <h2 className="font-['Lilita_One',sans-serif] text-xl text-amber-300 tracking-wide">
+                Enter Room Password
+              </h2>
+            </div>
+            <p className="text-xs text-slate-300">
+              Room: <strong className="text-white">{activeRoomMeta?.name || passwordModalRoomCode}</strong> ({passwordModalRoomCode})
+            </p>
+            {roomError && (
+              <p className="text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-400/40 rounded-xl px-3 py-1.5">
+                {roomError}
+              </p>
+            )}
+            <input
+              type="text"
+              value={friendNameInput}
+              onChange={(e) => setFriendNameInput(e.target.value)}
+              placeholder="Your Name (optional)"
+              className="w-full px-3.5 py-2 rounded-full bg-black/35 border border-white/25 text-white text-xs focus:outline-none focus:border-amber-300"
+            />
+            <input
+              type="password"
+              autoFocus
+              value={joinPasswordInput}
+              onChange={(e) => setJoinPasswordInput(e.target.value)}
+              placeholder="Room Password"
+              className="w-full px-3.5 py-2 rounded-full bg-black/35 border border-amber-300/50 text-white text-xs focus:outline-none focus:border-amber-300"
+            />
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPasswordModalRoomCode(null)}
+                className="px-4 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold text-slate-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-green-700"
+              >
+                Join Room
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <div className="relative z-10 max-w-5xl mx-auto space-y-5">
         <motion.div
           className="flex flex-wrap items-center justify-between gap-3"
@@ -857,13 +942,25 @@ export function Play() {
             {!roomCode || isHost ? (
               <button
                 type="button"
+                disabled={inOnlineQueue}
                 onClick={handleStart}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 hover:brightness-105 text-slate-950 font-['Lilita_One',sans-serif] text-base tracking-wide border-2 border-slate-950 border-b-4 shadow-xl active:translate-y-0.5 transition-all"
+                className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Lilita_One',sans-serif] text-base tracking-wide border-2 border-slate-950 border-b-4 shadow-xl transition-all ${
+                  inOnlineQueue
+                    ? 'opacity-45 cursor-not-allowed grayscale'
+                    : 'hover:brightness-105 active:translate-y-0.5'
+                }`}
+                title={
+                  inOnlineQueue
+                    ? 'Online Queue auto-starts when all queued players are ready'
+                    : 'Start Match'
+                }
               >
                 <PlayIcon className="w-4 h-4 fill-current" />
-                {roomCode && roomMembers.length > 1
-                  ? `START MATCH (${roomMembers.filter((m) => m.isReady || m.isHost).length}/${roomMembers.length} READY)`
-                  : 'START MATCH'}
+                {inOnlineQueue
+                  ? 'ONLINE QUEUE (AUTO-START)'
+                  : roomCode && roomMembers.length > 1
+                    ? `START MATCH (${roomMembers.filter((m) => m.isReady || m.isHost).length}/${roomMembers.length} READY)`
+                    : 'START MATCH'}
               </button>
             ) : joinedRoom ? (
               <button
@@ -1309,7 +1406,7 @@ export function Play() {
                       placeholder="Your Name to Join"
                       className="flex-1 min-w-[140px] px-3 py-1.5 rounded-full bg-black/40 border border-white/25 text-white text-xs"
                     />
-                    {activeRoomMeta?.visibility === 'private' && (
+                    {(activeRoomMeta?.visibility === 'private' || /password/i.test(roomError || '')) && (
                       <input
                         type="password"
                         value={joinPasswordInput}

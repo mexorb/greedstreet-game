@@ -745,6 +745,7 @@ export interface OnlineQueueMember {
   color: string;
   avatarUrl?: string;
   isReady: boolean;
+  readyAt?: number;
   joinedAt: number;
   updatedAt: number;
 }
@@ -768,7 +769,7 @@ export function joinOnlineQueue(
     onStatus?: (status: 'connecting' | 'ready' | 'error') => void;
   }
 ): {
-  updateMember: (patch: Partial<Pick<OnlineQueueMember, 'name' | 'color' | 'avatarUrl' | 'isReady'>>) => void;
+  updateMember: (patch: Partial<Pick<OnlineQueueMember, 'name' | 'color' | 'avatarUrl' | 'isReady' | 'readyAt'>>) => void;
   broadcastStart: (payload: OnlineQueueStartPayload) => void;
   leave: () => void;
 } {
