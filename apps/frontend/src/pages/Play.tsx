@@ -201,6 +201,19 @@ export function Play() {
             broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
             return next;
           });
+        } else if (msg.type === 'SYNC_REQUEST' && isHost) {
+          const meta = loadRoomMeta(roomCode);
+          if (meta) {
+            const safeMeta: RoomMeta = {
+              ...meta,
+              password: meta.visibility === 'private' ? '***' : undefined,
+            };
+            broadcastRoomMessage(roomCode, { type: 'ROOM_META', meta: safeMeta });
+          }
+          const latestRoster = loadRoomRoster(roomCode);
+          if (latestRoster.length > 0) {
+            broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: latestRoster });
+          }
         } else if (msg.type === 'JOIN_REJECTED' && msg.targetId === TAB_CLIENT_ID) {
           setJoinedRoom(false);
           setRoomError(msg.reason);
@@ -229,9 +242,11 @@ export function Play() {
     return unsubscribe;
   }, [roomCode, isHost, navigate, setActiveRoomCode]);
 
-  // If a joined guest refreshes the page, automatically re-sync their existing TAB_CLIENT_ID once P2P connects
+  // Request latest room snapshot & re-sync existing TAB_CLIENT_ID when guest connects or refreshes
   useEffect(() => {
-    if (!roomCode || isHost || !joinedRoom || peerStatus !== 'ready') return;
+    if (!roomCode || isHost || peerStatus !== 'ready') return;
+    broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
+    if (!joinedRoom) return;
     const cachedMe = loadRoomRoster(roomCode).find((m) => m.id === TAB_CLIENT_ID);
     if (!cachedMe) return;
     broadcastRoomMessage(roomCode, {
@@ -345,7 +360,7 @@ export function Play() {
       isReady: false,
       joinedAt: Date.now(),
     };
-    const existing = loadRoomRoster(cleanCode);
+    const existing = roomMembers.length > 0 ? roomMembers : loadRoomRoster(cleanCode);
     const nextRoster = existing.some((m) => m.id === myMember.id)
       ? existing.map((m) => (m.id === myMember.id ? { ...m, name: myMember.name } : m))
       : [...existing, myMember];
@@ -798,10 +813,10 @@ export function Play() {
                     }`}
                   >
                     {peerStatus === 'ready'
-                      ? 'P2P Connected'
+                      ? 'Live Relay Connected'
                       : peerStatus === 'error'
-                        ? 'P2P Retrying'
-                        : 'Connecting P2P...'}
+                        ? 'Relay Retrying...'
+                        : 'Connecting Relay...'}
                   </span>
                 </div>
                 <p className="text-[10px] text-slate-400">

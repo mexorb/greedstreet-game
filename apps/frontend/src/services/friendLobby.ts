@@ -1,4 +1,4 @@
-import Peer, { type DataConnection } from 'peerjs';
+import mqtt, { type MqttClient } from 'mqtt';
 import type { GameState } from '@monopoly/shared';
 
 export interface FriendLobbyMember {
@@ -128,9 +128,61 @@ export function saveRoomRoster(roomCode: string, members: FriendLobbyMember[]): 
   }
 }
 
+const MQTT_BROKERS = [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+];
+
+const seenEnvelopeIds = new Set<string>();
+const pendingOutgoing = new Map<string, RoomSyncMessage[]>();
+
+interface RoomSnapshot {
+  meta?: RoomMeta;
+  members?: FriendLobbyMember[];
+}
+
+interface ActiveRoomSession {
+  roomCode: string;
+  isHost: boolean;
+  client: MqttClient | null;
+  channel: BroadcastChannel | null;
+  listeners: Set<(msg: RoomSyncMessage) => void>;
+  statusListeners: Set<(status: 'connecting' | 'ready' | 'error') => void>;
+  status: 'connecting' | 'ready' | 'error';
+  failoverTimer?: ReturnType<typeof setTimeout>;
+}
+
+let activeRoomSession: ActiveRoomSession | null = null;
+
+function cleanTopicCode(roomCode: string): string {
+  return roomCode.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+}
+
+function eventsTopic(roomCode: string): string {
+  return `greedstreet/v1/rooms/${cleanTopicCode(roomCode)}/events`;
+}
+
+function snapshotTopic(roomCode: string): string {
+  return `greedstreet/v1/rooms/${cleanTopicCode(roomCode)}/snapshot`;
+}
+
+function nextEnvelopeId(): string {
+  return `${TAB_CLIENT_ID}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function rememberEnvelope(id: string): boolean {
+  if (seenEnvelopeIds.has(id)) return false;
+  seenEnvelopeIds.add(id);
+  if (seenEnvelopeIds.size > 250) {
+    const first = seenEnvelopeIds.values().next().value;
+    if (first) seenEnvelopeIds.delete(first);
+  }
+  return true;
+}
+
 export function isLocalRoomHost(roomCode: string): boolean {
-  if (activePeerSession && activePeerSession.roomCode === roomCode) {
-    return activePeerSession.isHost;
+  if (activeRoomSession && activeRoomSession.roomCode === roomCode) {
+    return activeRoomSession.isHost;
   }
   if (typeof window !== 'undefined') {
     try {
@@ -145,43 +197,31 @@ export function isLocalRoomHost(roomCode: string): boolean {
   return loadRoomRoster(roomCode).some((m) => m.id === TAB_CLIENT_ID && m.isHost);
 }
 
-const roomConnections = new Map<string, Set<DataConnection>>();
-const pendingOutgoing = new Map<string, RoomSyncMessage[]>();
-
-interface ActivePeerSession {
-  roomCode: string;
-  isHost: boolean;
-  peer: Peer | null;
-  channel: BroadcastChannel | null;
-  listeners: Set<(msg: RoomSyncMessage) => void>;
-  statusListeners: Set<(status: 'connecting' | 'ready' | 'error') => void>;
-  status: 'connecting' | 'ready' | 'error';
-}
-
-let activePeerSession: ActivePeerSession | null = null;
-
-function hostPeerId(roomCode: string): string {
-  return `greedstreet-p2p-${roomCode.replace(/[^A-Z0-9]/gi, '').toUpperCase()}`;
-}
-
 export function closeRoomChannel(roomCode?: string): void {
-  if (!activePeerSession) return;
-  if (roomCode && activePeerSession.roomCode !== roomCode) return;
-  const session = activePeerSession;
-  activePeerSession = null;
+  if (!activeRoomSession) return;
+  if (roomCode && activeRoomSession.roomCode !== roomCode) return;
+  const session = activeRoomSession;
+  activeRoomSession = null;
+  if (session.failoverTimer) clearTimeout(session.failoverTimer);
   session.channel?.close();
-  const conns = roomConnections.get(session.roomCode);
-  conns?.forEach((c) => {
-    try {
-      c.close();
-    } catch {
-      // ignore
-    }
-  });
-  roomConnections.delete(session.roomCode);
   pendingOutgoing.delete(session.roomCode);
   try {
-    session.peer?.destroy();
+    session.client?.end(true);
+  } catch {
+    // ignore
+  }
+}
+
+function publishRetainedSnapshot(roomCode: string, client: MqttClient): void {
+  const meta = loadRoomMeta(roomCode);
+  const roster = loadRoomRoster(roomCode);
+  if (!meta && roster.length === 0) return;
+  const safeMeta: RoomMeta | undefined = meta
+    ? { ...meta, password: meta.visibility === 'private' ? '***' : undefined }
+    : undefined;
+  const snap: RoomSnapshot = { meta: safeMeta, members: roster };
+  try {
+    client.publish(snapshotTopic(roomCode), JSON.stringify(snap), { retain: true, qos: 0 });
   } catch {
     // ignore
   }
@@ -194,22 +234,22 @@ export function openRoomChannel(
 ): () => void {
   const hostMode =
     opts?.isHost ??
-    (activePeerSession?.roomCode === roomCode
-      ? activePeerSession.isHost
+    (activeRoomSession?.roomCode === roomCode
+      ? activeRoomSession.isHost
       : isLocalRoomHost(roomCode));
 
-  // Reuse existing persistent session across /play -> /game/:id navigation!
+  // Reuse existing persistent session across /play -> /game/:id navigation
   if (
-    activePeerSession &&
-    activePeerSession.roomCode === roomCode &&
-    activePeerSession.isHost === hostMode
+    activeRoomSession &&
+    activeRoomSession.roomCode === roomCode &&
+    activeRoomSession.isHost === hostMode
   ) {
-    activePeerSession.listeners.add(onMessage);
+    activeRoomSession.listeners.add(onMessage);
     if (opts?.onPeerStatus) {
-      activePeerSession.statusListeners.add(opts.onPeerStatus);
-      opts.onPeerStatus(activePeerSession.status);
+      activeRoomSession.statusListeners.add(opts.onPeerStatus);
+      opts.onPeerStatus(activeRoomSession.status);
     }
-    const existingSession = activePeerSession;
+    const existingSession = activeRoomSession;
     return () => {
       existingSession.listeners.delete(onMessage);
       if (opts?.onPeerStatus) {
@@ -230,8 +270,8 @@ export function openRoomChannel(
     listeners.forEach((fn) => fn(msg));
   };
   const setStatus = (status: 'connecting' | 'ready' | 'error') => {
-    if (activePeerSession && activePeerSession.roomCode === roomCode) {
-      activePeerSession.status = status;
+    if (activeRoomSession && activeRoomSession.roomCode === roomCode) {
+      activeRoomSession.status = status;
     }
     statusListeners.forEach((fn) => fn(status));
   };
@@ -242,138 +282,131 @@ export function openRoomChannel(
       ? new BroadcastChannel(`greedstreet-room-${roomCode}`)
       : null;
   if (channel) {
-    channel.onmessage = (ev: MessageEvent<RoomSyncMessage>) => {
-      if (ev.data) emitMessage(ev.data);
+    channel.onmessage = (
+      ev: MessageEvent<{ id?: string; sender?: string; payload?: RoomSyncMessage } | RoomSyncMessage>
+    ) => {
+      if (!ev.data) return;
+      const wrapped = ev.data as { id?: string; sender?: string; payload?: RoomSyncMessage };
+      if (wrapped.id && wrapped.payload) {
+        if (!rememberEnvelope(wrapped.id)) return;
+        emitMessage(wrapped.payload);
+      } else {
+        emitMessage(ev.data as RoomSyncMessage);
+      }
     };
   }
 
-  // 2. Global WebRTC PeerJS P2P channel (works across devices & internet)
-  let peer: Peer | null = null;
-  const session: ActivePeerSession = {
+  // 2. Cross-network HTTPS/WSS MQTT PubSub Relay (works across 4G/5G mobile CGNAT & Wi-Fi)
+  const session: ActiveRoomSession = {
     roomCode,
     isHost: hostMode,
-    peer: null,
+    client: null,
     channel,
     listeners,
     statusListeners,
     status: 'connecting',
   };
-  activePeerSession = session;
+  activeRoomSession = session;
 
-  if (typeof window !== 'undefined' && typeof RTCPeerConnection !== 'undefined') {
+  const connectBroker = (brokerIdx: number) => {
+    if (typeof window === 'undefined' || activeRoomSession !== session) return;
+    const brokerUrl = MQTT_BROKERS[brokerIdx % MQTT_BROKERS.length];
     try {
       setStatus('connecting');
-      peer = hostMode ? new Peer(hostPeerId(roomCode)) : new Peer();
-      session.peer = peer;
-      if (!roomConnections.has(roomCode)) {
-        roomConnections.set(roomCode, new Set());
-      }
-      const connSet = roomConnections.get(roomCode)!;
+      const client = mqtt.connect(brokerUrl, {
+        clientId: `gs-${cleanTopicCode(roomCode)}-${TAB_CLIENT_ID.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
+        clean: true,
+        connectTimeout: 5500,
+        reconnectPeriod: 2500,
+        keepalive: 25,
+      });
+      session.client = client;
 
-      const attachConnection = (conn: DataConnection) => {
-        connSet.add(conn);
-        conn.on('open', () => {
+      // Failover to secondary public WSS broker if primary doesn't connect in 6s
+      session.failoverTimer = setTimeout(() => {
+        if (activeRoomSession === session && !client.connected && brokerIdx < MQTT_BROKERS.length - 1) {
+          try {
+            client.end(true);
+          } catch {
+            // ignore
+          }
+          connectBroker(brokerIdx + 1);
+        }
+      }, 6000);
+
+      client.on('connect', () => {
+        if (activeRoomSession !== session) {
+          client.end(true);
+          return;
+        }
+        if (session.failoverTimer) clearTimeout(session.failoverTimer);
+        client.subscribe([eventsTopic(roomCode), snapshotTopic(roomCode)], { qos: 0 }, () => {
+          if (activeRoomSession !== session) return;
           setStatus('ready');
+
+          // Flush queued outgoing messages sent before connect completed
           const queued = pendingOutgoing.get(roomCode);
           if (queued && queued.length > 0) {
             for (const qMsg of queued) {
-              try {
-                conn.send(qMsg);
-              } catch {
-                // ignore send error
-              }
+              const env = { id: nextEnvelopeId(), sender: TAB_CLIENT_ID, payload: qMsg };
+              rememberEnvelope(env.id);
+              client.publish(eventsTopic(roomCode), JSON.stringify(env), { qos: 0 });
             }
             pendingOutgoing.delete(roomCode);
           }
-          if (hostMode) {
-            const meta = loadRoomMeta(roomCode);
-            const roster = loadRoomRoster(roomCode);
-            if (meta) {
-              const safeMeta: RoomMeta = {
-                ...meta,
-                password: meta.visibility === 'private' ? '***' : undefined,
-              };
-              try {
-                conn.send({ type: 'ROOM_META', meta: safeMeta } satisfies RoomSyncMessage);
-              } catch {
-                // ignore
-              }
-            }
-            if (roster.length > 0) {
-              try {
-                conn.send({ type: 'LOBBY_ROSTER', members: roster } satisfies RoomSyncMessage);
-              } catch {
-                // ignore
-              }
-            }
-          }
-        });
-        conn.on('data', (raw) => {
-          if (activePeerSession !== session || !raw || typeof raw !== 'object') return;
-          const msg = raw as RoomSyncMessage;
-          emitMessage(msg);
-          // Host relays state & roster updates to all other connected peers
-          if (hostMode && (msg.type === 'STATE_SYNC' || msg.type === 'LOBBY_ROSTER')) {
-            connSet.forEach((other) => {
-              if (other !== conn && other.open) {
-                try {
-                  other.send(msg);
-                } catch {
-                  // ignore
-                }
-              }
-            });
-          }
-        });
-        conn.on('close', () => {
-          connSet.delete(conn);
-        });
-      };
 
-      peer.on('open', () => {
-        if (activePeerSession !== session) return;
-        if (hostMode) {
-          setStatus('ready');
-          peer!.on('connection', (incoming) => {
-            attachConnection(incoming);
-          });
-        } else {
-          const outgoing = peer!.connect(hostPeerId(roomCode), { reliable: true });
-          attachConnection(outgoing);
+          // Host publishes retained snapshot so any late-joining friend sees room immediately
+          if (hostMode) {
+            publishRetainedSnapshot(roomCode, client);
+          }
+        });
+      });
+
+      client.on('message', (topic, rawPayload) => {
+        if (activeRoomSession !== session) return;
+        const text = rawPayload.toString();
+        if (!text) return;
+        try {
+          if (topic === snapshotTopic(roomCode)) {
+            if (hostMode) return; // host owns local canonical meta/roster
+            const snap = JSON.parse(text) as RoomSnapshot;
+            if (snap.meta) emitMessage({ type: 'ROOM_META', meta: snap.meta });
+            if (snap.members && snap.members.length > 0) {
+              emitMessage({ type: 'LOBBY_ROSTER', members: snap.members });
+            }
+            return;
+          }
+
+          const env = JSON.parse(text) as {
+            id?: string;
+            sender?: string;
+            payload?: RoomSyncMessage;
+          };
+          if (!env?.payload) return;
+          if (env.sender === TAB_CLIENT_ID) return;
+          if (env.id && !rememberEnvelope(env.id)) return;
+          emitMessage(env.payload);
+        } catch {
+          // ignore malformed messages
         }
       });
 
-      peer.on('error', (err) => {
-        if (activePeerSession !== session) return;
-        const errType = (err as { type?: string } | undefined)?.type;
-        // If host refreshed and old Peer ID is still clearing on signaling server, retry once
-        if (hostMode && errType === 'unavailable-id') {
-          setStatus('connecting');
-          setTimeout(() => {
-            if (activePeerSession !== session) return;
-            try {
-              peer?.destroy();
-              const retryPeer = new Peer(hostPeerId(roomCode));
-              session.peer = retryPeer;
-              retryPeer.on('open', () => {
-                if (activePeerSession !== session) return;
-                setStatus('ready');
-                retryPeer.on('connection', (incoming) => attachConnection(incoming));
-              });
-              retryPeer.on('error', () => {
-                if (activePeerSession === session) setStatus('error');
-              });
-            } catch {
-              setStatus('error');
-            }
-          }, 1600);
-          return;
+      client.on('error', () => {
+        if (activeRoomSession === session && !client.connected) {
+          setStatus('error');
         }
-        setStatus('error');
+      });
+
+      client.on('offline', () => {
+        if (activeRoomSession === session) setStatus('connecting');
       });
     } catch {
       setStatus('error');
     }
+  };
+
+  if (typeof window !== 'undefined' && typeof WebSocket !== 'undefined') {
+    connectBroker(0);
   }
 
   return () => {
@@ -386,6 +419,14 @@ export function openRoomChannel(
 
 export function deleteRoom(roomCode: string): void {
   markRoomHost(roomCode, false);
+  // Wipe retained snapshot on broker before sending ROOM_CLOSED
+  if (activeRoomSession?.roomCode === roomCode && activeRoomSession.client?.connected) {
+    try {
+      activeRoomSession.client.publish(snapshotTopic(roomCode), '', { retain: true, qos: 0 });
+    } catch {
+      // ignore
+    }
+  }
   broadcastRoomMessage(roomCode, { type: 'ROOM_CLOSED', roomCode });
   try {
     localStorage.removeItem(`greedstreet_room_meta_${roomCode}`);
@@ -395,32 +436,33 @@ export function deleteRoom(roomCode: string): void {
   } catch {
     // ignore storage errors
   }
-  closeRoomChannel(roomCode);
+  setTimeout(() => closeRoomChannel(roomCode), 180);
 }
 
 export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): void {
+  const env = { id: nextEnvelopeId(), sender: TAB_CLIENT_ID, payload: msg };
+  rememberEnvelope(env.id);
+
   if (typeof BroadcastChannel !== 'undefined') {
     const channel = new BroadcastChannel(`greedstreet-room-${roomCode}`);
-    channel.postMessage(msg);
+    channel.postMessage(env);
     channel.close();
   }
-  const conns = roomConnections.get(roomCode);
-  let sentOverPeer = false;
-  if (conns && conns.size > 0) {
-    conns.forEach((conn) => {
-      if (conn.open) {
-        try {
-          conn.send(msg);
-          sentOverPeer = true;
-        } catch {
-          // ignore
-        }
+
+  const session = activeRoomSession;
+  if (session && session.roomCode === roomCode && session.client?.connected) {
+    try {
+      session.client.publish(eventsTopic(roomCode), JSON.stringify(env), { qos: 0 });
+      if (session.isHost && (msg.type === 'LOBBY_ROSTER' || msg.type === 'ROOM_META')) {
+        publishRetainedSnapshot(roomCode, session.client);
       }
-    });
+      return;
+    } catch {
+      // fall through to queue
+    }
   }
-  if (!sentOverPeer && !isLocalRoomHost(roomCode)) {
-    const q = pendingOutgoing.get(roomCode) ?? [];
-    q.push(msg);
-    pendingOutgoing.set(roomCode, q.slice(-10));
-  }
+
+  const q = pendingOutgoing.get(roomCode) ?? [];
+  q.push(msg);
+  pendingOutgoing.set(roomCode, q.slice(-12));
 }
