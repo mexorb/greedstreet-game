@@ -145,7 +145,7 @@ export function Landing() {
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/15 hover:bg-white/25 text-white font-['Fredoka',sans-serif] text-sm font-bold border-2 border-white/30 border-b-4 shadow-lg active:translate-y-0.5 transition-all"
               >
                 <BookOpen className="w-4 h-4 text-amber-300" />
-                Rulebook
+                Rule Book / How to Play
               </button>
             </div>
           </motion.div>

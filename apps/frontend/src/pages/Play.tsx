@@ -886,7 +886,7 @@ export function Play() {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 border-2 border-white/30 border-b-4 text-white font-['Fredoka',sans-serif] text-sm font-bold shadow-lg active:translate-y-0.5 transition-all"
             >
               <BookOpen className="w-4 h-4 text-amber-300" />
-              Rulebook
+              Rule Book / How to Play
             </button>
             {!roomCode || isHost ? (
               <button

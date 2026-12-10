@@ -701,6 +701,17 @@ export class GameEngine {
       }
     }
 
+    // Breaking down a hotel (5 -> 4) requires 4 physical houses in the Bank supply
+    if (property.houses === 5) {
+      const totalHouses = state.board.reduce(
+        (sum, p) => sum + (p.houses >= 1 && p.houses <= 4 ? p.houses : 0),
+        0
+      );
+      if (totalHouses + 4 > state.rulesConfig.maxHouses) {
+        throw new MaxHousesReachedError();
+      }
+    }
+
     const refund = state.rulesConfig.sellHousesAtHalfPrice ? Math.floor(property.houseCost / 2) : property.houseCost;
     player.money += refund;
     property.houses--;
@@ -900,19 +911,52 @@ export class GameEngine {
   }
 
   private executeDeclareBankruptcy(state: GameState, move: Move): void {
-    const player = state.players[state.currentPlayerIndex];
+    const player = state.players.find(p => p.id === move.playerId) ?? state.players[state.currentPlayerIndex];
     player.isBankrupt = true;
 
-    // Transfer all assets to bank (or creditor if owed)
-    // For simplicity, return properties to bank
-    for (const propId of player.properties) {
-      const prop = state.board.find(p => p.id === propId);
-      if (prop) {
-        prop.ownerId = null;
-        prop.houses = 0;
-        prop.isMortgaged = false;
+    const moveCreditorId = (move.data as { creditorId?: UUID } | undefined)?.creditorId;
+    const rentCreditorId =
+      state.lastRentEvent?.visitorId === player.id ? state.lastRentEvent.ownerId : undefined;
+    const creditorId = moveCreditorId ?? rentCreditorId;
+    const creditor = creditorId
+      ? state.players.find(p => p.id === creditorId && !p.isBankrupt && p.id !== player.id)
+      : undefined;
+
+    if (creditor) {
+      // Owed to another player: transfer remaining cash, deeds (keeping mortgage state), and Jail Free cards
+      if (player.money > 0) {
+        creditor.money += player.money;
+      }
+      for (const propId of player.properties) {
+        const prop = state.board.find(p => p.id === propId);
+        if (prop) {
+          if (prop.houses > 0) {
+            const refund = prop.houses * Math.floor(prop.houseCost / 2);
+            creditor.money += refund;
+            prop.houses = 0;
+          }
+          prop.ownerId = creditor.id;
+          if (!creditor.properties.includes(prop.id)) {
+            creditor.properties.push(prop.id);
+          }
+        }
+      }
+      if (player.getOutOfJailFreeCards > 0) {
+        creditor.getOutOfJailFreeCards += player.getOutOfJailFreeCards;
+      }
+    } else {
+      // Owed to the Bank: return buildings, clear mortgages/ownership, and return Jail Free cards
+      for (const propId of player.properties) {
+        const prop = state.board.find(p => p.id === propId);
+        if (prop) {
+          prop.ownerId = null;
+          prop.houses = 0;
+          prop.isMortgaged = false;
+        }
       }
     }
+    player.money = 0;
+    player.getOutOfJailFreeCards = 0;
     player.properties = [];
 
     // Check game over
