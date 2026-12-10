@@ -472,14 +472,20 @@ export function Play() {
 
     const meta = loadRoomMeta(cleanCode);
     if (meta?.visibility === 'private') {
+      if (!joinPasswordInput.trim()) {
+        setRoomCode(cleanCode);
+        setJoinCodeInput(cleanCode);
+        setIsHost(false);
+        setJoinedRoom(false);
+        setSearchParams({ room: cleanCode });
+        setRoomError('Please enter the room password below to join.');
+        return;
+      }
       if (meta.password && meta.password !== '***') {
         if (!verifyRoomPassword(cleanCode, joinPasswordInput.trim())) {
           setRoomError('Incorrect room password. Please check with the host.');
           return;
         }
-      } else if (!joinPasswordInput.trim()) {
-        setRoomError('Please enter the room password.');
-        return;
       }
     }
 

@@ -975,6 +975,74 @@ export const Switch: React.FC<SwitchProps> = ({ checked, onChange, disabled = fa
 // Loading Overlay Component
 // ============================================
 
+export const GreedyCashLoader: React.FC<{ size?: number }> = ({ size = 84 }) => (
+  <div
+    className="relative inline-flex items-center justify-center select-none"
+    style={{ width: size, height: size }}
+    aria-label="Loading"
+  >
+    {/* Orbiting flying cash bills */}
+    <motion.span
+      className="absolute -top-2 -left-3 text-xl drop-shadow"
+      animate={{ y: [-4, 4, -4], rotate: [-14, 10, -14] }}
+      transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      💵
+    </motion.span>
+    <motion.span
+      className="absolute -top-2 -right-3 text-xl drop-shadow"
+      animate={{ y: [4, -4, 4], rotate: [14, -10, 14] }}
+      transition={{ duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      💸
+    </motion.span>
+    <motion.span
+      className="absolute -bottom-1 right-0 text-lg drop-shadow"
+      animate={{ y: [-3, 3, -3], scale: [1, 1.15, 1] }}
+      transition={{ duration: 0.9, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      💰
+    </motion.span>
+
+    {/* Bouncing Funny Greedy Gold Face */}
+    <motion.svg
+      viewBox="0 0 100 100"
+      width={size}
+      height={size}
+      animate={{ y: [0, -7, 0], rotate: [-4, 4, -4] }}
+      transition={{ duration: 0.85, repeat: Infinity, ease: 'easeInOut' }}
+    >
+      <defs>
+        <radialGradient id="gs-greedy-gold" cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#fef08a" />
+          <stop offset="55%" stopColor="#facc15" />
+          <stop offset="100%" stopColor="#ca8a04" />
+        </radialGradient>
+      </defs>
+      {/* Coin head */}
+      <circle cx="50" cy="52" r="40" fill="url(#gs-greedy-gold)" stroke="#713f12" strokeWidth="4" />
+      <circle cx="50" cy="52" r="34" fill="none" stroke="#fef9c3" strokeWidth="2" strokeDasharray="4 4" opacity="0.7" />
+      {/* Mischievous eyebrows */}
+      <path d="M24 34 Q34 27 43 34" fill="none" stroke="#451a03" strokeWidth="4" strokeLinecap="round" />
+      <path d="M57 34 Q66 27 76 34" fill="none" stroke="#451a03" strokeWidth="4" strokeLinecap="round" />
+      {/* Wide eyes */}
+      <circle cx="35" cy="45" r="10.5" fill="#ffffff" stroke="#451a03" strokeWidth="2.5" />
+      <circle cx="65" cy="45" r="10.5" fill="#ffffff" stroke="#451a03" strokeWidth="2.5" />
+      {/* Dollar-sign pupils */}
+      <text x="35" y="50" textAnchor="middle" fontSize="14" fontWeight="900" fill="#15803d">$</text>
+      <text x="65" y="50" textAnchor="middle" fontSize="14" fontWeight="900" fill="#15803d">$</text>
+      {/* Rosy cheeks */}
+      <ellipse cx="22" cy="58" rx="5.5" ry="3.2" fill="#f97316" opacity="0.55" />
+      <ellipse cx="78" cy="58" rx="5.5" ry="3.2" fill="#f97316" opacity="0.55" />
+      {/* Big greedy grin */}
+      <path d="M28 63 Q50 85 72 63 Z" fill="#451a03" stroke="#451a03" strokeWidth="2.5" strokeLinejoin="round" />
+      {/* Teeth + cheeky tongue */}
+      <path d="M33 65 L67 65 L64 70 L36 70 Z" fill="#ffffff" />
+      <ellipse cx="50" cy="74" rx="8" ry="4" fill="#ef4444" />
+    </motion.svg>
+  </div>
+);
+
 export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
   isLoading,
   children,
@@ -982,9 +1050,9 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
   size = 'md',
 }) => {
   const sizeStyles = {
-    sm: 24,
-    md: 40,
-    lg: 56,
+    sm: 44,
+    md: 72,
+    lg: 92,
   };
 
   return (
@@ -999,14 +1067,7 @@ export const LoadingOverlay: React.FC<LoadingOverlayProps> = ({
             exit={{ opacity: 0 }}
           >
             <div className="loading-content">
-              <motion.div
-                className="loading-spinner"
-                animate={{ rotate: 360 }}
-                transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}
-                style={{ width: sizeStyles[size], height: sizeStyles[size] }}
-              >
-                <Loader2 size={sizeStyles[size]} />
-              </motion.div>
+              <GreedyCashLoader size={sizeStyles[size]} />
               <p className="loading-message">{message}</p>
             </div>
           </motion.div>

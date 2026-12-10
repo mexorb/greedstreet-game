@@ -41,6 +41,7 @@ import {
   MiniHouse3D,
   MiniHotel3D,
   BOARD_THEMES,
+  GreedyCashLoader,
   type BoardThemeId,
   type FlippedBoardCardType,
 } from '@monopoly/ui-components';
@@ -226,10 +227,10 @@ export function Game() {
   const lastManualRollAtRef = useRef<number>(0);
 
   const boardHandlersRef = useRef({
-    onCollectRent: () => {},
-    onFlippedDeckChange: (_deck: FlippedBoardCardType | null) => {},
-    onActionClick: (_action: string, _data?: any) => {},
-    onPropertyClick: (_property: any) => {},
+    onCollectRent: () => { },
+    onFlippedDeckChange: (_deck: FlippedBoardCardType | null) => { },
+    onActionClick: (_action: string, _data?: any) => { },
+    onPropertyClick: (_property: any) => { },
   });
   const stableOnCollectRent = useCallback(() => boardHandlersRef.current.onCollectRent(), []);
   const stableOnFlippedDeckChange = useCallback(
@@ -392,10 +393,10 @@ export function Game() {
     : undefined;
   const canCollectActiveRent = Boolean(
     activeRentAlert &&
-      !activeRentAlert.ownerIsAI &&
-      (roomCode
-        ? !activeRentOwner?.clientId || activeRentOwner.clientId === TAB_CLIENT_ID
-        : currentPlayer && currentPlayer.id === activeRentAlert.ownerId)
+    !activeRentAlert.ownerIsAI &&
+    (roomCode
+      ? !activeRentOwner?.clientId || activeRentOwner.clientId === TAB_CLIENT_ID
+      : currentPlayer && currentPlayer.id === activeRentAlert.ownerId)
   );
 
   const handleCollectRent = () => {
@@ -803,12 +804,14 @@ export function Game() {
     return (
       <div className="min-h-screen bg-[#071510] flex items-center justify-center">
         <motion.div
-          className="text-center"
+          className="text-center space-y-3"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
         >
-          <div className="w-16 h-16 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-emerald-200/80 font-medium">Setting up the board...</p>
+          <GreedyCashLoader size={92} />
+          <p className="text-amber-200 font-['Fredoka',sans-serif] text-base font-bold">
+            Counting the cash &amp; setting up the board...
+          </p>
         </motion.div>
       </div>
     );
@@ -1953,11 +1956,10 @@ export function Game() {
                                   : `Need all ${total} cards in this color set (${owned}/${total} owned)`
                               }
                               onClick={() => buildHouse(prop.id)}
-                              className={`px-3 py-1.5 rounded-full border border-white/40 text-white text-xs font-extrabold flex items-center gap-1 shadow ${
-                                fullSet
-                                  ? 'bg-gradient-to-b from-emerald-400 to-emerald-600'
-                                  : 'bg-slate-600/70 opacity-45 grayscale cursor-not-allowed'
-                              }`}
+                              className={`px-3 py-1.5 rounded-full border border-white/40 text-white text-xs font-extrabold flex items-center gap-1 shadow ${fullSet
+                                ? 'bg-gradient-to-b from-emerald-400 to-emerald-600'
+                                : 'bg-slate-600/70 opacity-45 grayscale cursor-not-allowed'
+                                }`}
                             >
                               <Plus className="w-3.5 h-3.5" />
                               {fullSet ? 'Build' : `Need ${total - owned}`}
@@ -2285,11 +2287,10 @@ export function Game() {
                       key={m.id}
                       type="button"
                       onClick={() => setAppTheme(m.id)}
-                      className={`py-1.5 px-2.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${
-                        appTheme === m.id
-                          ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
-                          : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
-                      }`}
+                      className={`py-1.5 px-2.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${appTheme === m.id
+                        ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                        : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
+                        }`}
                     >
                       {m.label}
                     </button>
