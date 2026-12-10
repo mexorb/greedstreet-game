@@ -64,7 +64,10 @@ export function Play() {
     listRooms().filter((r) => r.visibility === 'public')
   );
   const [friendNameInput, setFriendNameInput] = useState<string>(
-    () => user?.username || localStorage.getItem('greedstreet_player_name') || ''
+    () =>
+      user?.username ||
+      (typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_player_name') : '') ||
+      ''
   );
   const [joinedRoom, setJoinedRoom] = useState<boolean>(() =>
     Boolean(
@@ -652,39 +655,82 @@ export function Play() {
         </motion.div>
 
         <div className="grid lg:grid-cols-12 gap-4 items-start">
-          {/* Left: Players + Friend Multiplayer Lobby */}
+          {/* Left: Online Multiplayer + Friend Rooms + Players */}
           <div className="lg:col-span-7 space-y-4">
-          {/* Multiplayer With Friends (Create Public/Private Room & Share Link) */}
+          {/* Separate Worldwide Online Multiplayer Section (Quick Match & Global Open Tables) */}
+          {!roomCode && (
+            <section className="backdrop-blur-sm bg-[#162738]/85 border-2 border-emerald-400/40 rounded-3xl p-4 space-y-3 shadow-2xl">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Globe2 className="w-4 h-4 text-emerald-300" />
+                  <div>
+                    <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-emerald-300 leading-tight">
+                      Online Multiplayer (Worldwide)
+                    </h2>
+                    <p className="text-[11px] text-slate-300">
+                      Jump into an open global match with players online right now.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleQuickOnlineMatch}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-green-700 shadow hover:brightness-105 whitespace-nowrap"
+                >
+                  <Globe2 className="w-3.5 h-3.5" />
+                  Play Online (Quick Match)
+                </button>
+              </div>
+
+              {publicRooms.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[10px] font-bold uppercase text-emerald-200/80">
+                    Live Public Tables:
+                  </span>
+                  {publicRooms.slice(0, 6).map((rm) => (
+                    <button
+                      key={rm.code}
+                      type="button"
+                      onClick={() => handleJoinFriendRoom(rm.code)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/45 text-[11px] font-bold text-emerald-100"
+                    >
+                      <Unlock className="w-3 h-3 text-emerald-300" />
+                      <span>{rm.name}</span>
+                      <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/35 text-emerald-200">
+                        {rm.playerCount ?? 1}/6
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-400">
+                  No open tables waiting right now — click <strong>Play Online</strong> to open one for worldwide players!
+                </p>
+              )}
+            </section>
+          )}
+
+          {/* Play With Friends (Private / Custom Rooms & Share Link) */}
           <section className="backdrop-blur-sm bg-[#1b223d]/85 border-2 border-sky-400/35 rounded-3xl p-4 space-y-3 shadow-2xl">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-sky-300" />
                 <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300">
-                  Play With Friends (Rooms &amp; Share Link)
+                  Play With Friends (Private &amp; Custom Rooms)
                 </h2>
               </div>
               {!roomCode ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleQuickOnlineMatch}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-green-700 shadow hover:brightness-105 whitespace-nowrap"
-                  >
-                    <Globe2 className="w-3.5 h-3.5" />
-                    Quick Online Match
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRoomError(null);
-                      setShowCreateRoom((prev) => !prev);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-sky-400 to-blue-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-blue-700 shadow hover:brightness-105 whitespace-nowrap"
-                  >
-                    <Link2 className="w-3.5 h-3.5" />
-                    {showCreateRoom ? 'Close' : 'Create Room'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoomError(null);
+                    setShowCreateRoom((prev) => !prev);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-sky-400 to-blue-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-blue-700 shadow hover:brightness-105 whitespace-nowrap"
+                >
+                  <Link2 className="w-3.5 h-3.5" />
+                  {showCreateRoom ? 'Close' : 'Create Room'}
+                </button>
               ) : (
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -821,25 +867,6 @@ export function Play() {
                     Join Room
                   </button>
                 </div>
-
-                {publicRooms.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[10px] font-bold uppercase text-slate-400">
-                      Open Public Rooms:
-                    </span>
-                    {publicRooms.slice(0, 4).map((rm) => (
-                      <button
-                        key={rm.code}
-                        type="button"
-                        onClick={() => handleJoinFriendRoom(rm.code)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/40 text-[11px] font-bold text-emerald-200"
-                      >
-                        <Unlock className="w-3 h-3" />
-                        {rm.name} ({rm.code}) • {rm.playerCount ?? 1}/6
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
             ) : (
               <div className="space-y-2.5 bg-black/25 border border-white/15 rounded-2xl p-3">
@@ -964,35 +991,7 @@ export function Play() {
                 const activeHex =
                   player.color || DEFAULT_PLAYER_COLORS[index % DEFAULT_PLAYER_COLORS.length];
                 const isPickerOpen = openColorPickerIdx === index;
-                // Auto-start 3s countdown when ALL human players in a multiplayer room (2+) are Ready
-  useEffect(() => {
-    if (!roomCode || roomMembers.length < 2) {
-      setAutoStartSeconds(null);
-      return;
-    }
-    const allReady = roomMembers.every((m) => Boolean(m.isReady));
-    if (!allReady) {
-      setAutoStartSeconds(null);
-      return;
-    }
-    setAutoStartSeconds(3);
-    const interval = setInterval(() => {
-      setAutoStartSeconds((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
-          clearInterval(interval);
-          if (isHost) {
-            void handleStart();
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [roomCode, roomMembers, isHost]);
-
-  return (
+                return (
                 <div
                   key={index}
                   className="relative flex flex-wrap items-center gap-2 p-2.5 bg-black/25 border border-white/15 rounded-2xl"

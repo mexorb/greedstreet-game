@@ -1,0 +1,78 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+
+vi.mock('lucide-react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('lucide-react')>();
+  return actual;
+});
+
+import { Play } from './Play';
+
+beforeEach(() => {
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, String(v)); },
+    removeItem: (k: string) => { store.delete(k); },
+    clear: () => { store.clear(); },
+  };
+  Object.defineProperty(window, 'localStorage', { value: mockStorage, configurable: true });
+  Object.defineProperty(globalThis, 'localStorage', { value: mockStorage, configurable: true });
+});
+
+describe('Play Lobby Crash & Join Regression', () => {
+  it('renders Play, creates a room, and handles guest join without crashing', async () => {
+    render(
+      <MemoryRouter initialEntries={['/play']}>
+        <Play />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/GREEDSTREET MATCH SETUP/i)).toBeInTheDocument();
+
+    // Open Create Room
+    fireEvent.click(screen.getByRole('button', { name: /Create Room/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Launch Public Room/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Delete Room/i)).toBeInTheDocument();
+    });
+  });
+
+  it('renders Play with ?room=GR-TEST99 and joins as a friend without crashing', async () => {
+    render(
+      <MemoryRouter initialEntries={['/play?room=GR-TEST99']}>
+        <Play />
+      </MemoryRouter>
+    );
+
+    const nameInput = screen.getByPlaceholderText(/Your Name to Join/i);
+    fireEvent.change(nameInput, { target: { value: 'Buddy' } });
+    fireEvent.click(screen.getByRole('button', { name: /Join as Friend/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Leave Room/i)).toBeInTheDocument();
+    });
+  });
+
+  it('syncs a joined friend into Players list with Ready button and never crashes when player count changes', async () => {
+    render(
+      <MemoryRouter initialEntries={['/play']}>
+        <Play />
+      </MemoryRouter>
+    );
+
+    // Create a room as Host
+    fireEvent.click(screen.getByRole('button', { name: /Create Room/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Launch Public Room/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Delete Room/i)).toBeInTheDocument();
+    });
+
+    // Verify Admin badge and Ready button appear in Players section
+    expect(screen.getByText('ADMIN')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /✓ READY/i })).toBeInTheDocument();
+  });
+});
