@@ -148,6 +148,7 @@ interface BoardProps {
   canCollectRent?: boolean;
   onDismissRentAlert?: () => void;
   boardTheme?: BoardThemeId;
+  activeEmotes?: Record<string, { emoji: string; ts: number }>;
 }
 
 const GROUP_COLORS: Record<PropertyGroup, string> = {
@@ -598,6 +599,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
   canCollectRent = true,
   onDismissRentAlert,
   boardTheme = 'mint-classic',
+  activeEmotes,
 }) => {
   const [internalFlippedDeck, setInternalFlippedDeck] =
     useState<FlippedBoardCardType | null>(null);
@@ -943,9 +945,27 @@ export const Board: React.FC<BoardProps> = React.memo(({
                   title={`${player.name} • ${formatMoney(player.money)}${player.inJail ? ' (In Jail)' : ''}`}
                 >
                   <span className="board-pawn-gloss" />
-                  <span className="board-pawn-initial">
-                    {player.name.charAt(0).toUpperCase()}
-                  </span>
+                  {player.avatarUrl ? (
+                    <img
+                      src={player.avatarUrl}
+                      alt={player.name}
+                      className="w-full h-full rounded-full object-cover relative z-[1]"
+                    />
+                  ) : (
+                    <span className="board-pawn-initial">
+                      {player.name.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  {activeEmotes?.[player.id] && (
+                    <motion.span
+                      key={activeEmotes[player.id].ts}
+                      initial={{ opacity: 0, scale: 0.4, y: 6 }}
+                      animate={{ opacity: 1, scale: 1.2, y: -18 }}
+                      className="absolute -top-4 left-1/2 -translate-x-1/2 z-30 px-1.5 py-0.5 rounded-full bg-white text-sm shadow-lg border border-slate-900 pointer-events-none"
+                    >
+                      {activeEmotes[player.id].emoji}
+                    </motion.span>
+                  )}
                 </motion.div>
               );
             })}
@@ -1237,15 +1257,30 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
           BUY
         </button>
 
-        {isOwner && property.type === PropertyTypeEnum.STREET && !property.isMortgaged && property.houses < 5 && (
-          <button
-            type="button"
-            className="deed-btn deed-btn-success"
-            onClick={() => onAction('buildHouse', { propertyId: property.id })}
-          >
-            BUILD
-          </button>
-        )}
+        {isOwner && property.type === PropertyTypeEnum.STREET && !property.isMortgaged && property.houses < 5 && (() => {
+          const groupProps = gameState.board.filter((p) => p.group === property.group);
+          const ownedInGroup = groupProps.filter((p) => p.ownerId === property.ownerId).length;
+          const ownsFullGroup =
+            groupProps.length > 0 &&
+            groupProps.every((p) => p.ownerId === property.ownerId && !p.isMortgaged);
+          return (
+            <button
+              type="button"
+              disabled={!ownsFullGroup}
+              title={
+                ownsFullGroup
+                  ? 'Build house/hotel'
+                  : `Need full color set (${ownedInGroup}/${groupProps.length}) to build`
+              }
+              className={`deed-btn deed-btn-success ${
+                !ownsFullGroup ? 'opacity-40 grayscale cursor-not-allowed' : ''
+              }`}
+              onClick={() => onAction('buildHouse', { propertyId: property.id })}
+            >
+              {ownsFullGroup ? 'BUILD' : `BUILD (${ownedInGroup}/${groupProps.length})`}
+            </button>
+          );
+        })()}
 
         <button
           type="button"

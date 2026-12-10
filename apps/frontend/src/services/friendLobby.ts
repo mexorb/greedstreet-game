@@ -11,6 +11,8 @@ export interface FriendLobbyMember {
   joinedAt: number;
 }
 
+export const ROOM_INACTIVITY_TTL_MS = 30 * 60 * 1000;
+
 export interface RoomMeta {
   code: string;
   name: string;
@@ -20,13 +22,20 @@ export interface RoomMeta {
   hostClientId?: string;
   playerCount?: number;
   createdAt: number;
+  lastActivityAt?: number;
+}
+
+function isRoomExpired(meta: RoomMeta): boolean {
+  const last = meta.lastActivityAt ?? meta.createdAt ?? 0;
+  return last > 0 && Date.now() - last > ROOM_INACTIVITY_TTL_MS;
 }
 
 export function saveRoomMeta(meta: RoomMeta): void {
   try {
-    localStorage.setItem(`greedstreet_room_meta_${meta.code}`, JSON.stringify(meta));
+    const stamped: RoomMeta = { ...meta, lastActivityAt: Date.now() };
+    localStorage.setItem(`greedstreet_room_meta_${meta.code}`, JSON.stringify(stamped));
     const list = listRooms().filter((r) => r.code !== meta.code);
-    list.unshift(meta);
+    list.unshift(stamped);
     localStorage.setItem('greedstreet_rooms_dir', JSON.stringify(list.slice(0, 15)));
   } catch {
     // ignore storage errors
@@ -36,7 +45,14 @@ export function saveRoomMeta(meta: RoomMeta): void {
 export function loadRoomMeta(roomCode: string): RoomMeta | null {
   try {
     const raw = localStorage.getItem(`greedstreet_room_meta_${roomCode}`);
-    return raw ? (JSON.parse(raw) as RoomMeta) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as RoomMeta;
+    if (isRoomExpired(parsed)) {
+      localStorage.removeItem(`greedstreet_room_meta_${roomCode}`);
+      localStorage.removeItem(`greedstreet_room_${roomCode}`);
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -45,7 +61,18 @@ export function loadRoomMeta(roomCode: string): RoomMeta | null {
 export function listRooms(): RoomMeta[] {
   try {
     const raw = localStorage.getItem('greedstreet_rooms_dir');
-    return raw ? (JSON.parse(raw) as RoomMeta[]) : [];
+    const parsed = raw ? (JSON.parse(raw) as RoomMeta[]) : [];
+    const active = parsed.filter((r) => !isRoomExpired(r));
+    if (active.length !== parsed.length) {
+      localStorage.setItem('greedstreet_rooms_dir', JSON.stringify(active));
+      for (const expired of parsed) {
+        if (isRoomExpired(expired)) {
+          localStorage.removeItem(`greedstreet_room_meta_${expired.code}`);
+          localStorage.removeItem(`greedstreet_room_${expired.code}`);
+        }
+      }
+    }
+    return active;
   } catch {
     return [];
   }
@@ -231,8 +258,14 @@ export function subscribePublicRooms(onRoomsChange: (rooms: RoomMeta[]) => void)
     try {
       const meta = JSON.parse(text) as RoomMeta;
       if (!meta?.code || meta.visibility !== 'public') return;
-      // Ignore stale directory entries older than 3 hours
-      if (Date.now() - (meta.createdAt ?? 0) > 3 * 60 * 60 * 1000) return;
+      // Ignore stale directory entries older than 30 minutes of inactivity
+      if (isRoomExpired(meta)) {
+        byCode.delete(meta.code);
+        onRoomsChange(
+          Array.from(byCode.values()).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+        );
+        return;
+      }
       byCode.set(meta.code, meta);
       onRoomsChange(
         Array.from(byCode.values()).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))

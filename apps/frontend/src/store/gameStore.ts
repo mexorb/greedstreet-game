@@ -124,7 +124,7 @@ interface GameStore {
   rejectTrade: (tradeId: UUID, responderId?: UUID) => Promise<void>;
   clearTradeStatus: () => void;
   endTurn: () => Promise<void>;
-  declareBankruptcy: () => Promise<void>;
+  declareBankruptcy: (targetPlayerId?: UUID, allowRemoteAFKKick?: boolean) => Promise<void>;
 
   // UI Actions
   selectProperty: (propertyId: UUID | null) => void;
@@ -826,27 +826,57 @@ export const useGameStore = create<GameStore>((set, get) => {
       });
     },
 
-    declareBankruptcy: async () => {
-      const { currentPlayerId, gameState, activeRoomCode, makeMove } = get();
-      if (!currentPlayerId || !gameState) return;
-      const actor = gameState.players.find((p) => p.id === currentPlayerId);
-      // Only the owning human device (or the host on behalf of an AI) can declare bankruptcy
+    declareBankruptcy: async (targetPlayerId?: UUID, allowRemoteAFKKick = false) => {
+      const { engine, currentPlayerId, gameState, activeRoomCode, makeMove } = get();
+      if (!engine || !currentPlayerId || !gameState) return;
+      const targetId = targetPlayerId || currentPlayerId;
+      const actor = gameState.players.find((p) => p.id === targetId);
+      if (!actor || actor.isBankrupt) return;
+
+      // Only the owning human device (or host for AI / 3-round AFK kick) can bankrupt a player
       if (
         activeRoomCode &&
-        actor &&
         !actor.isAI &&
         actor.clientId &&
-        actor.clientId !== TAB_CLIENT_ID
+        actor.clientId !== TAB_CLIENT_ID &&
+        !allowRemoteAFKKick
       ) {
         return;
       }
-      await makeMove({
-        playerId: currentPlayerId,
-        turn: gameState.turn,
-        phase: GamePhase.PLAYING,
-        action: PlayerAction.DECLARE_BANKRUPTCY,
-        data: {},
-      });
+
+      if (targetId === currentPlayerId) {
+        await makeMove({
+          playerId: currentPlayerId,
+          turn: gameState.turn,
+          phase: GamePhase.PLAYING,
+          action: PlayerAction.DECLARE_BANKRUPTCY,
+          data: {},
+        });
+        return;
+      }
+
+      // Off-turn self-bankruptcy: return properties to bank and keep match going
+      const nextState: GameState = structuredClone(engine.getState() as GameState);
+      const target = nextState.players.find((p) => p.id === targetId);
+      if (!target || target.isBankrupt) return;
+      target.isBankrupt = true;
+      for (const propId of target.properties) {
+        const prop = nextState.board.find((p) => p.id === propId);
+        if (prop) {
+          prop.ownerId = null;
+          prop.houses = 0;
+          prop.isMortgaged = false;
+        }
+      }
+      target.properties = [];
+      const solvent = nextState.players.filter((p) => !p.isBankrupt);
+      if (solvent.length <= 1) {
+        nextState.phase = GamePhase.GAME_OVER;
+        nextState.winnerId = solvent[0]?.id;
+        nextState.endedAt = Date.now();
+      }
+      const updatedEngine = new GameEngine(nextState);
+      syncFromEngine(updatedEngine);
     },
 
     selectProperty: (propertyId) => set({ selectedPropertyId: propertyId }),

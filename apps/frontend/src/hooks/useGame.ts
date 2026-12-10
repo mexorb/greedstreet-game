@@ -138,9 +138,12 @@ export function useGame() {
     await endTurn();
   }, [endTurn]);
 
-  const handleDeclareBankruptcy = useCallback(async () => {
-    await declareBankruptcy();
-  }, [declareBankruptcy]);
+  const handleDeclareBankruptcy = useCallback(
+    async (targetPlayerId?: string, allowRemoteAFKKick?: boolean) => {
+      await declareBankruptcy(targetPlayerId, allowRemoteAFKKick);
+    },
+    [declareBankruptcy]
+  );
 
   const currentPlayer = gameState?.players.find((p) => p.id === currentPlayerId);
 

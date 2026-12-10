@@ -143,7 +143,11 @@ export function Play() {
   const updatePlayer = (index: number, patch: Partial<LocalPlayerConfig>) => {
     const target = players[index];
     setPlayers(players.map((p, i) => (i === index ? { ...p, ...patch } : p)));
-    if (roomCode && target?.clientId === TAB_CLIENT_ID) {
+    const isSelfInRoom = Boolean(
+      roomCode &&
+        (target?.clientId === TAB_CLIENT_ID || (!target?.isAI && index === 0 && isHost))
+    );
+    if (isSelfInRoom) {
       const memberPatch: Partial<Pick<FriendLobbyMember, 'name' | 'color' | 'avatarUrl'>> = {};
       if (patch.name !== undefined) memberPatch.name = patch.name;
       if (patch.color !== undefined) memberPatch.color = patch.color;
@@ -1043,12 +1047,20 @@ export function Play() {
                   <button
                     type="button"
                     onClick={() => setOpenColorPickerIdx(isPickerOpen ? null : index)}
-                    title="Choose pawn color"
+                    title="Choose pawn color or custom player logo"
                     aria-label={`Choose pawn color for ${player.name || `Player ${index + 1}`}`}
-                    className="w-8 h-8 rounded-full border-2 border-white shadow-[0_0_0_2px_#0f172a] flex-shrink-0 flex items-center justify-center hover:scale-110 transition-transform"
+                    className="w-9 h-9 rounded-full border-2 border-white shadow-[0_0_0_2px_#0f172a] flex-shrink-0 flex items-center justify-center hover:scale-110 transition-transform overflow-hidden"
                     style={{ backgroundColor: activeHex }}
                   >
-                    <Palette className="w-3.5 h-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)]" />
+                    {player.avatarUrl ? (
+                      <img
+                        src={player.avatarUrl}
+                        alt={player.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Palette className="w-3.5 h-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)]" />
+                    )}
                   </button>
 
                   {isPickerOpen && (

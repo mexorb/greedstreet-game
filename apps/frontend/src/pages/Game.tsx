@@ -212,6 +212,7 @@ export function Game() {
   const prevChestCountRef = useRef<number | null>(null);
   const lastSeenRentIdRef = useRef<string | null>(null);
   const moveFinishAtRef = useRef<number>(0);
+  const missedTurnsRef = useRef<Record<string, number>>({});
   const pawnMoveTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const chanceTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const deckOpenModeRef = useRef<'manual' | 'auto' | null>(null);
@@ -402,14 +403,39 @@ export function Game() {
     return () => clearInterval(interval);
   }, [gameState?.turn, gameState?.currentPlayerIndex, gameState?.phase, isAuctionPhase, isPawnMoving, canRollNow, canEndTurnNow]);
 
-  // Auto-enforce action when timer reaches 0 (including finalizing stalled auctions even if popup was minimized)
+  // Auto-enforce action when timer reaches 0 + 3-round disconnect/AFK auto-removal
   useEffect(() => {
     if (!gameState || isPawnMoving || turnSecondsLeft > 0) return;
     if (isAuctionPhase) {
       passAuction(true);
       return;
     }
-    if (!isMyTurn || currentPlayer?.isAI) return;
+    if (!currentPlayer) return;
+    // In multiplayer rooms, host tracks missed turns for disconnected/AFK human players
+    if (roomCode && !currentPlayer.isAI && isMyTurn === false) {
+      return;
+    }
+    if (!isMyTurn || currentPlayer.isAI) return;
+
+    if (roomCode) {
+      const nextMissed = (missedTurnsRef.current[currentPlayer.id] ?? 0) + 1;
+      missedTurnsRef.current[currentPlayer.id] = nextMissed;
+      if (nextMissed >= 3) {
+        setBoardNotification({
+          id: `afk-${Date.now()}`,
+          tone: 'tax',
+          text: `${currentPlayer.name} missed 3 rounds and was disconnected from the match.`,
+        });
+        declareBankruptcy(currentPlayer.id, true);
+        return;
+      }
+      setBoardNotification({
+        id: `wait-${Date.now()}`,
+        tone: 'tax',
+        text: `Waiting for ${currentPlayer.name} (${nextMissed}/3 missed rounds)...`,
+      });
+    }
+
     if (canRollNow && !diceRolling) {
       lastManualRollAtRef.current = Date.now();
       playDiceRollSound(muted);
@@ -417,7 +443,7 @@ export function Game() {
     } else if (canEndTurnNow) {
       endTurn();
     }
-  }, [turnSecondsLeft, gameState, isMyTurn, currentPlayer?.isAI, isPawnMoving, isAuctionPhase, canRollNow, canEndTurnNow, diceRolling, muted, passAuction, rollDice, endTurn]);
+  }, [turnSecondsLeft, gameState, isMyTurn, currentPlayer, isPawnMoving, isAuctionPhase, canRollNow, canEndTurnNow, diceRolling, muted, roomCode, passAuction, rollDice, endTurn, declareBankruptcy]);
 
   // Detect +$200 or cash gain for floating effect + chime
   useEffect(() => {
@@ -724,6 +750,7 @@ export function Game() {
   };
 
   const handleRollWithSound = () => {
+    if (currentPlayer) missedTurnsRef.current[currentPlayer.id] = 0;
     lastManualRollAtRef.current = Date.now();
     playDiceRollSound(muted);
     rollDice();
@@ -828,9 +855,35 @@ export function Game() {
     (p) => p.boardPosition === currentPlayer.position
   );
 
+  const GROUP_ORDER: Record<string, number> = {
+    brown: 1,
+    light_blue: 2,
+    pink: 3,
+    orange: 4,
+    red: 5,
+    yellow: 6,
+    green: 7,
+    dark_blue: 8,
+    railroad: 9,
+    utility: 10,
+  };
   const myPurchasedProps = gameState.board
     .filter((p) => p.ownerId === currentPlayer.id)
-    .sort((a, b) => a.boardPosition - b.boardPosition);
+    .sort((a, b) => {
+      const ga = a.group ? (GROUP_ORDER[a.group] ?? 99) : 99;
+      const gb = b.group ? (GROUP_ORDER[b.group] ?? 99) : 99;
+      if (ga !== gb) return ga - gb;
+      return a.boardPosition - b.boardPosition;
+    });
+  const getGroupProgress = (prop: (typeof myPurchasedProps)[number]) => {
+    if (!prop.group) return { owned: 1, total: 1, fullSet: false };
+    const groupProps = gameState.board.filter((p) => p.group === prop.group);
+    const owned = groupProps.filter((p) => p.ownerId === currentPlayer.id).length;
+    const fullSet =
+      groupProps.length > 0 &&
+      groupProps.every((p) => p.ownerId === currentPlayer.id && !p.isMortgaged);
+    return { owned, total: groupProps.length, fullSet };
+  };
   const myPortfolioValue = myPurchasedProps.reduce(
     (sum, p) => sum + p.price + p.houses * p.houseCost,
     0
@@ -1284,6 +1337,7 @@ export function Game() {
               canCollectRent={canCollectActiveRent}
               onDismissRentAlert={handleCollectRent}
               boardTheme={boardTheme}
+              activeEmotes={activeEmotes}
             />
 
             {/* Table Popup for Unbought / Inspected Property (3D Flip Entrance, always closable) */}
@@ -1413,15 +1467,25 @@ export function Game() {
               </button>
 
               {showEmoteBar && (
-                <div className="grid grid-cols-5 gap-1 p-2 rounded-2xl bg-black/35 border border-white/20">
-                  {['😂', '🔥', '😎', '😭', '🤝', '💸', '🏠', '👑', '🎲', '😈'].map((em) => (
+                <div className="grid grid-cols-2 gap-1 p-2 rounded-2xl bg-black/40 border border-white/20">
+                  {[
+                    { emoji: '😂', label: 'Haha' },
+                    { emoji: '🔥', label: 'Nice!' },
+                    { emoji: '😎', label: 'Cool' },
+                    { emoji: '😭', label: 'Rip!' },
+                    { emoji: '💸', label: 'Pay Up' },
+                    { emoji: '👑', label: 'King' },
+                    { emoji: '🤝', label: 'Trade?' },
+                    { emoji: '😈', label: 'Watch Out' },
+                  ].map((em) => (
                     <button
-                      key={em}
+                      key={em.emoji}
                       type="button"
-                      onClick={() => handleSendEmote(em)}
-                      className="text-lg py-1 rounded-xl hover:bg-white/15 active:scale-90 transition-transform"
+                      onClick={() => handleSendEmote(em.emoji)}
+                      className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-white/5 hover:bg-white/20 active:scale-95 text-xs font-bold text-white transition-all"
                     >
-                      {em}
+                      <span className="text-base">{em.emoji}</span>
+                      <span className="truncate text-[10px]">{em.label}</span>
                     </button>
                   ))}
                 </div>
@@ -1530,6 +1594,8 @@ export function Game() {
                             ? visitors.map((v) => v.name).join(', ')
                             : activeRentAlert?.visitorName;
 
+                        const { owned, total, fullSet } = getGroupProgress(prop);
+
                         if (uiProfile !== 'classic') {
                           return (
                             <motion.button
@@ -1552,6 +1618,9 @@ export function Game() {
                                 <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent" />
                                 <span className="relative z-10 font-['Fredoka',sans-serif] text-xs font-bold truncate drop-shadow-sm">
                                   {prop.name}
+                                </span>
+                                <span className="relative z-10 px-1.5 py-0.2 rounded-full bg-black/30 text-[9px] font-black text-white flex-shrink-0">
+                                  {owned}/{total}{fullSet ? ' ✓' : ''}
                                 </span>
                                 {prop.houses > 0 && (
                                   <span className="relative z-10 inline-flex items-center gap-0.5 flex-shrink-0">
@@ -1780,6 +1849,7 @@ export function Game() {
                     const barColor = prop.group ? GROUP_BADGE_COLORS[prop.group] : '#475569';
                     const useDarkText = prop.group ? GROUP_LIGHT_TEXT_SETS.has(prop.group) : false;
                     const isStreet = prop.houseCost > 0;
+                    const { owned, total, fullSet } = getGroupProgress(prop);
                     return (
                       <div
                         key={prop.id}
@@ -1810,8 +1880,8 @@ export function Game() {
                               {prop.isMortgaged
                                 ? 'Mortgaged'
                                 : isStreet
-                                  ? `${prop.houses === 5 ? 'Hotel' : `${prop.houses} Houses`} • Build ${formatMoney(prop.houseCost)}`
-                                  : formatMoney(prop.price)}
+                                  ? `${prop.houses === 5 ? 'Hotel' : `${prop.houses} Houses`} • Set ${owned}/${total}${fullSet ? ' ✓' : ''} • Build ${formatMoney(prop.houseCost)}`
+                                  : `${formatMoney(prop.price)} • Set ${owned}/${total}`}
                             </p>
                           </div>
                         </div>
@@ -1820,11 +1890,21 @@ export function Game() {
                           {isStreet && !prop.isMortgaged && prop.houses < 5 && (
                             <button
                               type="button"
+                              disabled={!fullSet}
+                              title={
+                                fullSet
+                                  ? 'Build House / Hotel'
+                                  : `Need all ${total} cards in this color set (${owned}/${total} owned)`
+                              }
                               onClick={() => buildHouse(prop.id)}
-                              className="px-3 py-1.5 rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 border border-white/40 text-white text-xs font-extrabold flex items-center gap-1 shadow"
+                              className={`px-3 py-1.5 rounded-full border border-white/40 text-white text-xs font-extrabold flex items-center gap-1 shadow ${
+                                fullSet
+                                  ? 'bg-gradient-to-b from-emerald-400 to-emerald-600'
+                                  : 'bg-slate-600/70 opacity-45 grayscale cursor-not-allowed'
+                              }`}
                             >
                               <Plus className="w-3.5 h-3.5" />
-                              Build
+                              {fullSet ? 'Build' : `Need ${total - owned}`}
                             </button>
                           )}
                           {isStreet && prop.houses > 0 && (
@@ -2266,25 +2346,29 @@ export function Game() {
 
               <hr className="border-white/15" />
 
-              {/* Owner-Only Bankruptcy */}
-              {isMyTurn &&
-              !currentPlayer.isAI &&
-              (!roomCode || !currentPlayer.clientId || currentPlayer.clientId === TAB_CLIENT_ID) ? (
-                <Button
-                  variant="danger"
-                  className="w-full"
-                  onClick={() => {
-                    declareBankruptcy();
-                    setShowSettings(false);
-                  }}
-                >
-                  Declare Bankruptcy ({currentPlayer.name})
-                </Button>
-              ) : (
-                <p className="text-[11px] text-center text-slate-400">
-                  Only the active player can declare bankruptcy on their own turn.
-                </p>
-              )}
+              {/* Always-Available Self Bankruptcy (Any player can declare bankruptcy for themselves at any time) */}
+              {(() => {
+                const selfPlayer =
+                  (roomCode
+                    ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID && !p.isBankrupt)
+                    : undefined) ||
+                  (!currentPlayer.isAI && !currentPlayer.isBankrupt
+                    ? currentPlayer
+                    : gameState.players.find((p) => !p.isAI && !p.isBankrupt));
+                if (!selfPlayer) return null;
+                return (
+                  <Button
+                    variant="danger"
+                    className="w-full"
+                    onClick={() => {
+                      declareBankruptcy(selfPlayer.id);
+                      setShowSettings(false);
+                    }}
+                  >
+                    Declare Bankruptcy ({selfPlayer.name})
+                  </Button>
+                );
+              })()}
 
               <div className="flex gap-2">
                 <button
