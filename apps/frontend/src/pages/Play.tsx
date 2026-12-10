@@ -488,9 +488,20 @@ export function Play() {
   };
 
   const handleToggleReady = () => {
-    if (!roomCode || isHost) return;
+    if (!roomCode) return;
     const nextReady = !myReady;
     setMyReady(nextReady);
+    if (isHost) {
+      setRoomMembers((prev) => {
+        const next = prev.map((m) =>
+          m.id === TAB_CLIENT_ID ? { ...m, isReady: nextReady } : m
+        );
+        saveRoomRoster(roomCode, next);
+        broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
+        return next;
+      });
+      return;
+    }
     setRoomMembers((prev) =>
       prev.map((m) => (m.id === TAB_CLIENT_ID ? { ...m, isReady: nextReady } : m))
     );
@@ -1017,35 +1028,7 @@ export function Play() {
                           const takenBy = players.find(
                             (p, pi) => pi !== index && p.color?.toLowerCase() === swatch.hex.toLowerCase()
                           );
-                          // Auto-start 3s countdown when ALL human players in a multiplayer room (2+) are Ready
-  useEffect(() => {
-    if (!roomCode || roomMembers.length < 2) {
-      setAutoStartSeconds(null);
-      return;
-    }
-    const allReady = roomMembers.every((m) => Boolean(m.isReady));
-    if (!allReady) {
-      setAutoStartSeconds(null);
-      return;
-    }
-    setAutoStartSeconds(3);
-    const interval = setInterval(() => {
-      setAutoStartSeconds((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
-          clearInterval(interval);
-          if (isHost) {
-            void handleStart();
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [roomCode, roomMembers, isHost]);
-
-  return (
+                          return (
                             <button
                               key={swatch.hex}
                               type="button"
@@ -1085,36 +1068,9 @@ export function Play() {
                     const memberInfo = roomCode
                       ? roomMembers.find((m) => m.id === player.clientId)
                       : undefined;
-                    // Auto-start 3s countdown when ALL human players in a multiplayer room (2+) are Ready
-  useEffect(() => {
-    if (!roomCode || roomMembers.length < 2) {
-      setAutoStartSeconds(null);
-      return;
-    }
-    const allReady = roomMembers.every((m) => Boolean(m.isReady));
-    if (!allReady) {
-      setAutoStartSeconds(null);
-      return;
-    }
-    setAutoStartSeconds(3);
-    const interval = setInterval(() => {
-      setAutoStartSeconds((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
-          clearInterval(interval);
-          if (isHost) {
-            void handleStart();
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [roomCode, roomMembers, isHost]);
-
-  return (
-                      <div className="flex-1 min-w-[130px] flex items-center gap-1.5">
+                    const isSelfRow = Boolean(memberInfo && memberInfo.id === TAB_CLIENT_ID);
+                    return (
+                      <div className="flex-1 min-w-[130px] flex flex-wrap items-center gap-1.5">
                         <Input
                           value={player.name}
                           onChange={(e) => updatePlayer(index, { name: e.target.value })}
@@ -1126,10 +1082,24 @@ export function Play() {
                           </span>
                         )}
                         {roomCode && !player.isAI && memberInfo && !memberInfo.isHost && (
-                          <>
-                            <span className="px-2 py-0.5 rounded-full bg-sky-400/25 border border-sky-300/60 text-sky-200 text-[10px] font-black uppercase tracking-wide flex-shrink-0">
-                              FRIEND
-                            </span>
+                          <span className="px-2 py-0.5 rounded-full bg-sky-400/25 border border-sky-300/60 text-sky-200 text-[10px] font-black uppercase tracking-wide flex-shrink-0">
+                            FRIEND
+                          </span>
+                        )}
+                        {roomCode && !player.isAI && memberInfo && (
+                          isSelfRow ? (
+                            <button
+                              type="button"
+                              onClick={handleToggleReady}
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide border transition-all flex-shrink-0 ${
+                                memberInfo.isReady
+                                  ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
+                                  : 'bg-amber-400/25 hover:bg-amber-400/45 text-amber-200 border-amber-300/60'
+                              }`}
+                            >
+                              {memberInfo.isReady ? '✓ READY' : 'READY UP'}
+                            </button>
+                          ) : (
                             <span
                               className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase flex-shrink-0 ${
                                 memberInfo.isReady
@@ -1137,9 +1107,9 @@ export function Play() {
                                   : 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
                               }`}
                             >
-                              {memberInfo.isReady ? 'READY' : 'WAIT'}
+                              {memberInfo.isReady ? '✓ READY' : 'WAITING'}
                             </span>
-                          </>
+                          )
                         )}
                       </div>
                     );
