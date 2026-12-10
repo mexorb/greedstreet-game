@@ -27,6 +27,7 @@ interface AuctionModalProps {
   open: boolean;
   gameState: GameState;
   currentPlayer: Player;
+  localPlayerId?: UUID;
   activeAuction: Auction | null;
   auctionOpenBidding: boolean;
   auctionPassedPlayerIds: UUID[];
@@ -48,6 +49,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
   open,
   gameState,
   currentPlayer,
+  localPlayerId,
   activeAuction,
   auctionOpenBidding,
   auctionPassedPlayerIds,
@@ -67,6 +69,9 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
 
   const auctionProperty = gameState.board.find((p) => p.id === activeAuction.propertyId);
   const humanBidder =
+    (localPlayerId
+      ? gameState.players.find((p) => p.id === localPlayerId && !p.isAI && !p.isBankrupt)
+      : undefined) ||
     (!currentPlayer.isAI ? currentPlayer : undefined) ||
     gameState.players.find((p) => !p.isAI && !p.isBankrupt);
   const highBidder = activeAuction.currentBidderId
@@ -234,27 +239,35 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                 })}
             </div>
 
-            {humanBidder && !humanPassed && humanBidder.id !== activeAuction.currentBidderId && (
-              <div className="grid grid-cols-4 gap-2">
-                {[10, 20, 50, 100].map((inc) => {
-                  const targetAmt = activeAuction.currentBid + inc;
-                  return (
-                    <button
-                      key={inc}
-                      type="button"
-                      disabled={humanBidder.money < targetAmt}
-                      onClick={() => onAuctionBid(activeAuction.id, targetAmt, humanBidder.id)}
-                      className="py-2 px-1.5 rounded-2xl bg-gradient-to-b from-sky-400/35 to-blue-600/35 hover:from-sky-400/55 hover:to-blue-600/55 active:scale-95 disabled:opacity-40 border border-sky-300/60 text-white shadow-md transition-all"
-                    >
-                      <span className="block font-['Lilita_One',sans-serif] text-lg sm:text-xl leading-none text-amber-300 drop-shadow">
-                        +{inc}
-                      </span>
-                      <span className="block text-[10px] text-sky-100/90 font-extrabold mt-0.5">
-                        {formatMoney(targetAmt)}
-                      </span>
-                    </button>
-                  );
-                })}
+            {humanBidder && !humanPassed && (
+              <div className="space-y-1.5">
+                {humanBidder.id === activeAuction.currentBidderId && (
+                  <p className="text-[11px] font-bold text-emerald-300 text-center">
+                    You hold the top bid! Wait for opponents or raise your bid:
+                  </p>
+                )}
+                <div className="grid grid-cols-4 gap-2">
+                  {[10, 20, 50, 100].map((inc) => {
+                    const targetAmt = activeAuction.currentBid + inc;
+                    const isAlreadyLeading = humanBidder.id === activeAuction.currentBidderId;
+                    return (
+                      <button
+                        key={inc}
+                        type="button"
+                        disabled={isAlreadyLeading || humanBidder.money < targetAmt}
+                        onClick={() => onAuctionBid(activeAuction.id, targetAmt, humanBidder.id)}
+                        className="py-2 px-1.5 rounded-2xl bg-gradient-to-b from-sky-400/35 to-blue-600/35 hover:from-sky-400/55 hover:to-blue-600/55 active:scale-95 disabled:opacity-40 border border-sky-300/60 text-white shadow-md transition-all"
+                      >
+                        <span className="block font-['Lilita_One',sans-serif] text-lg sm:text-xl leading-none text-amber-300 drop-shadow">
+                          +{inc}
+                        </span>
+                        <span className="block text-[10px] text-sky-100/90 font-extrabold mt-0.5">
+                          {formatMoney(targetAmt)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 

@@ -194,6 +194,7 @@ export function Game() {
   );
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(() => getStoredAvatar());
   const [activeEmotes, setActiveEmotes] = useState<Record<string, { emoji: string; ts: number }>>({});
+  const [rentPopPlayerId, setRentPopPlayerId] = useState<string | null>(null);
   const [showEmoteBar, setShowEmoteBar] = useState(false);
   const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(20);
   const [timerMaxSeconds, setTimerMaxSeconds] = useState<number>(20);
@@ -380,6 +381,8 @@ export function Game() {
       rentTimersRef.current.push(
         setTimeout(() => {
           playCashChimeSound(muted);
+          setRentPopPlayerId(owner.id);
+          setTimeout(() => setRentPopPlayerId((curr) => (curr === owner.id ? null : curr)), 950);
           setBoardNotification({
             id: `rent-collected-${rentEv.id}`,
             tone: 'chance',
@@ -424,6 +427,9 @@ export function Game() {
   const handleCollectRent = () => {
     if (!activeRentAlert || !canCollectActiveRent) return;
     playCashChimeSound(muted);
+    const collectorId = activeRentAlert.ownerId;
+    setRentPopPlayerId(collectorId);
+    setTimeout(() => setRentPopPlayerId((curr) => (curr === collectorId ? null : curr)), 950);
     setBoardNotification({
       id: `rent-collected-${activeRentAlert.id}`,
       tone: 'chance',
@@ -1022,7 +1028,20 @@ export function Game() {
             style={{ backgroundColor: player.color }}
           />
           <div className="relative z-10 flex items-center gap-2.5 pl-1">
-            <div className="relative flex-shrink-0">
+            <motion.div
+              className="relative flex-shrink-0 origin-bottom"
+              animate={
+                rentPopPlayerId === player.id
+                  ? {
+                      scaleX: [1, 0.78, 1.32, 0.9, 1.08, 1],
+                      scaleY: [1, 1.42, 0.72, 1.2, 0.94, 1],
+                      y: [0, -14, 4, -8, 2, 0],
+                      rotate: [0, -8, 9, -4, 2, 0],
+                    }
+                  : { scaleX: 1, scaleY: 1, y: 0, rotate: 0 }
+              }
+              transition={{ duration: 0.85, ease: 'easeOut' }}
+            >
               {player.avatarUrl ? (
                 <img
                   src={player.avatarUrl}
@@ -1031,6 +1050,16 @@ export function Game() {
                 />
               ) : (
                 <PlayerAvatar index={themeIdx} isAI={player.isAI} size={40} />
+              )}
+              {rentPopPlayerId === player.id && (
+                <motion.span
+                  initial={{ opacity: 0, scale: 0.5, y: 4 }}
+                  animate={{ opacity: [0, 1, 1, 0], scale: [0.6, 1.2, 1], y: -16 }}
+                  transition={{ duration: 0.85 }}
+                  className="absolute -top-3 -left-2 z-20 px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black shadow-lg border border-white"
+                >
+                  💧💰
+                </motion.span>
               )}
               {activeEmotes[player.id] && (
                 <motion.span
@@ -1045,7 +1074,7 @@ export function Game() {
               {isActive && (
                 <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-lime-400 border-2 border-slate-950 shadow-[0_0_8px_#a3e635] animate-pulse" />
               )}
-            </div>
+            </motion.div>
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-1">
@@ -1112,12 +1141,33 @@ export function Game() {
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
 
         <div className="relative z-10 flex items-center gap-2.5">
-          <div className="relative flex-shrink-0">
-            <PlayerAvatar index={themeIdx} isAI={player.isAI} size={42} />
+          <motion.div
+            className="relative flex-shrink-0 origin-bottom"
+            animate={
+              rentPopPlayerId === player.id
+                ? {
+                    scaleX: [1, 0.78, 1.32, 0.9, 1.08, 1],
+                    scaleY: [1, 1.42, 0.72, 1.2, 0.94, 1],
+                    y: [0, -14, 4, -8, 2, 0],
+                    rotate: [0, -8, 9, -4, 2, 0],
+                  }
+                : { scaleX: 1, scaleY: 1, y: 0, rotate: 0 }
+            }
+            transition={{ duration: 0.85, ease: 'easeOut' }}
+          >
+            {player.avatarUrl ? (
+              <img
+                src={player.avatarUrl}
+                alt={player.name}
+                className="w-[42px] h-[42px] rounded-full object-cover border-2 border-white shadow-md"
+              />
+            ) : (
+              <PlayerAvatar index={themeIdx} isAI={player.isAI} size={42} />
+            )}
             {isActive && (
               <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-lime-400 border-2 border-slate-950 shadow-[0_0_8px_#a3e635] animate-pulse" />
             )}
-          </div>
+          </motion.div>
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-1">
@@ -2106,6 +2156,7 @@ export function Game() {
         open={Boolean(showAuctionModal && !isPawnMoving)}
         gameState={gameState}
         currentPlayer={currentPlayer}
+        localPlayerId={localViewerPlayer.id}
         activeAuction={activeAuction}
         auctionOpenBidding={auctionOpenBidding}
         auctionPassedPlayerIds={auctionPassedPlayerIds}
