@@ -25,6 +25,38 @@ export interface RoomMeta {
   lastActivityAt?: number;
 }
 
+function getDeletedRoomsMap(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem('greedstreet_deleted_rooms');
+    return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function markRoomDeleted(roomCode: string, deleted = true): void {
+  try {
+    const map = getDeletedRoomsMap();
+    const now = Date.now();
+    // Prune deleted markers older than 24 hours
+    for (const [k, ts] of Object.entries(map)) {
+      if (now - ts > 24 * 60 * 60 * 1000) delete map[k];
+    }
+    if (deleted) {
+      map[roomCode] = now;
+    } else {
+      delete map[roomCode];
+    }
+    localStorage.setItem('greedstreet_deleted_rooms', JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+function isRoomDeleted(roomCode: string): boolean {
+  return Boolean(getDeletedRoomsMap()[roomCode]);
+}
+
 function isRoomExpired(meta: RoomMeta): boolean {
   const last = meta.lastActivityAt ?? meta.createdAt ?? 0;
   return last > 0 && Date.now() - last > ROOM_INACTIVITY_TTL_MS;
@@ -32,6 +64,7 @@ function isRoomExpired(meta: RoomMeta): boolean {
 
 export function saveRoomMeta(meta: RoomMeta): void {
   try {
+    markRoomDeleted(meta.code, false);
     const stamped: RoomMeta = { ...meta, lastActivityAt: Date.now() };
     localStorage.setItem(`greedstreet_room_meta_${meta.code}`, JSON.stringify(stamped));
     const list = listRooms().filter((r) => r.code !== meta.code);
@@ -44,6 +77,7 @@ export function saveRoomMeta(meta: RoomMeta): void {
 
 export function loadRoomMeta(roomCode: string): RoomMeta | null {
   try {
+    if (isRoomDeleted(roomCode)) return null;
     const raw = localStorage.getItem(`greedstreet_room_meta_${roomCode}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as RoomMeta;
@@ -62,11 +96,11 @@ export function listRooms(): RoomMeta[] {
   try {
     const raw = localStorage.getItem('greedstreet_rooms_dir');
     const parsed = raw ? (JSON.parse(raw) as RoomMeta[]) : [];
-    const active = parsed.filter((r) => !isRoomExpired(r));
+    const active = parsed.filter((r) => !isRoomExpired(r) && !isRoomDeleted(r.code));
     if (active.length !== parsed.length) {
       localStorage.setItem('greedstreet_rooms_dir', JSON.stringify(active));
       for (const expired of parsed) {
-        if (isRoomExpired(expired)) {
+        if (isRoomExpired(expired) || isRoomDeleted(expired.code)) {
           localStorage.removeItem(`greedstreet_room_meta_${expired.code}`);
           localStorage.removeItem(`greedstreet_room_${expired.code}`);
         }
@@ -224,62 +258,76 @@ function publicRoomTopic(roomCode: string): string {
   return `greedstreet/v1/public-rooms/${cleanTopicCode(roomCode)}`;
 }
 
+const publicDirectoryByCode = new Map<string, RoomMeta>();
+const publicDirectoryListeners = new Set<(rooms: RoomMeta[]) => void>();
+let publicDirectoryClient: MqttClient | null = null;
+
+function notifyPublicDirectoryListeners(): void {
+  const sorted = Array.from(publicDirectoryByCode.values())
+    .filter((r) => !isRoomExpired(r) && !isRoomDeleted(r.code))
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+  publicDirectoryListeners.forEach((fn) => fn(sorted));
+}
+
 export function subscribePublicRooms(onRoomsChange: (rooms: RoomMeta[]) => void): () => void {
-  if (typeof window === 'undefined' || typeof WebSocket === 'undefined') {
-    return () => {};
-  }
-  const byCode = new Map<string, RoomMeta>();
+  publicDirectoryListeners.add(onRoomsChange);
   for (const local of listRooms().filter((r) => r.visibility === 'public')) {
-    byCode.set(local.code, local);
+    publicDirectoryByCode.set(local.code, local);
   }
-  onRoomsChange(Array.from(byCode.values()));
+  notifyPublicDirectoryListeners();
 
-  const client = mqtt.connect(MQTT_BROKERS[0], {
-    clientId: `gs-dir-${TAB_CLIENT_ID.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
-    clean: true,
-    connectTimeout: 5000,
-    reconnectPeriod: 4000,
-  });
+  if (typeof window === 'undefined' || typeof WebSocket === 'undefined') {
+    return () => {
+      publicDirectoryListeners.delete(onRoomsChange);
+    };
+  }
 
-  client.on('connect', () => {
-    client.subscribe('greedstreet/v1/public-rooms/+', { qos: 0 });
-  });
+  if (!publicDirectoryClient) {
+    const client = mqtt.connect(MQTT_BROKERS[0], {
+      clientId: `gs-dir-${TAB_CLIENT_ID.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
+      clean: true,
+      connectTimeout: 5000,
+      reconnectPeriod: 4000,
+    });
+    publicDirectoryClient = client;
 
-  client.on('message', (topic, rawPayload) => {
-    const code = topic.split('/').pop() || '';
-    const text = rawPayload.toString().trim();
-    if (!text) {
-      byCode.delete(code);
-      onRoomsChange(
-        Array.from(byCode.values()).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
-      );
-      return;
-    }
-    try {
-      const meta = JSON.parse(text) as RoomMeta;
-      if (!meta?.code || meta.visibility !== 'public') return;
-      // Ignore stale directory entries older than 30 minutes of inactivity
-      if (isRoomExpired(meta)) {
-        byCode.delete(meta.code);
-        onRoomsChange(
-          Array.from(byCode.values()).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
-        );
+    client.on('connect', () => {
+      client.subscribe('greedstreet/v1/public-rooms/+', { qos: 0 });
+    });
+
+    client.on('message', (topic, rawPayload) => {
+      const code = topic.split('/').pop() || '';
+      const text = rawPayload.toString().trim();
+      if (!text) {
+        publicDirectoryByCode.delete(code);
+        notifyPublicDirectoryListeners();
         return;
       }
-      byCode.set(meta.code, meta);
-      onRoomsChange(
-        Array.from(byCode.values()).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
-      );
-    } catch {
-      // ignore malformed directory entry
-    }
-  });
+      try {
+        const meta = JSON.parse(text) as RoomMeta;
+        if (!meta?.code || meta.visibility !== 'public') return;
+        if (isRoomExpired(meta) || isRoomDeleted(meta.code)) {
+          publicDirectoryByCode.delete(meta.code);
+          notifyPublicDirectoryListeners();
+          return;
+        }
+        publicDirectoryByCode.set(meta.code, meta);
+        notifyPublicDirectoryListeners();
+      } catch {
+        // ignore malformed directory entry
+      }
+    });
+  }
 
   return () => {
-    try {
-      client.end(true);
-    } catch {
-      // ignore
+    publicDirectoryListeners.delete(onRoomsChange);
+    if (publicDirectoryListeners.size === 0 && publicDirectoryClient) {
+      try {
+        publicDirectoryClient.end(true);
+      } catch {
+        // ignore
+      }
+      publicDirectoryClient = null;
     }
   };
 }
@@ -543,16 +591,27 @@ export function unpublishPublicRoom(roomCode: string): void {
 }
 
 export function deleteRoom(roomCode: string): void {
+  const clean = cleanTopicCode(roomCode);
+  markRoomDeleted(roomCode, true);
   markRoomHost(roomCode, false);
-  // Wipe retained snapshot & public directory entry on broker before sending ROOM_CLOSED
-  if (activeRoomSession?.roomCode === roomCode && activeRoomSession.client?.connected) {
+  publicDirectoryByCode.delete(roomCode);
+  publicDirectoryByCode.delete(clean);
+
+  // Wipe retained snapshot & public directory entry on broker via whichever MQTT client is connected
+  const clientsToTry = [
+    activeRoomSession?.roomCode === roomCode ? activeRoomSession.client : null,
+    publicDirectoryClient,
+  ].filter((c): c is MqttClient => Boolean(c && c.connected));
+
+  for (const client of clientsToTry) {
     try {
-      activeRoomSession.client.publish(snapshotTopic(roomCode), '', { retain: true, qos: 0 });
-      activeRoomSession.client.publish(publicRoomTopic(roomCode), '', { retain: true, qos: 0 });
+      client.publish(snapshotTopic(roomCode), '', { retain: true, qos: 0 });
+      client.publish(publicRoomTopic(roomCode), '', { retain: true, qos: 0 });
     } catch {
       // ignore
     }
   }
+
   broadcastRoomMessage(roomCode, { type: 'ROOM_CLOSED', roomCode });
   try {
     localStorage.removeItem(`greedstreet_room_meta_${roomCode}`);
@@ -562,6 +621,7 @@ export function deleteRoom(roomCode: string): void {
   } catch {
     // ignore storage errors
   }
+  notifyPublicDirectoryListeners();
   setTimeout(() => closeRoomChannel(roomCode), 180);
 }
 
@@ -591,4 +651,200 @@ export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): vo
   const q = pendingOutgoing.get(roomCode) ?? [];
   q.push(msg);
   pendingOutgoing.set(roomCode, q.slice(-12));
+}
+
+// ============================================================================
+// Admin-less Worldwide Online Matchmaking Queue
+// ============================================================================
+export interface OnlineQueueMember {
+  id: string;
+  name: string;
+  color: string;
+  avatarUrl?: string;
+  isReady: boolean;
+  joinedAt: number;
+  updatedAt: number;
+}
+
+export interface OnlineQueueStartPayload {
+  gameId: string;
+  roomCode: string;
+  gameState: GameState;
+  playerIds: string[];
+}
+
+const ONLINE_QUEUE_TTL_MS = 10 * 60 * 1000;
+const ONLINE_QUEUE_TOPIC_PREFIX = 'greedstreet/v1/online-queue';
+const ONLINE_QUEUE_START_TOPIC = 'greedstreet/v1/online-queue-start';
+
+export function joinOnlineQueue(
+  initialMember: Omit<OnlineQueueMember, 'updatedAt'>,
+  callbacks: {
+    onQueueChange: (members: OnlineQueueMember[]) => void;
+    onMatchStart: (payload: OnlineQueueStartPayload) => void;
+    onStatus?: (status: 'connecting' | 'ready' | 'error') => void;
+  }
+): {
+  updateMember: (patch: Partial<Pick<OnlineQueueMember, 'name' | 'color' | 'avatarUrl' | 'isReady'>>) => void;
+  broadcastStart: (payload: OnlineQueueStartPayload) => void;
+  leave: () => void;
+} {
+  let currentMember: OnlineQueueMember = { ...initialMember, updatedAt: Date.now() };
+  const membersMap = new Map<string, OnlineQueueMember>();
+  membersMap.set(currentMember.id, currentMember);
+
+  const emitQueue = () => {
+    const now = Date.now();
+    const active: OnlineQueueMember[] = [];
+    for (const [id, m] of membersMap.entries()) {
+      if (now - (m.updatedAt ?? m.joinedAt) > ONLINE_QUEUE_TTL_MS) {
+        membersMap.delete(id);
+      } else {
+        active.push(m);
+      }
+    }
+    active.sort((a, b) => a.joinedAt - b.joinedAt || a.id.localeCompare(b.id));
+    callbacks.onQueueChange(active);
+  };
+
+  emitQueue();
+
+  const bc =
+    typeof BroadcastChannel !== 'undefined'
+      ? new BroadcastChannel('greedstreet-online-queue')
+      : null;
+
+  if (bc) {
+    bc.onmessage = (ev: MessageEvent<{ type: string; member?: OnlineQueueMember; id?: string; payload?: OnlineQueueStartPayload }>) => {
+      if (!ev.data) return;
+      if (ev.data.type === 'UPSERT' && ev.data.member) {
+        membersMap.set(ev.data.member.id, ev.data.member);
+        emitQueue();
+      } else if (ev.data.type === 'REMOVE' && ev.data.id) {
+        membersMap.delete(ev.data.id);
+        emitQueue();
+      } else if (ev.data.type === 'START' && ev.data.payload) {
+        callbacks.onMatchStart(ev.data.payload);
+      }
+    };
+    bc.postMessage({ type: 'UPSERT', member: currentMember });
+  }
+
+  let client: MqttClient | null = null;
+  let closed = false;
+
+  if (typeof window !== 'undefined' && typeof WebSocket !== 'undefined') {
+    callbacks.onStatus?.('connecting');
+    client = mqtt.connect(MQTT_BROKERS[0], {
+      clientId: `gs-q-${TAB_CLIENT_ID.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
+      clean: true,
+      connectTimeout: 5500,
+      reconnectPeriod: 2500,
+      keepalive: 25,
+    });
+
+    client.on('connect', () => {
+      if (closed || !client) return;
+      callbacks.onStatus?.('ready');
+      client.subscribe([`${ONLINE_QUEUE_TOPIC_PREFIX}/+`, ONLINE_QUEUE_START_TOPIC], { qos: 0 }, () => {
+        if (closed || !client) return;
+        client.publish(
+          `${ONLINE_QUEUE_TOPIC_PREFIX}/${currentMember.id}`,
+          JSON.stringify(currentMember),
+          { retain: true, qos: 0 }
+        );
+      });
+    });
+
+    client.on('error', () => {
+      if (!closed) callbacks.onStatus?.('error');
+    });
+
+    client.on('message', (topic, rawPayload) => {
+      if (closed) return;
+      const text = rawPayload.toString().trim();
+      if (topic === ONLINE_QUEUE_START_TOPIC) {
+        try {
+          const payload = JSON.parse(text) as OnlineQueueStartPayload;
+          if (payload?.gameId && payload.playerIds?.includes(currentMember.id)) {
+            callbacks.onMatchStart(payload);
+          }
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      if (topic.startsWith(`${ONLINE_QUEUE_TOPIC_PREFIX}/`)) {
+        const id = topic.slice(ONLINE_QUEUE_TOPIC_PREFIX.length + 1);
+        if (!text) {
+          membersMap.delete(id);
+          emitQueue();
+          return;
+        }
+        try {
+          const m = JSON.parse(text) as OnlineQueueMember;
+          if (!m?.id) return;
+          if (Date.now() - (m.updatedAt ?? m.joinedAt) > ONLINE_QUEUE_TTL_MS) {
+            membersMap.delete(m.id);
+          } else {
+            membersMap.set(m.id, m);
+          }
+          emitQueue();
+        } catch {
+          // ignore
+        }
+      }
+    });
+  } else {
+    callbacks.onStatus?.('ready');
+  }
+
+  return {
+    updateMember: (patch) => {
+      currentMember = { ...currentMember, ...patch, updatedAt: Date.now() };
+      membersMap.set(currentMember.id, currentMember);
+      emitQueue();
+      bc?.postMessage({ type: 'UPSERT', member: currentMember });
+      if (client?.connected) {
+        try {
+          client.publish(
+            `${ONLINE_QUEUE_TOPIC_PREFIX}/${currentMember.id}`,
+            JSON.stringify(currentMember),
+            { retain: true, qos: 0 }
+          );
+        } catch {
+          // ignore
+        }
+      }
+    },
+    broadcastStart: (payload) => {
+      bc?.postMessage({ type: 'START', payload });
+      if (client?.connected) {
+        try {
+          client.publish(ONLINE_QUEUE_START_TOPIC, JSON.stringify(payload), { qos: 0 });
+        } catch {
+          // ignore
+        }
+      }
+    },
+    leave: () => {
+      closed = true;
+      bc?.postMessage({ type: 'REMOVE', id: currentMember.id });
+      bc?.close();
+      if (client) {
+        try {
+          if (client.connected) {
+            client.publish(`${ONLINE_QUEUE_TOPIC_PREFIX}/${currentMember.id}`, '', {
+              retain: true,
+              qos: 0,
+            });
+          }
+          client.end(true);
+        } catch {
+          // ignore
+        }
+        client = null;
+      }
+    },
+  };
 }

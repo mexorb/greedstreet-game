@@ -1,5 +1,5 @@
 import React, { Component, Suspense, lazy } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { LoadingOverlay } from '@monopoly/ui-components';
 import { Layout } from './components/shared/Layout';
 
@@ -10,16 +10,22 @@ const GamePage = lazy(() => import('./pages/Game').then((m) => ({ default: m.Gam
 const SettingsPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 
 class RouteErrorBoundary extends Component<
-  { children: React.ReactNode },
+  { children: React.ReactNode; resetKey?: string },
   { hasError: boolean; message: string }
 > {
-  constructor(props: { children: React.ReactNode }) {
+  constructor(props: { children: React.ReactNode; resetKey?: string }) {
     super(props);
     this.state = { hasError: false, message: '' };
   }
 
   static getDerivedStateFromError(error: Error) {
     return { hasError: true, message: error?.message || 'Unexpected UI error' };
+  }
+
+  componentDidUpdate(prevProps: { resetKey?: string }) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, message: '' });
+    }
   }
 
   render() {
@@ -31,13 +37,22 @@ class RouteErrorBoundary extends Component<
               Something went wrong
             </h2>
             <p className="text-xs text-slate-300">{this.state.message}</p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="px-5 py-2 rounded-full bg-emerald-400 text-slate-950 font-['Fredoka',sans-serif] text-sm font-bold"
-            >
-              Reload Page
-            </button>
+            <div className="flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false, message: '' })}
+                className="px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white font-['Fredoka',sans-serif] text-sm font-bold"
+              >
+                Try Again
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-5 py-2 rounded-full bg-emerald-400 text-slate-950 font-['Fredoka',sans-serif] text-sm font-bold"
+              >
+                Reload Page
+              </button>
+            </div>
           </div>
         </div>
       );
@@ -46,13 +61,16 @@ class RouteErrorBoundary extends Component<
   }
 }
 
-const PageWrapper = ({ children }: { children: React.ReactNode }) => (
-  <RouteErrorBoundary>
-    <Suspense fallback={<LoadingOverlay isLoading message="Loading..." size="lg" />}>
-      {children}
-    </Suspense>
-  </RouteErrorBoundary>
-);
+const PageWrapper = ({ children }: { children: React.ReactNode }) => {
+  const location = useLocation();
+  return (
+    <RouteErrorBoundary resetKey={location.pathname + location.search}>
+      <Suspense fallback={<LoadingOverlay isLoading message="Loading..." size="lg" />}>
+        {children}
+      </Suspense>
+    </RouteErrorBoundary>
+  );
+};
 
 export default function App() {
   return (

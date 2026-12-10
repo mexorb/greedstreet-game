@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Bot, User, Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Palette, Check, Users, Copy, Link2, Lock, Unlock, Camera } from 'lucide-react';
@@ -27,7 +27,9 @@ import {
   unpublishPublicRoom,
   broadcastRoomMessage,
   deleteRoom,
+  joinOnlineQueue,
   type FriendLobbyMember,
+  type OnlineQueueMember,
   type RoomMeta,
 } from '../services/friendLobby';
 import { saveGameOffline } from '../services/storage';
@@ -64,6 +66,12 @@ export function Play() {
   const [publicRooms, setPublicRooms] = useState<RoomMeta[]>(() =>
     listRooms().filter((r) => r.visibility === 'public')
   );
+  const [inOnlineQueue, setInOnlineQueue] = useState<boolean>(false);
+  const [queueMembers, setQueueMembers] = useState<OnlineQueueMember[]>([]);
+  const [queueReady, setQueueReady] = useState<boolean>(false);
+  const [queueStatus, setQueueStatus] = useState<'connecting' | 'ready' | 'error'>('connecting');
+  const [queueCountdown, setQueueCountdown] = useState<number | null>(null);
+  const queueSessionRef = useRef<ReturnType<typeof joinOnlineQueue> | null>(null);
   const [friendNameInput, setFriendNameInput] = useState<string>(
     () =>
       user?.username ||
@@ -172,6 +180,15 @@ export function Play() {
             patch: memberPatch,
           });
         }
+      }
+    }
+    if (inOnlineQueue && !target?.isAI && index === 0 && queueSessionRef.current) {
+      const qPatch: Partial<Pick<OnlineQueueMember, 'name' | 'color' | 'avatarUrl'>> = {};
+      if (patch.name !== undefined) qPatch.name = patch.name;
+      if (patch.color !== undefined) qPatch.color = patch.color;
+      if (patch.avatarUrl !== undefined) qPatch.avatarUrl = patch.avatarUrl;
+      if (Object.keys(qPatch).length > 0) {
+        queueSessionRef.current.updateMember(qPatch);
       }
     }
   };
@@ -492,50 +509,141 @@ export function Play() {
     setRoomError(null);
   };
 
+  const handleLeaveOnlineQueue = () => {
+    queueSessionRef.current?.leave();
+    queueSessionRef.current = null;
+    setInOnlineQueue(false);
+    setQueueMembers([]);
+    setQueueReady(false);
+    setQueueCountdown(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      queueSessionRef.current?.leave();
+      queueSessionRef.current = null;
+    };
+  }, []);
+
   const handleQuickOnlineMatch = () => {
     setRoomError(null);
-    const openMatch = publicRooms.find(
-      (r) => r.visibility === 'public' && (r.playerCount ?? 1) < 6 && r.hostClientId !== TAB_CLIENT_ID
-    );
-    if (openMatch) {
-      handleJoinFriendRoom(openMatch.code);
+    if (inOnlineQueue) {
+      handleLeaveOnlineQueue();
       return;
     }
-    // No open online room found — create a public online table automatically
-    const code = generateRoomCode();
-    const hostName = players[0]?.name?.trim() || user?.username || 'Host Player';
-    const meta: RoomMeta = {
-      code,
-      name: `${hostName}'s Online Match`,
-      visibility: 'public',
-      hostName,
-      hostClientId: TAB_CLIENT_ID,
-      playerCount: 1,
-      createdAt: Date.now(),
-    };
-    saveRoomMeta(meta);
-    const hostMember: FriendLobbyMember = {
-      id: TAB_CLIENT_ID,
-      name: hostName,
-      color: players[0]?.color || '#10B981',
-      avatarUrl: players[0]?.avatarUrl || getStoredAvatar() || undefined,
-      isHost: true,
-      isReady: true,
-      joinedAt: Date.now(),
-    };
-    const nextRoster = [hostMember];
-    markRoomHost(code, true);
-    setRoomCode(code);
-    setJoinCodeInput(code);
-    setIsHost(true);
-    setMyReady(true);
-    setJoinedRoom(true);
-    setShowCreateRoom(false);
-    setRoomMembers(nextRoster);
-    saveRoomRoster(code, nextRoster);
-    setSearchParams({ room: code });
-    broadcastRoomMessage(code, { type: 'LOBBY_ROSTER', members: nextRoster });
+    const myName = players[0]?.name?.trim() || user?.username || 'Player';
+    const myColor = players[0]?.color || '#10B981';
+    const myAvatar = players[0]?.avatarUrl || getStoredAvatar() || undefined;
+    setInOnlineQueue(true);
+    setQueueReady(false);
+    setQueueCountdown(null);
+    queueSessionRef.current = joinOnlineQueue(
+      {
+        id: TAB_CLIENT_ID,
+        name: myName,
+        color: myColor,
+        avatarUrl: myAvatar,
+        isReady: false,
+        joinedAt: Date.now(),
+      },
+      {
+        onQueueChange: (members) => setQueueMembers(members),
+        onStatus: (status) => setQueueStatus(status),
+        onMatchStart: async (payload) => {
+          queueSessionRef.current?.leave();
+          queueSessionRef.current = null;
+          setInOnlineQueue(false);
+          setQueueMembers([]);
+          setQueueCountdown(null);
+          await saveGameOffline(payload.gameState.id, payload.gameState);
+          setActiveRoomCode(payload.roomCode);
+          navigate(`/game/${payload.gameId}?room=${encodeURIComponent(payload.roomCode)}`);
+        },
+      }
+    );
   };
+
+  const handleToggleQueueReady = () => {
+    if (!queueSessionRef.current) return;
+    const next = !queueReady;
+    setQueueReady(next);
+    queueSessionRef.current.updateMember({ isReady: next });
+  };
+
+  // Auto-start admin-less Online Queue when 2+ players are queued and ALL are Ready
+  useEffect(() => {
+    if (!inOnlineQueue || queueMembers.length < 2) {
+      setQueueCountdown(null);
+      return;
+    }
+    const allReady = queueMembers.every((m) => Boolean(m.isReady));
+    if (!allReady) {
+      setQueueCountdown(null);
+      return;
+    }
+    setQueueCountdown(3);
+    const interval = setInterval(() => {
+      setQueueCountdown((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          clearInterval(interval);
+          // Deterministic coordinator (no admin UI) creates the match once for everyone
+          const coordinator = [...queueMembers].sort((a, b) => a.id.localeCompare(b.id))[0];
+          if (coordinator?.id === TAB_CLIENT_ID) {
+            const matchCode = `QM-${generateRoomCode().slice(3)}`;
+            const matchPlayers: LocalPlayerConfig[] = queueMembers.slice(0, 6).map((m) => ({
+              name: m.name,
+              isAI: false,
+              color: m.color,
+              clientId: m.id,
+              avatarUrl: m.avatarUrl,
+            }));
+            void startLocalGame(matchPlayers, {
+              startingMoney,
+              freeParkingJackpot,
+              freeParkingJackpotAmount,
+              auctionOnDecline,
+              freeParkingCollectsTaxes,
+              incomeTaxMode,
+              boardEdition,
+            }).then((gameId) => {
+              const createdState = useGameStore.getState().gameState;
+              if (createdState && queueSessionRef.current) {
+                queueSessionRef.current.broadcastStart({
+                  gameId,
+                  roomCode: matchCode,
+                  gameState: createdState,
+                  playerIds: queueMembers.slice(0, 6).map((m) => m.id),
+                });
+              }
+              queueSessionRef.current?.leave();
+              queueSessionRef.current = null;
+              setInOnlineQueue(false);
+              setQueueMembers([]);
+              setActiveRoomCode(matchCode);
+              navigate(`/game/${gameId}?room=${encodeURIComponent(matchCode)}`);
+            });
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [
+    inOnlineQueue,
+    queueMembers,
+    startLocalGame,
+    startingMoney,
+    freeParkingJackpot,
+    freeParkingJackpotAmount,
+    auctionOnDecline,
+    freeParkingCollectsTaxes,
+    incomeTaxMode,
+    boardEdition,
+    setActiveRoomCode,
+    navigate,
+  ]);
 
   const handleToggleReady = () => {
     if (!roomCode) return;
@@ -705,7 +813,7 @@ export function Play() {
         <div className="grid lg:grid-cols-12 gap-4 items-start">
           {/* Left: Online Multiplayer + Friend Rooms + Players */}
           <div className="lg:col-span-7 space-y-4">
-          {/* Separate Worldwide Online Multiplayer Section (Quick Match & Global Open Tables) */}
+          {/* Separate Worldwide Online Multiplayer Queue (Admin-less Quick Match) */}
           {!roomCode && (
             <section className="backdrop-blur-sm bg-[#162738]/85 border-2 border-emerald-400/40 rounded-3xl p-4 space-y-3 shadow-2xl">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -716,43 +824,95 @@ export function Play() {
                       Online Multiplayer (Worldwide)
                     </h2>
                     <p className="text-[11px] text-slate-300">
-                      Jump into an open global match with players online right now.
+                      Join the global matchmaking queue — no admin, auto-starts when everyone is ready!
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={handleQuickOnlineMatch}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-green-700 shadow hover:brightness-105 whitespace-nowrap"
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border-b-2 shadow hover:brightness-105 whitespace-nowrap ${
+                    inOnlineQueue
+                      ? 'bg-rose-500/25 border-rose-400 text-rose-200 border'
+                      : 'bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 border-green-700'
+                  }`}
                 >
                   <Globe2 className="w-3.5 h-3.5" />
-                  Play Online (Quick Match)
+                  {inOnlineQueue ? 'Leave Queue' : 'Play Online (Quick Match)'}
                 </button>
               </div>
 
-              {publicRooms.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="text-[10px] font-bold uppercase text-emerald-200/80">
-                    Live Public Tables:
-                  </span>
-                  {publicRooms.slice(0, 6).map((rm) => (
-                    <button
-                      key={rm.code}
-                      type="button"
-                      onClick={() => handleJoinFriendRoom(rm.code)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-400/45 text-[11px] font-bold text-emerald-100"
-                    >
-                      <Unlock className="w-3 h-3 text-emerald-300" />
-                      <span>{rm.name}</span>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/35 text-emerald-200">
-                        {rm.playerCount ?? 1}/6
+              {inOnlineQueue ? (
+                <div className="space-y-2.5 bg-black/25 border border-emerald-400/35 rounded-2xl p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-emerald-200">
+                      Matchmaking Queue ({queueMembers.length}/6 players)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          queueStatus === 'ready'
+                            ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                            : queueStatus === 'error'
+                              ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
+                              : 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                        }`}
+                      >
+                        {queueStatus === 'ready' ? 'Queue Live' : queueStatus === 'error' ? 'Retrying...' : 'Connecting...'}
                       </span>
-                    </button>
-                  ))}
+                      <button
+                        type="button"
+                        onClick={handleToggleQueueReady}
+                        className={`px-3.5 py-1 rounded-full text-xs font-black uppercase tracking-wide border transition-all ${
+                          queueReady
+                            ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
+                            : 'bg-amber-400 text-slate-950 border-amber-200 shadow hover:brightness-105'
+                        }`}
+                      >
+                        {queueReady ? '✓ Ready!' : 'Ready Up'}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {queueMembers.map((qm) => (
+                      <span
+                        key={qm.id}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-white"
+                      >
+                        {qm.avatarUrl ? (
+                          <img src={qm.avatarUrl} alt={qm.name} className="w-4 h-4 rounded-full object-cover" />
+                        ) : (
+                          <span
+                            className="w-2.5 h-2.5 rounded-full border border-white"
+                            style={{ backgroundColor: qm.color }}
+                          />
+                        )}
+                        {qm.name}
+                        <span
+                          className={`px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase ${
+                            qm.isReady
+                              ? 'bg-emerald-400/25 text-emerald-200 border border-emerald-400/40'
+                              : 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
+                          }`}
+                        >
+                          {qm.isReady ? 'READY' : 'WAITING'}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                  {queueCountdown !== null && queueCountdown > 0 ? (
+                    <p className="text-xs font-extrabold text-emerald-300 text-center animate-pulse">
+                      All players ready! Starting online match in {queueCountdown}s...
+                    </p>
+                  ) : (
+                    <p className="text-[10px] text-slate-300">
+                      Waiting for at least 2 players to Ready Up. No admin — match starts automatically for everyone!
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-400">
-                  No open tables waiting right now — click <strong>Play Online</strong> to open one for worldwide players!
+                  Click <strong>Play Online (Quick Match)</strong> to enter the worldwide queue. Match starts automatically once all queued players are ready.
                 </p>
               )}
             </section>
@@ -915,6 +1075,49 @@ export function Play() {
                     Join Room
                   </button>
                 </div>
+
+                {publicRooms.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[10px] font-bold uppercase text-sky-200/80">
+                      Open Friend Lobbies:
+                    </span>
+                    {publicRooms.slice(0, 8).map((rm) => {
+                      const canDelete = rm.hostClientId === TAB_CLIENT_ID || isLocalRoomHost(rm.code);
+                      return (
+                        <div
+                          key={rm.code}
+                          className="inline-flex items-center rounded-full bg-sky-500/15 border border-sky-400/45 overflow-hidden"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleJoinFriendRoom(rm.code)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 hover:bg-sky-500/25 text-[11px] font-bold text-sky-100"
+                          >
+                            <Unlock className="w-3 h-3 text-sky-300" />
+                            <span>{rm.name}</span>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-black/35 text-sky-200">
+                              {rm.playerCount ?? 1}/6
+                            </span>
+                          </button>
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                deleteRoom(rm.code);
+                                setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
+                              }}
+                              title={`Delete ${rm.name}`}
+                              aria-label={`Delete room ${rm.name}`}
+                              className="px-2 py-1 hover:bg-rose-500/35 text-rose-300 border-l border-sky-400/30"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-2.5 bg-black/25 border border-white/15 rounded-2xl p-3">
@@ -1132,13 +1335,6 @@ export function Play() {
                     );
                     return (
                       <div className="flex-1 min-w-[130px] flex flex-wrap items-center gap-1.5">
-                        {player.avatarUrl && (
-                          <img
-                            src={player.avatarUrl}
-                            alt={player.name}
-                            className="w-7 h-7 rounded-full object-cover border border-white/70 flex-shrink-0"
-                          />
-                        )}
                         <Input
                           value={player.name}
                           disabled={isLockedRemote}

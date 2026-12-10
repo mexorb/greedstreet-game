@@ -1130,7 +1130,6 @@ export function Game() {
             <Button
               variant="primary"
               onClick={() => {
-                leaveGame();
                 navigate('/play');
               }}
             >
@@ -2041,7 +2040,6 @@ export function Game() {
           <Modal
             isOpen={true}
             onClose={() => {
-              leaveGame();
               navigate('/play');
             }}
             size="md"
@@ -2060,7 +2058,6 @@ export function Game() {
                 <button
                   type="button"
                   onClick={() => {
-                    leaveGame();
                     navigate('/play');
                   }}
                   className="px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] font-bold text-sm border-2 border-slate-950 border-b-4 shadow-xl"
@@ -2391,7 +2388,7 @@ export function Game() {
                   variant="outline"
                   className="flex-1"
                   onClick={() => {
-                    leaveGame();
+                    setShowSettings(false);
                     navigate('/play');
                   }}
                 >

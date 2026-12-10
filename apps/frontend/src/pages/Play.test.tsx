@@ -75,4 +75,51 @@ describe('Play Lobby Crash & Join Regression', () => {
     expect(screen.getByText('ADMIN')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /✓ READY/i })).toBeInTheDocument();
   });
+
+  it('deletes a created room completely and removes it from Open Friend Lobbies', async () => {
+    render(
+      <MemoryRouter initialEntries={['/play']}>
+        <Play />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Room/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Room Name/i), {
+      target: { value: 'DeleteMeTable' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Launch Public Room/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Delete Room/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete Room/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByText(/DeleteMeTable/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('joins and leaves admin-less Play Online matchmaking queue cleanly', async () => {
+    render(
+      <MemoryRouter initialEntries={['/play']}>
+        <Play />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Play Online \(Quick Match\)/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Matchmaking Queue \(1\/6 players\)/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText('ADMIN')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Ready Up/i }));
+    expect(screen.getByRole('button', { name: /✓ Ready!/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Leave Queue/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Play Online \(Quick Match\)/i })).toBeInTheDocument();
+    });
+  });
 });
