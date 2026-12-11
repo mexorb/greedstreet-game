@@ -935,7 +935,15 @@ export function Game() {
         endTurn();
         break;
       case 'inspectCurrentProperty':
-        if (activeAuction || possibleActions.includes('buyProperty')) {
+        if (
+          activeAuction ||
+          possibleActions.includes('buyProperty') ||
+          (currentSpace &&
+            !currentSpace.ownerId &&
+            (currentSpace.type === 'street' ||
+              currentSpace.type === 'railroad' ||
+              currentSpace.type === 'utility'))
+        ) {
           setShowAuctionModal(true);
         } else if (currentSpace) {
           playPropertyNoteSound(muted);
@@ -2437,8 +2445,13 @@ export function Game() {
                           }`}
                       >
                         <div className="flex items-center justify-between gap-1">
-                          <span className="font-['Fredoka',sans-serif] font-bold text-white text-xs">
+                          <span className="font-['Fredoka',sans-serif] font-bold text-white text-xs flex items-center gap-1.5">
                             {prof.title}
+                            {prof.id === 'classic' && (
+                              <span className="px-1.5 py-0.2 rounded-full bg-white/15 text-slate-200 text-[9px] font-bold">
+                                Default
+                              </span>
+                            )}
                           </span>
                           {selected && (
                             <span className="px-1.5 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black">
@@ -2477,9 +2490,15 @@ export function Game() {
                           }`}
                       >
                         <div
-                          className="w-full h-9 rounded-xl border border-emerald-100/50 shadow-inner"
+                          className="w-full h-9 rounded-xl border border-emerald-100/50 shadow-inner relative"
                           style={{ background: theme.swatch }}
-                        />
+                        >
+                          {theme.id === 'mint-classic' && (
+                            <span className="absolute top-1 right-1.5 px-1.5 py-0.2 rounded-full bg-slate-950/75 text-emerald-200 text-[9px] font-bold">
+                              Default
+                            </span>
+                          )}
+                        </div>
                         <div className="flex items-center justify-between gap-1">
                           <span className="font-['Fredoka',sans-serif] font-bold text-emerald-50 text-xs truncate">
                             {theme.name}
