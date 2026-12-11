@@ -13,6 +13,7 @@ import {
 } from '../services/friendLobby';
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
 import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
+import { RulebookModal } from '../components/RulebookModal';
 import { generateAIChatReplies } from '../services/localAI';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -881,7 +882,12 @@ export function Game() {
 
     // Dynamic sarcastic/funny AI chat responses (when AI players are in the match)
     if (gameState && (!roomCode || isLocalRoomHost(roomCode))) {
-      const replies = generateAIChatReplies(trimmed, gameState.players, senderPlayer.name);
+      const replies = generateAIChatReplies(
+        trimmed,
+        gameState.players,
+        senderPlayer.name,
+        chatMessages.slice(-6)
+      );
       for (const reply of replies) {
         setTimeout(() => {
           playChatMessageSound(muted);
@@ -1197,6 +1203,11 @@ export function Game() {
               <div className="flex items-center justify-between gap-1">
                 <p className="font-['Fredoka',sans-serif] font-bold text-sm text-white leading-tight truncate flex items-center gap-1.5">
                   <span className="truncate">{player.name}</span>
+                  {player.isBankrupt && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-600/90 text-white border border-rose-300/50 flex-shrink-0">
+                      BANKRUPT
+                    </span>
+                  )}
                   {player.inJail && <Lock className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" />}
                 </p>
                 {isActive && (
@@ -1252,7 +1263,7 @@ export function Game() {
         className={`relative overflow-hidden flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 transition-colors ${pillTheme} ${isActive
           ? 'ring-2 ring-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_10px_26px_rgba(251,191,36,0.38)]'
           : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_16px_rgba(0,0,0,0.3)] opacity-90'
-          } ${player.isBankrupt ? 'opacity-45' : ''}`}
+          } ${player.isBankrupt ? 'opacity-45 grayscale' : ''}`}
       >
         {/* Glossy top sheen */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
@@ -1296,6 +1307,11 @@ export function Game() {
                 />
                 <span className="truncate">{player.name}</span>
               </p>
+              {player.isBankrupt && (
+                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-600/90 text-white border border-rose-300/50 flex-shrink-0">
+                  BANKRUPT
+                </span>
+              )}
               {isActive && (
                 <span
                   className={`px-1.5 py-0.5 rounded-full text-[10px] font-black border border-white/40 ${turnSecondsLeft <= 7
@@ -2128,62 +2144,8 @@ export function Game() {
         </div>
       </div>
 
-      {/* OG RULES Rulebook Modal (Classic + Richup.io Rules) */}
-      <AnimatePresence>
-        {showRules && (
-          <Modal
-            isOpen={true}
-            onClose={() => setShowRules(false)}
-            size="lg"
-            title="GREEDSTREET • Official OG & Richup Rules"
-          >
-            <ol className="list-decimal pl-5 space-y-2 text-sm text-slate-200">
-              <li>
-                <strong>Passing GO (+$200):</strong> Every time your marble passes or lands on GO,
-                collect <strong>+$200</strong> salary from the Bank.
-              </li>
-              <li>
-                <strong>Income Tax &amp; Luxury Tax (Paid to Bank):</strong> Every player pays taxes
-                to the <strong>Bank</strong> (even with 0 properties), or to the Free Parking
-                Jackpot if that House Rule is enabled.
-              </li>
-              <li>
-                <strong>Buying &amp; Mandatory Auctions:</strong> Watch your token land first; if
-                you decline to buy an unowned property at list price, it enters open auction!
-              </li>
-              <li>
-                <strong>Color-Set Monopolies &amp; Even Building:</strong> Own all deeds in a color
-                set for <strong>2× base rent</strong>. None may be mortgaged while building, and you
-                must build/sell evenly (Bank pool: 32 Houses, 12 Hotels).
-              </li>
-              <li>
-                <strong>Railroads &amp; Utilities:</strong> Railroads pay $25 / $50 / $100 / $200
-                (2× via Chance). Utilities pay 4× or 10× dice roll.
-              </li>
-              <li>
-                <strong>Mortgages (10% Interest):</strong> Sell all group buildings first, then
-                mortgage for 50% cash; unmortgage for 50% + 10%. Unmortgaged deeds in a monopoly
-                still earn 2× unimproved rent!
-              </li>
-              <li>
-                <strong>Jail &amp; Go To Jail:</strong> Landing on Go To Jail, drawing Go To Jail,
-                or 3 consecutive doubles sends you straight to Jail with <strong>no $200 GO salary</strong>{' '}
-                and ends your turn. Exit via $50 bail, Get Out of Jail Free card, or rolling doubles
-                (no extra roll; 3rd failed roll auto-pays $50 &amp; moves forward).
-              </li>
-              <li>
-                <strong>Trading &amp; Property Stacks:</strong> Click any card in a player&apos;s
-                owned property stack to inspect its Title Deed, or click <strong>TRADE</strong> to
-                swap cash and deeds with opponents.
-              </li>
-              <li>
-                <strong>Bankruptcy:</strong> If you cannot cover rent or taxes even after selling
-                houses and mortgaging, you declare bankruptcy and the last solvent player wins!
-              </li>
-            </ol>
-          </Modal>
-        )}
-      </AnimatePresence>
+      {/* Unified GreedStreet Rule Book */}
+      <RulebookModal open={showRules} onClose={() => setShowRules(false)} />
 
       {/* Modern Build & Portfolio Manager Modal */}
       <AnimatePresence>
@@ -2754,7 +2716,7 @@ export function Game() {
                   onClick={() => {
                     try {
                       if (typeof indexedDB !== 'undefined') {
-                        indexedDB.deleteDatabase('monopoly-offline-db');
+                        indexedDB.deleteDatabase('greedstreet-game');
                       }
                     } catch {
                       // ignore

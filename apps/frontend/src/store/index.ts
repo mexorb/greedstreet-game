@@ -1,4 +1,3 @@
 // Store exports
 export { useAuthStore } from './authStore';
 export { useGameStore } from './gameStore';
-export { useLobbyStore } from './lobbyStore';

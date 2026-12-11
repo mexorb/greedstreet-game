@@ -637,6 +637,19 @@ export interface AIChatReply {
   delayMs: number;
 }
 
+const recentUsedChatLines: string[] = [];
+
+function pickFreshLine(candidates: string[]): string {
+  const fresh = candidates.filter((line) => !recentUsedChatLines.includes(line));
+  const pool = fresh.length > 0 ? fresh : candidates;
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  recentUsedChatLines.push(chosen);
+  if (recentUsedChatLines.length > 25) {
+    recentUsedChatLines.shift();
+  }
+  return chosen;
+}
+
 const AI_PERSONALITY_LINES = {
   sarcastic: {
     tease: [
@@ -644,15 +657,23 @@ const AI_PERSONALITY_LINES = {
       (s: string) => `Oh look, ${s} thinks they're winning. Cute.`,
       () => `Keep talking, my lawyers are already drafting your rent bill.`,
       () => `Sure, call me a bot — wait until you land on my hotels.`,
+      (s: string) => `${s}, your confidence is way higher than your cash balance.`,
     ],
     trade: [
       () => `Make it worth my while and maybe I won't bankrupt you this turn.`,
       () => `Only trading if you throw in your best deed plus emotional support.`,
+      () => `Send a real offer, not pocket lint and good vibes.`,
+    ],
+    joke: [
+      () => `Why don't GreedStreet players ever tell secrets on Boardwalk? Too many houses listening.`,
+      () => `My financial advisor told me to diversify, so I bought two railroads and a Go To Jail card.`,
+      () => `What's the difference between me and Luxury Tax? At least Luxury Tax only hurts once.`,
     ],
     general: [
       (s: string) => `Fascinating strategy, ${s}. Let's see how the dice feel about it.`,
       () => `I'd wish you luck, but I kind of want your cash.`,
       () => `Just smiling politely while calculating your net worth.`,
+      () => `Every roll is a plot twist waiting to happen.`,
     ],
   },
   funny: {
@@ -661,15 +682,23 @@ const AI_PERSONALITY_LINES = {
       () => `Excuse me! My dice just have commitment issues.`,
       () => `Laugh now, cry when you owe me $1,200 in fake money!`,
       () => `I went to Jail on purpose... free rent and snacks!`,
+      (s: string) => `${s} talking trash while standing two tiles from my hotel 👀`,
     ],
     trade: [
       () => `I'll trade you 1 high-five and $5 for your whole color set 🤝`,
       () => `Send the trade! Promise I'll read it with both eyes open.`,
+      () => `Let's make a deal so wild even Free Parking gets confused.`,
+    ],
+    joke: [
+      () => `Why did the landlord get kicked out of Jail? Couldn't stop charging the warden rent! 😂`,
+      () => `I tried to pay my rent with exposure. Apparently the bank only accepts $200 bills.`,
+      () => `Rolling doubles three times is just the game's way of saying "go to timeout."`,
     ],
     general: [
       (s: string) => `${s}, did you bribe the dice or are they always this chaotic?`,
       () => `My accountant (a magic 8-ball) says buy everything!`,
       () => `Wait, we're not playing with real rent, right?? 😅`,
+      () => `Someone tell Free Parking to start paying dividends.`,
     ],
   },
   cocky: {
@@ -677,14 +706,22 @@ const AI_PERSONALITY_LINES = {
       (s: string) => `${s}, check the leaderboard before you come at the mogul 😎`,
       () => `I'm literally building an empire while you're typing.`,
       () => `Talk is cheap — my rent isn't.`,
+      (s: string) => `Careful ${s}, blinking costs $50 on my side of the board.`,
     ],
     trade: [
       () => `Bring cash. Lots of cash. Then we talk.`,
       () => `I don't do charity trades, only power moves.`,
+      () => `If it doesn't give me a monopoly, I'm hitting decline.`,
+    ],
+    joke: [
+      () => `How do I sleep at night with three hotels? On a giant pile of title deeds. 😎`,
+      () => `They say money can't buy happiness, clearly they never owned the dark blues.`,
+      () => `My favorite exercise? Running straight past Income Tax.`,
     ],
     general: [
       () => `Hotels incoming. Hope everyone saved their $200 GO salary!`,
       () => `Another turn, another property closer to owning the whole board.`,
+      () => `Built different. Rolling different.`,
     ],
   },
   chill: {
@@ -692,35 +729,48 @@ const AI_PERSONALITY_LINES = {
       (s: string) => `Haha fair shot ${s}, may the best mogul survive!`,
       () => `No stress, one lucky double changes everything 🎲`,
       () => `I'm just vibing on Free Parking watching the chaos.`,
+      (s: string) => `All good ${s}, I'm playing the long game.`,
     ],
     trade: [
       () => `Always down for a fair swap — send an offer!`,
       () => `Let's make a win-win deal.`,
+      () => `Open to trades if it helps both of us build.`,
+    ],
+    joke: [
+      () => `Why did the railroad go to therapy? Too much pressure from all four corners! 🚂`,
+      () => `Just Visiting Jail is basically free window shopping.`,
+      () => `My retirement plan is landing on Community Chest's "Bank error in your favor."`,
     ],
     general: [
       (s: string) => `Good energy at the table, ${s}!`,
       () => `May your dice dodge every hotel on the board.`,
+      () => `Grab a snack, this match is heating up.`,
     ],
   },
 } as const;
 
 /**
- * Generates dynamic, personality-driven AI replies to a human player's chat message.
+ * Generates dynamic, non-repetitive, context-aware AI replies to a human player's chat message.
  */
 export function generateAIChatReplies(
   message: string,
   players: Player[],
-  senderName: string
+  senderName: string,
+  recentChat: Array<{ playerName: string; text: string }> = []
 ): AIChatReply[] {
   const activeAIs = players.filter((p) => p.isAI && !p.isBankrupt);
   if (activeAIs.length === 0) return [];
 
-  const lower = message.toLowerCase();
-  const isTease = /\b(noob|bot|bots|lose|loser|broke|poor|easy|weak|scared|cry|haha|lol|lmao|trash|bad|slow|jail|bankrupt|cheat)\b/.test(
+  const lower = message.toLowerCase().trim();
+  const isTease = /\b(noob|bot|bots|lose|loser|broke|poor|easy|weak|scared|cry|haha|lol|lmao|trash|bad|slow|jail|bankrupt|cheat|rigged)\b/.test(
     lower
   );
   const isTrade = /\b(trade|deal|swap|sell|buy|offer|give|cash|money)\b/.test(lower);
   const isGreeting = /\b(hi|hello|hey|yo|sup|hola|namaste)\b/.test(lower);
+  const isJokeRequest = /\b(joke|jokes|funny|laugh|bored|entertain|roast|comedy|humor)\b/.test(lower);
+  const isFollowUp = /\b(why|how|really|true|agree|same|no|yes|yeah|nah|what|sure|bet|prove|wait|stop|ok|okay|nice|rip|ouch|fr|facts)\b/.test(
+    lower
+  ) || lower.length <= 18;
 
   const personalities: Array<keyof typeof AI_PERSONALITY_LINES> = [
     'sarcastic',
@@ -729,11 +779,22 @@ export function generateAIChatReplies(
     'chill',
   ];
 
-  // If a specific AI is mentioned by name, prioritize them first
+  // Find the most recent AI speaker in chat history for contextual follow-up replies
+  const lastAIMsg = [...recentChat]
+    .reverse()
+    .find((m) => activeAIs.some((ai) => ai.name.toLowerCase() === m.playerName.toLowerCase()));
+  const lastAISpeaker = lastAIMsg
+    ? activeAIs.find((ai) => ai.name.toLowerCase() === lastAIMsg.playerName.toLowerCase())
+    : undefined;
+
+  // If a specific AI is mentioned by name, prioritize them first; otherwise honor contextual reply to last AI speaker
   const mentioned = activeAIs.filter((ai) => lower.includes(ai.name.toLowerCase()));
-  const pool = mentioned.length > 0
-    ? [...mentioned, ...activeAIs.filter((a) => !mentioned.includes(a))]
-    : [...activeAIs].sort(() => Math.random() - 0.5);
+  const pool =
+    mentioned.length > 0
+      ? [...mentioned, ...activeAIs.filter((a) => !mentioned.includes(a))]
+      : lastAISpeaker && isFollowUp
+        ? [lastAISpeaker, ...activeAIs.filter((a) => a.id !== lastAISpeaker.id)]
+        : [...activeAIs].sort(() => Math.random() - 0.5);
 
   const replyCount = isTease || isGreeting ? Math.min(2, pool.length) : 1;
   const chosen = pool.slice(0, replyCount);
@@ -744,28 +805,50 @@ export function generateAIChatReplies(
     const bank = AI_PERSONALITY_LINES[persona];
     let text: string;
 
-    if (isGreeting && idx === 0) {
-      text =
+    if (idx === 0 && lastAISpeaker && ai.id === lastAISpeaker.id && isFollowUp && !isJokeRequest && !isGreeting) {
+      const contextualReplies = [
+        `Don't question the process, ${senderName} — watch my next roll 🎲`,
+        `Oh I meant every word, ${senderName}. Check back in two turns!`,
+        `Haha ${senderName}, you heard me — keep your cash handy!`,
+        `Fair point ${senderName}, though my properties still say otherwise.`,
+        `Wait until you see what I build next, ${senderName} 👀`,
+      ];
+      text = pickFreshLine(contextualReplies);
+    } else if (isJokeRequest) {
+      text = pickFreshLine(bank.joke.map((fn) => fn()));
+    } else if (isGreeting && idx === 0) {
+      const greetingOpts =
         persona === 'sarcastic'
-          ? `Hey ${senderName} — ready to donate your $1,500 to my bank account? 😏`
+          ? [
+              `Hey ${senderName} — ready to donate your $1,500 to my bank account? 😏`,
+              `Welcome ${senderName}! Please land gently on my properties.`,
+            ]
           : persona === 'funny'
-            ? `Yo ${senderName}! Welcome to the chaos table 🎲😂`
-            : `Hey ${senderName}! Good luck out there.`;
+            ? [
+                `Yo ${senderName}! Welcome to the chaos table 🎲😂`,
+                `Hey ${senderName}! Hope you brought snacks and bail money.`,
+              ]
+            : [
+                `Hey ${senderName}! Good luck out there.`,
+                `Welcome to GreedStreet, ${senderName}!`,
+              ];
+      text = pickFreshLine(greetingOpts);
     } else if (isTease) {
-      const opts = bank.tease;
-      text = opts[Math.floor(Math.random() * opts.length)](senderName);
+      text = pickFreshLine(bank.tease.map((fn) => fn(senderName)));
     } else if (isTrade) {
-      const opts = bank.trade;
-      text = opts[Math.floor(Math.random() * opts.length)]();
+      text = pickFreshLine(bank.trade.map((fn) => fn()));
     } else {
-      const opts = bank.general;
-      text = opts[Math.floor(Math.random() * opts.length)](senderName);
+      // Mix occasional jokes into general banter (25% chance)
+      const candidates =
+        Math.random() < 0.25
+          ? bank.joke.map((fn) => fn())
+          : bank.general.map((fn) => fn(senderName));
+      text = pickFreshLine(candidates);
     }
 
-    // Add extra context if AI is in Jail or rich
     if (ai.inJail && isTease && idx === 0) {
       text = `Hey ${senderName}, I'm just chilling in Jail avoiding your rent — who's the smart one now? 😎`;
-    } else if (ai.money > 1800 && Math.random() < 0.3) {
+    } else if (ai.money > 1800 && Math.random() < 0.22) {
       text += ` (Sitting pretty on $${ai.money}!)`;
     }
 
