@@ -31,6 +31,8 @@ import {
   Smile,
   Camera,
   Trash2,
+  MessageCircle,
+  Send,
 } from 'lucide-react';
 import { useGame } from '../hooks/useGame';
 import {
@@ -58,6 +60,7 @@ import {
   playPropertyNoteSound,
   playChanceCardSound,
   playTaxSound,
+  playChatMessageSound,
 } from '../services/sound';
 
 const GROUP_BADGE_COLORS: Record<PropertyGroup, string> = {
@@ -137,6 +140,7 @@ export function Game() {
   >(() => {
     const saved = localStorage.getItem('greedstreet_ui_profile');
     if (
+      saved === 'monopoly-modern' ||
       saved === 'classic' ||
       saved === 'royal-gold' ||
       saved === 'cyber-neon' ||
@@ -144,7 +148,7 @@ export function Game() {
       saved === 'cherry-pop'
     )
       return saved;
-    return 'monopoly-modern';
+    return 'classic';
   });
   const [boardTheme, setBoardTheme] = useState<BoardThemeId>(() => {
     const saved = localStorage.getItem('greedstreet_board_theme') as BoardThemeId | null;
@@ -185,6 +189,12 @@ export function Game() {
   const [flippedDeck, setFlippedDeck] = useState<FlippedBoardCardType | null>(null);
   const [ownedFilter, setOwnedFilter] = useState<'all' | 'buildable' | 'mortgaged'>('all');
   const [feedExpanded, setFeedExpanded] = useState(false);
+  const [feedTab, setFeedTab] = useState<'feed' | 'chat'>('feed');
+  const [chatMessages, setChatMessages] = useState<
+    Array<{ id: string; playerName: string; color: string; text: string; ts: number }>
+  >([]);
+  const [chatInput, setChatInput] = useState('');
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [appTheme, setAppTheme] = useAppTheme();
   const [animationsEnabled, setAnimationsEnabled] = useState(
     () => localStorage.getItem('greedstreet_animations') !== 'false'
@@ -310,6 +320,19 @@ export function Game() {
               return next;
             });
           }, 3200);
+        } else if (msg.type === 'CHAT' && msg.senderId !== TAB_CLIENT_ID) {
+          playChatMessageSound(muted);
+          setChatMessages((prev) => [
+            ...prev.slice(-49),
+            {
+              id: `${msg.senderId}-${msg.ts}`,
+              playerName: msg.playerName,
+              color: msg.color,
+              text: msg.text,
+              ts: msg.ts,
+            },
+          ]);
+          setUnreadChatCount((c) => c + 1);
         }
       },
       {
@@ -821,6 +844,40 @@ export function Game() {
     setShowEmoteBar(false);
   };
 
+  const handleSendChat = () => {
+    const trimmed = chatInput.trim();
+    if (!trimmed) return;
+    const senderPlayer =
+      gameState?.players.find((p) => p.clientId === TAB_CLIENT_ID) ??
+      gameState?.players.find((p) => !p.isAI) ??
+      currentPlayer;
+    if (!senderPlayer) return;
+    const ts = Date.now();
+    playChatMessageSound(muted);
+    setChatMessages((prev) => [
+      ...prev.slice(-49),
+      {
+        id: `${TAB_CLIENT_ID}-${ts}`,
+        playerName: senderPlayer.name,
+        color: senderPlayer.color,
+        text: trimmed,
+        ts,
+      },
+    ]);
+    setChatInput('');
+    if (roomCode) {
+      broadcastRoomMessage(roomCode, {
+        type: 'CHAT',
+        senderId: TAB_CLIENT_ID,
+        playerId: senderPlayer.id,
+        playerName: senderPlayer.name,
+        color: senderPlayer.color,
+        text: trimmed,
+        ts,
+      });
+    }
+  };
+
   const handleRollWithSound = () => {
     if (currentPlayer) missedTurnsRef.current[currentPlayer.id] = 0;
     lastManualRollAtRef.current = Date.now();
@@ -1060,16 +1117,6 @@ export function Game() {
                   💧💰
                 </motion.span>
               )}
-              {activeEmotes[player.id] && (
-                <motion.span
-                  key={activeEmotes[player.id].ts}
-                  initial={{ opacity: 0, scale: 0.4, y: 8 }}
-                  animate={{ opacity: 1, scale: 1.25, y: -12 }}
-                  className="absolute -top-3 -right-2 z-20 px-1.5 py-0.5 rounded-full bg-white text-base shadow-lg border border-slate-900"
-                >
-                  {activeEmotes[player.id].emoji}
-                </motion.span>
-              )}
               {isActive && (
                 <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-lime-400 border-2 border-slate-950 shadow-[0_0_8px_#a3e635] animate-pulse" />
               )}
@@ -1288,8 +1335,8 @@ export function Game() {
                 <span className="block font-['Fredoka',sans-serif] text-base font-bold tracking-[0.12em] bg-gradient-to-b from-yellow-200 via-amber-400 to-orange-500 bg-clip-text text-transparent leading-none">
                   GREEDSTREET
                 </span>
-                <span className="block text-[8px] font-extrabold tracking-[0.26em] text-sky-300 mt-0.5">
-                  CLASSIC EDITION
+                <span className="block text-[8px] font-extrabold tracking-[0.2em] text-sky-300 mt-0.5">
+                  {uiProfile === 'classic' ? 'RETRO TABLETOP' : uiProfileShortLabel.toUpperCase()} • {(BOARD_THEMES.find((t) => t.id === boardTheme)?.name ?? 'Mint Classic').toUpperCase()}
                 </span>
               </button>
 
@@ -1335,23 +1382,53 @@ export function Game() {
               {gameState.players.map((p, idx) => renderPlayerCard(p, idx))}
             </div>
 
-            {/* Live Activity Feed (Profile-Aware; below Owned Cards on mobile) */}
+            {/* Live Feed & Player Chat Switcher */}
             <div
               className={`order-5 lg:order-none pb-16 lg:pb-2.5 mb-0 backdrop-blur-sm rounded-2xl p-2.5 transition-colors ${uiProfile === 'monopoly-modern'
                 ? 'bg-white/18 border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_10px_28px_rgba(15,23,42,0.22)]'
                 : 'bg-gradient-to-br from-indigo-950/70 to-slate-900/80 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_24px_rgba(0,0,0,0.35)]'
                 }`}
             >
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="flex items-center gap-1.5 font-['Lilita_One',sans-serif] text-xs tracking-wider text-amber-300 drop-shadow-sm">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  LIVE FEED
-                </span>
+              <div className="flex items-center justify-between gap-1 mb-2">
+                <div className="inline-flex items-center gap-1 p-0.5 rounded-full bg-black/30 border border-white/15">
+                  <button
+                    type="button"
+                    onClick={() => setFeedTab('feed')}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${
+                      feedTab === 'feed'
+                        ? 'bg-amber-400 text-slate-950 shadow-sm'
+                        : 'text-slate-200 hover:text-white'
+                    }`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Live Feed
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFeedTab('chat');
+                      setUnreadChatCount(0);
+                    }}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors ${
+                      feedTab === 'chat'
+                        ? 'bg-sky-400 text-slate-950 shadow-sm'
+                        : 'text-slate-200 hover:text-white'
+                    }`}
+                  >
+                    <MessageCircle className="w-3 h-3" />
+                    Chat
+                    {unreadChatCount > 0 && feedTab !== 'chat' && (
+                      <span className="px-1 rounded-full bg-rose-500 text-white text-[9px] font-black">
+                        {unreadChatCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
                 <div className="flex items-center gap-1">
                   <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/25 text-[10px] font-['Fredoka',sans-serif] font-bold text-emerald-200">
-                    Turn {gameState.turn}
+                    T{gameState.turn}
                   </span>
-                  {gameState.moveLog.length > 4 && (
+                  {feedTab === 'feed' && gameState.moveLog.length > 4 && (
                     <button
                       type="button"
                       onClick={() => setFeedExpanded((v) => !v)}
@@ -1362,57 +1439,142 @@ export function Game() {
                   )}
                 </div>
               </div>
-              <div className={`space-y-1.5 overflow-y-auto text-[11px] text-slate-100 pr-0.5 ${feedExpanded ? 'max-h-56' : 'max-h-32'}`}>
-                {gameState.moveLog.length === 0 ? (
-                  <p className="text-slate-200/80 text-center py-2">Roll dice in the center to begin!</p>
-                ) : (
-                  gameState.moveLog
-                    .slice(feedExpanded ? -16 : -6)
-                    .reverse()
-                    .map((m) => {
-                      const actor = gameState.players.find((p) => p.id === m.playerId);
-                      const actionLabel = m.action.replace(/([A-Z])/g, ' $1').trim();
-                      const propId = (m.data as { propertyId?: string } | undefined)?.propertyId;
-                      const relatedProp = propId
-                        ? gameState.board.find((p) => p.id === propId)
-                        : undefined;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => {
-                            if (relatedProp) handlePropertyClick(relatedProp);
-                          }}
-                          className={`w-full text-left flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border transition-colors ${relatedProp ? 'cursor-pointer hover:bg-white/15' : 'cursor-default'} ${uiProfile === 'monopoly-modern'
-                            ? 'bg-slate-950/35 border-white/20'
-                            : 'bg-white/5 border-white/10'
-                            }`}
-                        >
-                          <span className="flex items-center gap-1.5 truncate">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full border border-white/70 flex-shrink-0"
-                              style={{ backgroundColor: actor?.color ?? '#38bdf8' }}
-                            />
-                            <strong className="font-['Fredoka',sans-serif] text-white truncate">
-                              {actor?.name ?? 'Player'}
-                            </strong>
-                            <span className="px-1.5 py-0.5 rounded-md bg-white/10 text-[9px] font-extrabold uppercase tracking-wide text-amber-200">
-                              {actionLabel}
-                            </span>
-                            {relatedProp && (
-                              <span className="text-[10px] text-sky-200 font-semibold truncate">
-                                • {relatedProp.name}
+
+              {feedTab === 'feed' ? (
+                <div className={`space-y-1.5 overflow-y-auto text-[11px] text-slate-100 pr-0.5 ${feedExpanded ? 'max-h-56' : 'max-h-36'}`}>
+                  {gameState.moveLog.length === 0 ? (
+                    <p className="text-slate-200/80 text-center py-2">Roll dice in the center to begin!</p>
+                  ) : (
+                    gameState.moveLog
+                      .slice(feedExpanded ? -20 : -8)
+                      .reverse()
+                      .map((m) => {
+                        const actor = gameState.players.find((p) => p.id === m.playerId);
+                        const d = (m.data ?? {}) as Record<string, unknown>;
+                        const propId = typeof d.propertyId === 'string' ? d.propertyId : undefined;
+                        const relatedProp = propId
+                          ? gameState.board.find((p) => p.id === propId)
+                          : undefined;
+                        const describeMove = () => {
+                          switch (String(m.action)) {
+                            case 'rollDice': {
+                              const dice = d.dice as [number, number] | undefined;
+                              return dice
+                                ? `Rolled ${dice[0]} + ${dice[1]} = ${dice[0] + dice[1]}${dice[0] === dice[1] ? ' (Doubles!)' : ''}`
+                                : 'Rolled dice';
+                            }
+                            case 'buyProperty':
+                              return relatedProp
+                                ? `Bought ${relatedProp.name} (${formatMoney(relatedProp.price)})`
+                                : 'Bought property';
+                            case 'auctionBid':
+                              return `Bid ${formatMoney(Number(d.amount ?? 0))}${relatedProp ? ` on ${relatedProp.name}` : ''}`;
+                            case 'passAuction':
+                              return 'Passed on auction';
+                            case 'buildHouse':
+                              return relatedProp ? `Built on ${relatedProp.name}` : 'Built house';
+                            case 'sellHouse':
+                              return relatedProp ? `Sold building on ${relatedProp.name}` : 'Sold building';
+                            case 'mortgageProperty':
+                              return relatedProp ? `Mortgaged ${relatedProp.name}` : 'Mortgaged property';
+                            case 'unmortgageProperty':
+                              return relatedProp ? `Unmortgaged ${relatedProp.name}` : 'Unmortgaged property';
+                            case 'payJailBail':
+                              return 'Paid $50 Jail bail';
+                            case 'useGetOutOfJailFree':
+                              return 'Used Jail Free card';
+                            case 'declareBankruptcy':
+                              return 'Declared bankruptcy';
+                            case 'endTurn':
+                              return 'Ended turn';
+                            default:
+                              return m.action.replace(/([A-Z])/g, ' $1').trim();
+                          }
+                        };
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              if (relatedProp) handlePropertyClick(relatedProp);
+                            }}
+                            className={`w-full text-left flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border transition-colors ${relatedProp ? 'cursor-pointer hover:bg-white/15' : 'cursor-default'} ${uiProfile === 'monopoly-modern'
+                              ? 'bg-slate-950/35 border-white/20'
+                              : 'bg-white/5 border-white/10'
+                              }`}
+                          >
+                            <span className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-white/70 flex-shrink-0"
+                                style={{ backgroundColor: actor?.color ?? '#38bdf8' }}
+                              />
+                              <span className="truncate">
+                                <strong className="font-['Fredoka',sans-serif] text-white mr-1">
+                                  {actor?.name ?? 'Player'}
+                                </strong>
+                                <span className="text-[10px] text-amber-200/95">
+                                  {describeMove()}
+                                </span>
                               </span>
-                            )}
-                          </span>
-                          <span className="text-[9px] font-bold text-slate-300 flex-shrink-0">
-                            T{m.turn}
-                          </span>
-                        </button>
-                      );
-                    })
-                )}
-              </div>
+                            </span>
+                            <span className="text-[9px] font-bold text-slate-300 flex-shrink-0">
+                              T{m.turn}
+                            </span>
+                          </button>
+                        );
+                      })
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto text-[11px] pr-0.5">
+                    {chatMessages.length === 0 ? (
+                      <p className="text-slate-300/80 text-center py-3">
+                        No messages yet. Say hi to the table!
+                      </p>
+                    ) : (
+                      chatMessages.map((cm) => (
+                        <div
+                          key={cm.id}
+                          className="px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/15 flex items-start gap-1.5"
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full mt-1 flex-shrink-0"
+                            style={{ backgroundColor: cm.color }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <span className="font-bold text-amber-200 mr-1.5">{cm.playerName}:</span>
+                            <span className="text-white break-words">{cm.text}</span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <form
+                    className="flex items-center gap-1.5"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleSendChat();
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      placeholder="Message players..."
+                      maxLength={140}
+                      className="flex-1 min-w-0 px-3 py-1.5 rounded-full bg-black/35 border border-white/20 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
+                    />
+                    <button
+                      type="submit"
+                      aria-label="Send chat message"
+                      className="w-7 h-7 rounded-full bg-sky-400 hover:bg-sky-300 text-slate-950 flex items-center justify-center flex-shrink-0"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                    </button>
+                  </form>
+                </div>
+              )}
             </div>
           </aside>
 

@@ -960,7 +960,13 @@ export const Board: React.FC<BoardProps> = React.memo(({
                     <motion.span
                       key={activeEmotes[player.id].ts}
                       initial={{ opacity: 0, scale: 0.4, y: 6 }}
-                      animate={{ opacity: 1, scale: 1.2, y: -18 }}
+                      animate={{
+                        opacity: 1,
+                        scale: [0.4, 1.38, 1.15],
+                        y: [6, -24, -20],
+                        rotate: [-10, 10, 0],
+                      }}
+                      transition={{ duration: 0.45, ease: 'easeOut' }}
                       className="absolute -top-4 left-1/2 -translate-x-1/2 z-30 px-1.5 py-0.5 rounded-full bg-white text-sm shadow-lg border border-slate-900 pointer-events-none"
                     >
                       {activeEmotes[player.id].emoji}

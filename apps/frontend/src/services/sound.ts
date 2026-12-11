@@ -312,3 +312,29 @@ export function playTaxSound(muted = false): void {
     osc.stop(now + 0.07 + idx * 0.09 + 0.24);
   });
 }
+
+/**
+ * Unique crisp two-tone glass bubble chime for player chat messages.
+ */
+export function playChatMessageSound(muted = false): void {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  [
+    { freq: 784, offset: 0, dur: 0.09 },
+    { freq: 1174.66, offset: 0.065, dur: 0.14 },
+  ].forEach(({ freq, offset, dur }) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now + offset);
+    gain.gain.setValueAtTime(0.09, now + offset);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + offset);
+    osc.stop(now + offset + dur + 0.02);
+  });
+}

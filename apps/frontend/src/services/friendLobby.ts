@@ -140,6 +140,15 @@ export type RoomSyncMessage =
       patch: Partial<Pick<FriendLobbyMember, 'name' | 'color' | 'avatarUrl'>>;
     }
   | { type: 'EMOTE'; senderId: string; playerId: string; playerName: string; emoji: string; ts: number }
+  | {
+      type: 'CHAT';
+      senderId: string;
+      playerId: string;
+      playerName: string;
+      color: string;
+      text: string;
+      ts: number;
+    }
   | { type: 'SYNC_REQUEST'; senderId: string }
   | { type: 'START_GAME'; gameId: string; gameState: GameState }
   | { type: 'STATE_SYNC'; gameState: GameState; senderTabId: string }
