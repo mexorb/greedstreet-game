@@ -156,6 +156,18 @@ function toExtendedState(state: GameState): GameStateExtended {
   };
 }
 
+function getAISpeedConfig(): { turnMult: number; auctionMs: number; tradeMs: number } {
+  const speed =
+    typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_ai_speed') : 'medium';
+  if (speed === 'fast') {
+    return { turnMult: 0.45, auctionMs: 320, tradeMs: 420 };
+  }
+  if (speed === 'slow') {
+    return { turnMult: 2.2, auctionMs: 1250, tradeMs: 1450 };
+  }
+  return { turnMult: 1.15, auctionMs: 720, tradeMs: 950 };
+}
+
 function getPossibleActions(state: GameState, player: Player): string[] {
   const actions: string[] = [];
 
@@ -237,9 +249,9 @@ export const useGameStore = create<GameStore>((set, get) => {
     const activeRoomCode = get().activeRoomCode;
     const isHumanTurn = Boolean(
       activePlayer &&
-        !activePlayer.isAI &&
-        state.phase !== GamePhase.GAME_OVER &&
-        (!activeRoomCode || !activePlayer.clientId || activePlayer.clientId === TAB_CLIENT_ID)
+      !activePlayer.isAI &&
+      state.phase !== GamePhase.GAME_OVER &&
+      (!activeRoomCode || !activePlayer.clientId || activePlayer.clientId === TAB_CLIENT_ID)
     );
     const inAuction = state.phase === GamePhase.AUCTION && Boolean(state.activeAuction);
     const prevAuctionId = get().activeAuction?.id;
@@ -261,8 +273,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       activeAuction: state.activeAuction ?? null,
       auctionOpenBidding: inAuction
         ? (isSameAuction ? get().auctionOpenBidding : false) ||
-          (state.activeAuction?.currentBid ?? 0) > 0 ||
-          cannotAffordOutright
+        (state.activeAuction?.currentBid ?? 0) > 0 ||
+        cannotAffordOutright
         : false,
       auctionPassedPlayerIds: inAuction && isSameAuction ? get().auctionPassedPlayerIds : [],
       showTradeModal: state.phase === GamePhase.TRADING && Boolean(state.activeTrade),
@@ -271,7 +283,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     });
 
     // Persist asynchronously in IndexedDB
-    saveGameOffline(state.id, state).catch(() => {});
+    saveGameOffline(state.id, state).catch(() => { });
 
     // Sync state to friend lobby room tabs if active
     const roomCode = get().activeRoomCode;
@@ -319,7 +331,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         } else {
           await get().rejectTrade(trade.id, aiRecip.id);
         }
-      }, 850);
+      }, getAISpeedConfig().tradeMs);
       return;
     }
 
@@ -359,7 +371,8 @@ export const useGameStore = create<GameStore>((set, get) => {
         return;
       }
 
-      const randomDelay = 450 + Math.floor(Math.random() * 380);
+      const speedCfg = getAISpeedConfig();
+      const randomDelay = speedCfg.auctionMs + Math.floor(Math.random() * 280);
       aiTimer = setTimeout(async () => {
         const latestState = get().engine?.getState() as GameState | undefined;
         if (!latestState || latestState.phase !== GamePhase.AUCTION || !latestState.activeAuction) return;
@@ -404,10 +417,12 @@ export const useGameStore = create<GameStore>((set, get) => {
     const activePlayer = state.players[state.currentPlayerIndex];
     if (!activePlayer || !activePlayer.isAI) return;
 
-    // Wait until pawn hop animation finishes (~total * 85ms) before AI follows up
-    const aiDelayMs = state.diceRoll
-      ? Math.max(420, state.diceRoll.total * 85 + 140)
-      : 340;
+    // Wait until pawn hop animation finishes (~total * 85ms), scaled by AI Speed setting
+    const speedCfg = getAISpeedConfig();
+    const baseDelayMs = state.diceRoll
+      ? Math.max(480, state.diceRoll.total * 85 + 220)
+      : 520;
+    const aiDelayMs = Math.round(baseDelayMs * speedCfg.turnMult);
 
     aiTimer = setTimeout(async () => {
       const latestEngine = get().engine;
@@ -583,6 +598,14 @@ export const useGameStore = create<GameStore>((set, get) => {
         // Never leave an AI turn frozen if a move is rejected
         if (actor?.isAI && move.action !== PlayerAction.DECLARE_BANKRUPTCY) {
           try {
+            if (state.phase === GamePhase.AUCTION) {
+              await get().passAuction(true, actor.id);
+              return;
+            }
+            if (state.phase === GamePhase.TRADING && state.activeTrade) {
+              await get().rejectTrade(state.activeTrade.id, actor.id);
+              return;
+            }
             const fallbackAction =
               actor.money < 0 ? PlayerAction.DECLARE_BANKRUPTCY : PlayerAction.END_TURN;
             engine.applyMove({
@@ -595,7 +618,20 @@ export const useGameStore = create<GameStore>((set, get) => {
             syncFromEngine(engine);
             return;
           } catch {
-            // ignore secondary fallback error
+            // Last-resort recovery so AI never stalls
+            try {
+              engine.applyMove({
+                playerId: actor.id,
+                turn: state.turn,
+                phase: GamePhase.PLAYING,
+                action: PlayerAction.DECLARE_BANKRUPTCY,
+                data: {},
+              });
+              syncFromEngine(engine);
+              return;
+            } catch {
+              // ignore
+            }
           }
         }
         set({
@@ -778,7 +814,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     proposeTrade: async (trade, proposerId) => {
       const { currentPlayerId, gameState, makeMove } = get();
       const actorId = proposerId || currentPlayerId;
-      if (!actorId || !gameState) return;
+      if (!actorId || !gameState || actorId === trade.toPlayerId) return;
       await makeMove({
         playerId: actorId,
         turn: gameState.turn,
@@ -859,7 +895,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         return;
       }
 
-      // Off-turn self-bankruptcy: return properties to bank and keep match going
+      // Off-turn self-bankruptcy: return properties to bank, clean active auction/trade, and keep match going
       const nextState: GameState = structuredClone(engine.getState() as GameState);
       const target = nextState.players.find((p) => p.id === targetId);
       if (!target || target.isBankrupt) return;
@@ -873,11 +909,43 @@ export const useGameStore = create<GameStore>((set, get) => {
         }
       }
       target.properties = [];
+      target.money = 0;
+      target.getOutOfJailFreeCards = 0;
+
+      // Clean up any active auction or trade involving the newly bankrupt player
+      if (nextState.phase === GamePhase.AUCTION && nextState.activeAuction) {
+        nextState.activeAuction.bidders = nextState.activeAuction.bidders.filter((id) => id !== targetId);
+        if (nextState.activeAuction.currentBidderId === targetId) {
+          nextState.activeAuction.currentBidderId = null;
+          nextState.activeAuction.currentBid = 0;
+        }
+        if (nextState.activeAuction.bidders.length === 0) {
+          nextState.activeAuction = undefined;
+          nextState.phase = GamePhase.PLAYING;
+        }
+      }
+      if (
+        nextState.phase === GamePhase.TRADING &&
+        nextState.activeTrade &&
+        (nextState.activeTrade.fromPlayerId === targetId || nextState.activeTrade.toPlayerId === targetId)
+      ) {
+        nextState.activeTrade = undefined;
+        nextState.phase = GamePhase.PLAYING;
+      }
+
       const solvent = nextState.players.filter((p) => !p.isBankrupt);
       if (solvent.length <= 1) {
         nextState.phase = GamePhase.GAME_OVER;
         nextState.winnerId = solvent[0]?.id;
         nextState.endedAt = Date.now();
+      } else if (nextState.players[nextState.currentPlayerIndex]?.isBankrupt) {
+        let nextIdx = (nextState.currentPlayerIndex + 1) % nextState.players.length;
+        while (nextState.players[nextIdx]?.isBankrupt) {
+          nextIdx = (nextIdx + 1) % nextState.players.length;
+        }
+        nextState.currentPlayerIndex = nextIdx;
+        nextState.phase = GamePhase.PLAYING;
+        nextState.diceRoll = undefined;
       }
       const updatedEngine = new GameEngine(nextState);
       syncFromEngine(updatedEngine);

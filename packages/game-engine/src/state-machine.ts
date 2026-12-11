@@ -762,6 +762,7 @@ export class GameEngine {
     const toPlayer = state.players.find(p => p.id === tradeData.toPlayerId);
 
     if (!fromPlayer || !toPlayer) throw new PlayerNotInGameError(state.id, tradeData.fromPlayerId);
+    if (fromPlayer.id === toPlayer.id) throw new InvalidTradeError('Cannot trade with yourself');
     if (fromPlayer.isBankrupt || toPlayer.isBankrupt) throw new PlayerBankruptError('One player is bankrupt');
     if (!state.rulesConfig.allowTrading) throw new InvalidTradeError('Trading is disabled');
     if (!state.rulesConfig.allowTradingWhileInJail && (fromPlayer.inJail || toPlayer.inJail)) {

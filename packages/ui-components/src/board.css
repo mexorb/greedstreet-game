@@ -1492,3 +1492,15 @@
     font-size: clamp(1rem, 3.2vw, 1.7rem);
   }
 }
+
+/* Mobile browser smoothness: reduce heavy shadow/blur compositing jitter */
+@media (max-width: 768px) {
+  .monopoly-board-frame {
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .board-token {
+    will-change: transform;
+    transform: translateZ(0);
+  }
+}

@@ -91,9 +91,11 @@ export function Landing() {
             </div>
 
             <div className="space-y-3">
-              <h1 className="font-['Plus_Jakarta_Sans',sans-serif] text-4xl sm:text-6xl font-extrabold tracking-tight text-white leading-[1.06]">
-                GREEDSTREET
-              </h1>
+              <div className="inline-block bg-gradient-to-b from-red-600 to-red-800 border-4 border-amber-300 outline outline-2 outline-slate-950 px-6 py-2.5 rounded-2xl shadow-2xl transform -rotate-1">
+                <h1 className="font-['Lilita_One',sans-serif] text-4xl sm:text-6xl tracking-[0.08em] text-amber-200 drop-shadow-[0_3px_0_#451a03]">
+                  GREEDSTREET
+                </h1>
+              </div>
               <p className="font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-lg text-slate-300 max-w-xl leading-relaxed">
                 Buy iconic properties, negotiate trades, build houses &amp; hotels, and outlast opponents under classic original GreedStreet rules.
               </p>

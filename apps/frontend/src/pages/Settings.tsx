@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Volume2, VolumeX, Sparkles, Globe2, Trash2, Save, RotateCcw, Check, Palette, Camera } from 'lucide-react';
+import { Volume2, VolumeX, Sparkles, Globe2, Trash2, Save, RotateCcw, Check, Palette, Camera, Gauge, Zap } from 'lucide-react';
 import { WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
@@ -10,7 +10,11 @@ import {
   playPropertyNoteSound,
   playChanceCardSound,
   playTaxSound,
+  playAuctionBidSound,
+  playChatMessageSound,
 } from '../services/sound';
+
+export type AISpeedMode = 'slow' | 'medium' | 'fast';
 
 export function Settings() {
   const [muted, setMuted] = useState(
@@ -22,13 +26,23 @@ export function Settings() {
   const [defaultEdition, setDefaultEdition] = useState<BoardEdition>(
     () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'classic'
   );
+  const [aiSpeed, setAiSpeed] = useState<AISpeedMode>(
+    () => (localStorage.getItem('greedstreet_ai_speed') as AISpeedMode) || 'medium'
+  );
   const [animationsEnabled, setAnimationsEnabled] = useState(
     () => localStorage.getItem('greedstreet_animations') !== 'false'
+  );
+  const [reduceMotion, setReduceMotion] = useState(
+    () => localStorage.getItem('greedstreet_reduce_motion') === 'true'
   );
   const [autoFlipCards, setAutoFlipCards] = useState(
     () => localStorage.getItem('greedstreet_autoflip') !== 'false'
   );
+  const [autoEndTurn, setAutoEndTurn] = useState(
+    () => localStorage.getItem('greedstreet_auto_end_turn') === 'true'
+  );
   const [appTheme, setAppTheme] = useAppTheme();
+  const isLight = appTheme === 'light';
   const [avatarUrl, setAvatarUrl] = useState<string | null>(() => getStoredAvatar());
   const [savedToast, setSavedToast] = useState<string | null>(null);
 
@@ -41,8 +55,11 @@ export function Settings() {
     localStorage.setItem('greedstreet_muted', String(muted));
     localStorage.setItem('greedstreet_player_name', playerName.trim() || pickFunnyPlayerName());
     localStorage.setItem('greedstreet_edition', defaultEdition);
+    localStorage.setItem('greedstreet_ai_speed', aiSpeed);
     localStorage.setItem('greedstreet_animations', String(animationsEnabled));
+    localStorage.setItem('greedstreet_reduce_motion', String(reduceMotion));
     localStorage.setItem('greedstreet_autoflip', String(autoFlipCards));
+    localStorage.setItem('greedstreet_auto_end_turn', String(autoEndTurn));
     showToast('Settings saved!');
   };
 
@@ -50,13 +67,19 @@ export function Settings() {
     setMuted(false);
     setPlayerName(pickFunnyPlayerName());
     setDefaultEdition('classic');
+    setAiSpeed('medium');
     setAnimationsEnabled(true);
+    setReduceMotion(false);
     setAutoFlipCards(true);
+    setAutoEndTurn(false);
     localStorage.removeItem('greedstreet_muted');
     localStorage.removeItem('greedstreet_player_name');
     localStorage.removeItem('greedstreet_edition');
+    localStorage.removeItem('greedstreet_ai_speed');
     localStorage.removeItem('greedstreet_animations');
+    localStorage.removeItem('greedstreet_reduce_motion');
     localStorage.removeItem('greedstreet_autoflip');
+    localStorage.removeItem('greedstreet_auto_end_turn');
     showToast('Settings reset to defaults');
   };
 
@@ -128,7 +151,11 @@ export function Settings() {
             </div>
             <button
               type="button"
-              onClick={() => setMuted((m) => !m)}
+              onClick={() => {
+                const next = !muted;
+                setMuted(next);
+                localStorage.setItem('greedstreet_muted', String(next));
+              }}
               className={`px-4 py-1.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border-b-2 transition-all ${
                 muted
                   ? 'bg-rose-500 border-rose-700 text-white'
@@ -145,21 +172,35 @@ export function Settings() {
               onClick={() => playPropertyNoteSound(muted)}
               className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-amber-200 transition-all"
             >
-              Test Property Note (RE4)
+              Property Note
             </button>
             <button
               type="button"
               onClick={() => playChanceCardSound(muted)}
               className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-sky-200 transition-all"
             >
-              Test Chance / Chest Sound
+              Chance / Chest
+            </button>
+            <button
+              type="button"
+              onClick={() => playAuctionBidSound(muted)}
+              className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-emerald-200 transition-all"
+            >
+              Auction Gavel
             </button>
             <button
               type="button"
               onClick={() => playTaxSound(muted)}
               className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-rose-200 transition-all"
             >
-              Test Tax Stamp Sound
+              Tax Stamp
+            </button>
+            <button
+              type="button"
+              onClick={() => playChatMessageSound(muted)}
+              className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-purple-200 transition-all"
+            >
+              Chat Bubble
             </button>
           </div>
         </section>
@@ -285,6 +326,39 @@ export function Settings() {
             </div>
           </div>
 
+          <div className="space-y-2">
+            <label className="flex items-center gap-1.5 font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
+              <Gauge className="w-4 h-4 text-emerald-300" />
+              AI Bot Speed
+            </label>
+            <div className="grid grid-cols-3 gap-2 max-w-md">
+              {(
+                [
+                  { id: 'slow', label: 'Slow (Relaxed)' },
+                  { id: 'medium', label: 'Medium (Default)' },
+                  { id: 'fast', label: 'Fast' },
+                ] as { id: AISpeedMode; label: string }[]
+              ).map((sp) => (
+                <button
+                  key={sp.id}
+                  type="button"
+                  onClick={() => {
+                    setAiSpeed(sp.id);
+                    localStorage.setItem('greedstreet_ai_speed', sp.id);
+                    showToast(`AI Speed: ${sp.label}`);
+                  }}
+                  className={`py-2 px-3 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${
+                    aiSpeed === sp.id
+                      ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
+                      : 'bg-black/25 border-white/15 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  {sp.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid sm:grid-cols-2 gap-3 pt-1">
             <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-2xl px-4 py-3 cursor-pointer">
               <span className="font-['Fredoka',sans-serif] text-xs font-semibold text-slate-200 flex items-center gap-2">
@@ -294,7 +368,26 @@ export function Settings() {
               <input
                 type="checkbox"
                 checked={animationsEnabled}
-                onChange={(e) => setAnimationsEnabled(e.target.checked)}
+                onChange={(e) => {
+                  setAnimationsEnabled(e.target.checked);
+                  localStorage.setItem('greedstreet_animations', String(e.target.checked));
+                }}
+                className="w-4 h-4 accent-emerald-500"
+              />
+            </label>
+
+            <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-2xl px-4 py-3 cursor-pointer">
+              <span className="font-['Fredoka',sans-serif] text-xs font-semibold text-slate-200 flex items-center gap-2">
+                <Zap className="w-4 h-4 text-sky-300" />
+                Mobile Smooth Mode (Low Blur)
+              </span>
+              <input
+                type="checkbox"
+                checked={reduceMotion}
+                onChange={(e) => {
+                  setReduceMotion(e.target.checked);
+                  localStorage.setItem('greedstreet_reduce_motion', String(e.target.checked));
+                }}
                 className="w-4 h-4 accent-emerald-500"
               />
             </label>
@@ -306,11 +399,34 @@ export function Settings() {
               <input
                 type="checkbox"
                 checked={autoFlipCards}
-                onChange={(e) => setAutoFlipCards(e.target.checked)}
+                onChange={(e) => {
+                  setAutoFlipCards(e.target.checked);
+                  localStorage.setItem('greedstreet_autoflip', String(e.target.checked));
+                }}
+                className="w-4 h-4 accent-emerald-500"
+              />
+            </label>
+
+            <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-2xl px-4 py-3 cursor-pointer">
+              <span className="font-['Fredoka',sans-serif] text-xs font-semibold text-slate-200">
+                Auto-End Turn When Done
+              </span>
+              <input
+                type="checkbox"
+                checked={autoEndTurn}
+                onChange={(e) => {
+                  setAutoEndTurn(e.target.checked);
+                  localStorage.setItem('greedstreet_auto_end_turn', String(e.target.checked));
+                }}
                 className="w-4 h-4 accent-emerald-500"
               />
             </label>
           </div>
+          {isLight && (
+            <p className="text-[11px] font-medium text-amber-200/90">
+              Tip: Light Mode uses high-contrast surfaces across menus &amp; boards.
+            </p>
+          )}
         </section>
 
         {/* Reset & Storage */}

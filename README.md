@@ -40,7 +40,7 @@ pnpm.cmd --filter @monopoly/frontend build
 | **Gameplay & Rules** | Full Parker Brothers / Hasbro official rulebook engine (`@monopoly/game-engine`): Jail & Go To Jail, 3-doubles rule, Flat `$200` or Classic `10%` net-worth Income Tax, 2× Railroad / 10× Utility Chance cards, even building, unmortgaged set guards |
 | **7 World Editions** | Classic GREEDSTREET, Indian Edition (Vyapar India), London, Tokyo, New York, Dubai, and Paris |
 | **Dynamic AI Players** | Unpredictable live Auction bidding (Human vs AI & AI vs AI), dynamic Trade negotiation & occasional Counter-Offers, autonomous mortgaging/selling/bankruptcy recovery, auto rent collection, and realistic human-like mistakes |
-| **Board & Audio Polish** | Spring-gliding pawn movement, 12-color interactive player pawn catalog, crisp white-halo 2.5D houses & bouncy hotels, OG Monopoly corner/property icons (animated cartoon prisoner behind Jail bars, Go To Jail whistle officer, Free Parking coupe, Luxury Tax diamond ring, steam trains), stacked Community Chest & Chance decks, aggressive spinning shiny 3D dice, center-board `CHECK` button to reopen missed property popups, 16s `COLLECT RENT` popup (persists across turns & turns grey before closing), and WebAudio carpet-on-wood dice + RE4 note/card/tax SFX |
+| **Board & Audio Polish** | Spring-gliding pawn movement, 12-color interactive player pawn catalog, crisp white-halo 2.5D houses & bouncy hotels, classic GreedStreet corner/property icons (animated cartoon prisoner behind Jail bars, Go To Jail whistle officer, Free Parking coupe, Luxury Tax diamond ring, steam trains), stacked Community Chest & Chance decks, spinning shiny 3D dice, center-board `CHECK` button to reopen missed property popups, 16s `COLLECT RENT` popup (persists across turns & turns grey before closing), and soft low-fatigue WebAudio dice/gavel/note/card/tax SFX |
 | **Rooms, Auth & Persistence** | Global PeerJS WebRTC + BroadcastChannel Public/Private friend lobbies with shareable invite links & **Delete Room**, Google Single Sign-On (SSO) + Guest login, IndexedDB game saves (`storage.ts`), and `localStorage` preferences |
 
 ---
@@ -48,7 +48,7 @@ pnpm.cmd --filter @monopoly/frontend build
 ## 🌐 Database & Live Website Deployment Guide
 
 ### Option A: Instant Live Website (Free Static Hosting — No Database Required)
-Because GREEDSTREET runs the full Monopoly engine, AI bots, and IndexedDB save storage directly in the browser, you can deploy the frontend live in under 2 minutes:
+Because GREEDSTREET runs the full GreedStreet game engine, AI bots, and IndexedDB save storage directly in the browser, you can deploy the frontend live in under 2 minutes:
 1. Build the static bundle: `pnpm.cmd --filter @monopoly/frontend build` (outputs `apps/frontend/dist`).
 2. Deploy `apps/frontend/dist` to **Vercel**, **Netlify**, or **Cloudflare Pages** (set build command `pnpm --filter @monopoly/frontend build` and output directory `apps/frontend/dist`).
 

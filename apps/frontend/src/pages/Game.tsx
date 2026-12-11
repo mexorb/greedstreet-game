@@ -53,7 +53,8 @@ import {
   type FlippedBoardCardType,
 } from '@monopoly/ui-components';
 import { AuctionModal } from '../components/game/AuctionModal';
-import { ProposeTradeModal, ActiveTradeModal } from '../components/game/TradeModals';
+import { TradeCenterModal } from '../components/game/TradeModals';
+import type { AISpeedMode } from './Settings';
 import { formatMoney, PropertyGroup } from '@monopoly/shared';
 import {
   playDiceRollSound,
@@ -64,6 +65,8 @@ import {
   playChanceCardSound,
   playTaxSound,
   playChatMessageSound,
+  playAuctionBidSound,
+  playAuctionWonSound,
 } from '../services/sound';
 
 const GROUP_BADGE_COLORS: Record<PropertyGroup, string> = {
@@ -202,6 +205,16 @@ export function Game() {
   const [animationsEnabled, setAnimationsEnabled] = useState(
     () => localStorage.getItem('greedstreet_animations') !== 'false'
   );
+  const [reduceMotion, setReduceMotion] = useState(
+    () => localStorage.getItem('greedstreet_reduce_motion') === 'true'
+  );
+  const [aiSpeed, setAiSpeed] = useState<AISpeedMode>(
+    () => (localStorage.getItem('greedstreet_ai_speed') as AISpeedMode) || 'medium'
+  );
+  const [autoEndTurn, setAutoEndTurn] = useState(
+    () => localStorage.getItem('greedstreet_auto_end_turn') === 'true'
+  );
+  const [tradeModalTab, setTradeModalTab] = useState<'propose' | 'active'>('propose');
   const [autoFlipCards, setAutoFlipCards] = useState(
     () => localStorage.getItem('greedstreet_autoflip') !== 'false'
   );
@@ -727,7 +740,28 @@ export function Game() {
     prevChestCountRef.current = chestLen;
   }, [gameState?.chanceDiscard.length, gameState?.communityChestDiscard.length, muted]);
 
-  // Play purchase sound whenever any player buys a property
+  // Play purchase sound whenever any player buys a property (and auction gavel SFX on auction bids)
+  const prevAuctionBidRef = useRef<{ id: string; bid: number; hadWinner: boolean } | null>(null);
+  useEffect(() => {
+    const auc = gameState?.activeAuction;
+    if (auc) {
+      const prev = prevAuctionBidRef.current;
+      if (auc.currentBid > 0 && (!prev || prev.id !== auc.id || auc.currentBid > prev.bid)) {
+        playAuctionBidSound(muted);
+      }
+      prevAuctionBidRef.current = {
+        id: auc.id,
+        bid: auc.currentBid,
+        hadWinner: Boolean(auc.currentBidderId),
+      };
+    } else if (prevAuctionBidRef.current?.hadWinner) {
+      playAuctionWonSound(muted);
+      prevAuctionBidRef.current = null;
+    } else {
+      prevAuctionBidRef.current = null;
+    }
+  }, [gameState?.activeAuction, muted]);
+
   useEffect(() => {
     if (!gameState) return;
     let purchased = false;
@@ -1416,13 +1450,13 @@ export function Game() {
                 type="button"
                 onClick={() => setShowSettings(true)}
                 title="Menu / Settings"
-                className="relative overflow-hidden px-3.5 py-1.5 rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 border border-amber-400/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_20px_rgba(0,0,0,0.45)] text-left"
+                className="relative overflow-hidden px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-xl sm:rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 border border-amber-400/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_20px_rgba(0,0,0,0.45)] text-left"
               >
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" />
-                <span className="block font-['Fredoka',sans-serif] text-base font-bold tracking-[0.12em] bg-gradient-to-b from-yellow-200 via-amber-400 to-orange-500 bg-clip-text text-transparent leading-none">
+                <span className="block font-['Fredoka',sans-serif] text-xs sm:text-base font-bold tracking-[0.1em] sm:tracking-[0.12em] bg-gradient-to-b from-yellow-200 via-amber-400 to-orange-500 bg-clip-text text-transparent leading-none">
                   GREEDSTREET
                 </span>
-                <span className="block text-[8px] font-extrabold tracking-[0.2em] text-sky-300 mt-0.5">
+                <span className="block text-[7px] sm:text-[8px] font-extrabold tracking-[0.15em] sm:tracking-[0.2em] text-sky-300 mt-0.5 max-w-[138px] sm:max-w-none truncate">
                   {uiProfile === 'classic' ? 'RETRO TABLETOP' : uiProfileShortLabel.toUpperCase()} • {(BOARD_THEMES.find((t) => t.id === boardTheme)?.name ?? 'Mint Classic').toUpperCase()}
                 </span>
               </button>
@@ -1691,7 +1725,7 @@ export function Game() {
               onPropertyClick={stableOnPropertyClick}
               onActionClick={stableOnActionClick}
               highlightedProperties={highlightedProperties}
-              showAnimations={true}
+              showAnimations={animationsEnabled && !reduceMotion}
               diceRolling={diceRolling}
               floatingCashEvents={floatingCashEvents}
               externalFlippedDeck={flippedDeck}
@@ -1824,24 +1858,50 @@ export function Game() {
                 )}
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeTrade) {
-                    setShowTradeModal(true);
-                  } else {
-                    const firstOpponent = gameState.players.find(
-                      (p) => p.id !== currentPlayer.id && !p.isBankrupt
-                    );
-                    if (firstOpponent) setTradeTargetId(firstOpponent.id);
-                    setShowProposeTrade(true);
-                  }
-                }}
-                className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-amber-400 to-orange-600 hover:brightness-110 active:scale-[0.98] border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(234,88,12,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-transform"
-              >
-                <ArrowLeftRight className="w-4 h-4" />
-                <span>{activeTrade ? 'REVIEW TRADE' : 'TRADE'}</span>
-              </button>
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeTrade) {
+                      setTradeModalTab('active');
+                      setShowTradeModal(true);
+                    } else {
+                      const firstOpponent = gameState.players.find(
+                        (p) => p.id !== localViewerPlayer.id && !p.isBankrupt
+                      );
+                      if (firstOpponent) setTradeTargetId(firstOpponent.id);
+                      setTradeModalTab('propose');
+                      setShowProposeTrade(true);
+                    }
+                  }}
+                  className="relative w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-amber-400 to-orange-600 hover:brightness-110 active:scale-[0.98] border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(234,88,12,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-transform"
+                >
+                  <ArrowLeftRight className="w-4 h-4" />
+                  <span>{activeTrade ? 'ACTIVE TRADES' : 'TRADE'}</span>
+                  {activeTrade && (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black border border-white/60 animate-pulse">
+                      1
+                    </span>
+                  )}
+                </button>
+                {activeTrade && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTradeModalTab('active');
+                      setShowTradeModal(true);
+                    }}
+                    className="w-full px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-300/50 text-amber-100 text-[11px] font-bold flex items-center justify-between gap-2 transition-colors"
+                  >
+                    <span className="truncate">
+                      Pending:{' '}
+                      {gameState.players.find((p) => p.id === activeTrade.fromPlayerId)?.name ?? 'Player'} →{' '}
+                      {gameState.players.find((p) => p.id === activeTrade.toPlayerId)?.name ?? 'Player'}
+                    </span>
+                    <span className="text-[10px] font-black text-amber-300 flex-shrink-0">VIEW ▾</span>
+                  </button>
+                )}
+              </div>
 
               <button
                 type="button"
@@ -2275,11 +2335,13 @@ export function Game() {
         )}
       </AnimatePresence>
 
-      {/* Propose Trade Modal (Modular) */}
-      <ProposeTradeModal
-        open={showProposeTrade}
+      {/* Unified Trade Center Modal (Propose Trade + Active Trades, self-trade prevented) */}
+      <TradeCenterModal
+        open={showProposeTrade || showTradeModal}
+        initialTab={tradeModalTab}
         gameState={gameState}
-        currentPlayer={currentPlayer}
+        localPlayer={localViewerPlayer}
+        activeTrade={activeTrade}
         tradeTargetId={tradeTargetId}
         offerCash={offerCash}
         requestCash={requestCash}
@@ -2303,37 +2365,35 @@ export function Game() {
             prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
           )
         }
-        onClose={() => setShowProposeTrade(false)}
-        onSubmit={async () => {
+        onClose={() => {
+          setShowProposeTrade(false);
+          setShowTradeModal(false);
+        }}
+        onSubmitPropose={async () => {
           const opponents = gameState.players.filter(
-            (p) => p.id !== currentPlayer.id && !p.isBankrupt
+            (p) => p.id !== localViewerPlayer.id && !p.isBankrupt
           );
           const target = opponents.find((p) => p.id === tradeTargetId) || opponents[0];
-          if (!target) return;
-          await proposeTrade({
-            fromPlayerId: currentPlayer.id,
-            toPlayerId: target.id,
-            offeredMoney: Math.max(0, Number(offerCash) || 0),
-            requestedMoney: Math.max(0, Number(requestCash) || 0),
-            offeredProperties: offerProps,
-            requestedProperties: requestProps,
-            offeredGetOutOfJailFree: 0,
-            requestedGetOutOfJailFree: 0,
-          });
+          if (!target || target.id === localViewerPlayer.id) return;
+          await proposeTrade(
+            {
+              fromPlayerId: localViewerPlayer.id,
+              toPlayerId: target.id,
+              offeredMoney: Math.max(0, Number(offerCash) || 0),
+              requestedMoney: Math.max(0, Number(requestCash) || 0),
+              offeredProperties: offerProps,
+              requestedProperties: requestProps,
+              offeredGetOutOfJailFree: 0,
+              requestedGetOutOfJailFree: 0,
+            },
+            localViewerPlayer.id
+          );
           setShowProposeTrade(false);
           setOfferCash('0');
           setRequestCash('0');
           setOfferProps([]);
           setRequestProps([]);
         }}
-      />
-
-      {/* Active Trade Modal (Human-to-Human, AI Evaluation & Counter-Offers) */}
-      <ActiveTradeModal
-        open={showTradeModal}
-        gameState={gameState}
-        activeTrade={activeTrade}
-        onCloseWaiting={() => setShowTradeModal(false)}
         onAccept={(tradeId, toPlayerId) => acceptTrade(tradeId, toPlayerId)}
         onReject={(tradeId, toPlayerId) => rejectTrade(tradeId, toPlayerId)}
         onCounter={(trade) => {
@@ -2343,6 +2403,7 @@ export function Game() {
           setOfferProps(trade.requestedProperties);
           setRequestProps(trade.offeredProperties);
           rejectTrade(trade.id, trade.toPlayerId);
+          setTradeModalTab('propose');
           setShowProposeTrade(true);
         }}
       />
@@ -2604,22 +2665,61 @@ export function Game() {
                     onClick={() => playPropertyNoteSound(muted)}
                     className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-amber-200"
                   >
-                    Test Note SFX
+                    Note SFX
                   </button>
                   <button
                     type="button"
                     onClick={() => playChanceCardSound(muted)}
                     className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-sky-200"
                   >
-                    Test Card SFX
+                    Card SFX
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => playAuctionBidSound(muted)}
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-emerald-200"
+                  >
+                    Auction SFX
                   </button>
                   <button
                     type="button"
                     onClick={() => playTaxSound(muted)}
                     className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-rose-200"
                   >
-                    Test Tax SFX
+                    Tax SFX
                   </button>
+                </div>
+              </div>
+
+              {/* AI Speed Selector */}
+              <div className="space-y-1.5">
+                <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300 uppercase tracking-wider">
+                  AI Bot Speed
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: 'slow', label: 'Slow' },
+                      { id: 'medium', label: 'Medium' },
+                      { id: 'fast', label: 'Fast' },
+                    ] as { id: AISpeedMode; label: string }[]
+                  ).map((sp) => (
+                    <button
+                      key={sp.id}
+                      type="button"
+                      onClick={() => {
+                        setAiSpeed(sp.id);
+                        localStorage.setItem('greedstreet_ai_speed', sp.id);
+                      }}
+                      className={`py-1.5 px-2.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${
+                        aiSpeed === sp.id
+                          ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
+                          : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
+                      }`}
+                    >
+                      {sp.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -2638,6 +2738,18 @@ export function Game() {
                   />
                 </label>
                 <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
+                  <span className="text-xs font-semibold text-slate-200">Mobile Smooth Mode</span>
+                  <input
+                    type="checkbox"
+                    checked={reduceMotion}
+                    onChange={(e) => {
+                      setReduceMotion(e.target.checked);
+                      localStorage.setItem('greedstreet_reduce_motion', String(e.target.checked));
+                    }}
+                    className="w-4 h-4 accent-emerald-500"
+                  />
+                </label>
+                <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
                   <span className="text-xs font-semibold text-slate-200">Auto-Flip Cards</span>
                   <input
                     type="checkbox"
@@ -2645,6 +2757,18 @@ export function Game() {
                     onChange={(e) => {
                       setAutoFlipCards(e.target.checked);
                       localStorage.setItem('greedstreet_autoflip', String(e.target.checked));
+                    }}
+                    className="w-4 h-4 accent-emerald-500"
+                  />
+                </label>
+                <label className="flex items-center justify-between bg-black/20 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
+                  <span className="text-xs font-semibold text-slate-200">Auto-End Turn</span>
+                  <input
+                    type="checkbox"
+                    checked={autoEndTurn}
+                    onChange={(e) => {
+                      setAutoEndTurn(e.target.checked);
+                      localStorage.setItem('greedstreet_auto_end_turn', String(e.target.checked));
                     }}
                     className="w-4 h-4 accent-emerald-500"
                   />
@@ -2701,6 +2825,10 @@ export function Game() {
                     variant="danger"
                     className="w-full"
                     onClick={() => {
+                      setIsPawnMoving(false);
+                      setShowAuctionModal(false);
+                      setShowTradeModal(false);
+                      setShowProposeTrade(false);
                       declareBankruptcy(selfPlayer.id);
                       setShowSettings(false);
                     }}
