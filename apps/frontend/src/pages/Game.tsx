@@ -9,9 +9,11 @@ import {
   saveActiveRoomMatch,
   destroyActiveRoomMatch,
   deleteRoom,
+  isLocalRoomHost,
 } from '../services/friendLobby';
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
 import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
+import { generateAIChatReplies } from '../services/localAI';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Settings,
@@ -762,10 +764,10 @@ export function Game() {
   // Prevent stale popups from getting stuck when phase or turn changes
   useEffect(() => {
     if (!gameState) return;
-    if (gameState.phase !== 'auction' || !activeAuction) {
+    if (gameState.phase !== 'auction' && !possibleActions.includes('buyProperty')) {
       setShowAuctionModal(false);
     }
-  }, [gameState?.phase, activeAuction, setShowAuctionModal]);
+  }, [gameState?.phase, possibleActions, setShowAuctionModal]);
 
   useEffect(() => {
     setShowPropertyDetail(false);
@@ -876,6 +878,39 @@ export function Game() {
         ts,
       });
     }
+
+    // Dynamic sarcastic/funny AI chat responses (when AI players are in the match)
+    if (gameState && (!roomCode || isLocalRoomHost(roomCode))) {
+      const replies = generateAIChatReplies(trimmed, gameState.players, senderPlayer.name);
+      for (const reply of replies) {
+        setTimeout(() => {
+          playChatMessageSound(muted);
+          const replyTs = Date.now();
+          setChatMessages((prev) => [
+            ...prev.slice(-49),
+            {
+              id: `${reply.playerId}-${replyTs}`,
+              playerName: reply.playerName,
+              color: reply.color,
+              text: reply.text,
+              ts: replyTs,
+            },
+          ]);
+          setUnreadChatCount((c) => c + 1);
+          if (roomCode) {
+            broadcastRoomMessage(roomCode, {
+              type: 'CHAT',
+              senderId: reply.playerId,
+              playerId: reply.playerId,
+              playerName: reply.playerName,
+              color: reply.color,
+              text: reply.text,
+              ts: replyTs,
+            });
+          }
+        }, reply.delayMs);
+      }
+    }
   };
 
   const handleRollWithSound = () => {
@@ -934,23 +969,36 @@ export function Game() {
         if (!isMyTurn) return;
         endTurn();
         break;
-      case 'inspectCurrentProperty':
-        if (
-          activeAuction ||
-          possibleActions.includes('buyProperty') ||
+      case 'inspectCurrentProperty': {
+        const targetAuction =
+          activeAuction ??
+          gameState.activeAuction ??
           (currentSpace &&
-            !currentSpace.ownerId &&
-            (currentSpace.type === 'street' ||
-              currentSpace.type === 'railroad' ||
-              currentSpace.type === 'utility'))
-        ) {
-          setShowAuctionModal(true);
+          !currentSpace.ownerId &&
+          (currentSpace.type === 'street' ||
+            currentSpace.type === 'railroad' ||
+            currentSpace.type === 'utility')
+            ? {
+                id: `buy-${currentSpace.id}`,
+                propertyId: currentSpace.id,
+                currentBid: 0,
+                currentBidderId: null,
+                bidders: gameState.players.filter((p) => !p.isBankrupt).map((p) => p.id),
+                startedAt: Date.now(),
+                endsAt: Date.now() + 25000,
+                status: 'active' as const,
+              }
+            : null);
+        if (targetAuction) {
+          setIsPawnMoving(false);
+          setShowAuctionModal(true, targetAuction);
         } else if (currentSpace) {
           playPropertyNoteSound(muted);
           selectProperty(currentSpace.id);
           setShowPropertyDetail(true);
         }
         break;
+      }
       case 'buildHouse':
         if (!isMyTurn || !ownedProp || ownedProp.ownerId !== currentPlayer.id) return;
         buildHouse(data.propertyId);
@@ -978,11 +1026,26 @@ export function Game() {
 
   const handlePropertyClick = (property: any) => {
     playPropertyNoteSound(muted);
-    if (
-      (activeAuction && activeAuction.propertyId === property.id) ||
-      (possibleActions.includes('buyProperty') && currentSpace?.id === property.id)
-    ) {
-      setShowAuctionModal(true);
+    const matchingAuction =
+      activeAuction && activeAuction.propertyId === property.id
+        ? activeAuction
+        : gameState.activeAuction && gameState.activeAuction.propertyId === property.id
+          ? gameState.activeAuction
+          : possibleActions.includes('buyProperty') && currentSpace?.id === property.id
+            ? {
+                id: `buy-${property.id}`,
+                propertyId: property.id,
+                currentBid: 0,
+                currentBidderId: null,
+                bidders: gameState.players.filter((p) => !p.isBankrupt).map((p) => p.id),
+                startedAt: Date.now(),
+                endsAt: Date.now() + 25000,
+                status: 'active' as const,
+              }
+            : null;
+    if (matchingAuction) {
+      setIsPawnMoving(false);
+      setShowAuctionModal(true, matchingAuction);
       return;
     }
     selectProperty(property.id);
@@ -1624,11 +1687,11 @@ export function Game() {
                 !isPawnMoving &&
                 !showPropertyDetail &&
                 !showAuctionModal &&
-                ((auctionOpenBidding && Boolean(activeAuction)) ||
+                (Boolean(activeAuction) ||
+                  Boolean(gameState.activeAuction) ||
                   (isMyTurn &&
                     !possibleActions.includes('rollDice') &&
-                    (Boolean(activeAuction) ||
-                      possibleActions.includes('buyProperty') ||
+                    (possibleActions.includes('buyProperty') ||
                       Boolean(
                         currentSpace &&
                         !currentSpace.ownerId &&
@@ -1637,7 +1700,7 @@ export function Game() {
                           currentSpace.type === 'utility')
                       ))))
               }
-              inspectPropertyLabel={auctionOpenBidding && activeAuction ? 'CHECK BID' : 'CHECK'}
+              inspectPropertyLabel={auctionOpenBidding && (activeAuction || gameState.activeAuction) ? 'AUCTION' : 'CHECK'}
               isMyTurn={isMyTurn}
               boardNotification={boardNotification}
               activeRentAlert={activeRentAlert}
