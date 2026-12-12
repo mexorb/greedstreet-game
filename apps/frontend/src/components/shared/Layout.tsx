@@ -1,7 +1,20 @@
 // Game Shell Layout
-import { useState } from 'react';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { Home, PlusCircle, Gamepad2, Settings, User, LogOut, X, Sun, Moon, Contrast } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Home,
+  PlusCircle,
+  Gamepad2,
+  Settings,
+  User,
+  LogOut,
+  X,
+  Sun,
+  Moon,
+  Contrast,
+  Menu,
+  Play,
+} from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { useAuth } from '../../hooks/useAuth';
 import { useAppTheme, type AppThemeMode } from '../../services/appTheme';
@@ -9,6 +22,7 @@ import clsx from 'clsx';
 
 export function Layout({ children }: { children?: React.ReactNode }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const { currentGameId } = useGameStore();
   const { user, isAuthenticated, guestLogin, logout } = useAuth();
   const [appTheme, setAppTheme] = useAppTheme();
@@ -18,29 +32,34 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     setAppTheme(next);
   };
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [guestName, setGuestName] = useState(() => user?.username || '');
-  /* Google Sign-In temporarily commented out until backend OAuth / client config is enabled
-  const [googleName, setGoogleName] = useState('');
-  const [googleEmail, setGoogleEmail] = useState('');
-  const [authMode, setAuthMode] = useState<'choice' | 'google'>('choice');
-  const [googleLoading, setGoogleLoading] = useState(false);
-  const [googleError, setGoogleError] = useState<string | null>(null);
-  const [googleClientIdInput, setGoogleClientIdInput] = useState(() =>
-    typeof window !== 'undefined' ? window.localStorage.getItem('greedstreet_google_client_id') || '' : ''
-  );
-  const [googleSsoReady, setGoogleSsoReady] = useState(false);
-  const googleSsoContainerRef = useRef<HTMLDivElement | null>(null);
-  */
   const isInGameRoute = location.pathname.startsWith('/game/');
 
-  /* Google Sign-In helpers temporarily commented out
-  const decodeGoogleJwt = ...
-  const getGoogleClientId = ...
-  const loadGoogleScript = ...
-  const triggerGoogleOAuth = ...
-  const handleGoogleButtonClick = ...
-  useEffect(() => { ... }, [showAuthModal, authMode, googleLogin]);
-  */
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname, location.hash]);
+
+  useEffect(() => {
+    if (location.pathname !== '/' || !location.hash) return;
+    const id = location.hash.slice(1);
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [location.pathname, location.hash]);
+
+  const handleSectionNavigate = (sectionId: string) => {
+    setMobileMenuOpen(false);
+    if (location.pathname === '/') {
+      const el = document.getElementById(sectionId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+    navigate(`/#${sectionId}`);
+  };
 
   // During active gameplay, let Game.tsx own the full viewport without extra chrome
   if (isInGameRoute) {
@@ -60,50 +79,112 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     { name: 'Settings', href: '/settings', icon: Settings },
   ];
 
+  const sectionLinks = [
+    { label: 'About', id: 'about' },
+    { label: 'Features', id: 'features' },
+    { label: 'How to Play', id: 'how-to-play' },
+    { label: 'Editions', id: 'editions' },
+    { label: 'FAQ', id: 'faq' },
+  ];
+
   return (
     <div className="gs-app-shell min-h-screen bg-[radial-gradient(ellipse_at_top,_#123524_0%,_#081710_55%,_#040c08_100%)] text-white flex flex-col">
       {/* Sleek Game Top Bar */}
       <header className="gs-app-header sticky top-0 z-40 border-b border-emerald-800/40 bg-[#07160f]/95">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <NavLink to="/" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-red-500 via-red-600 to-red-800 border-2 border-amber-300/80 shadow-lg shadow-red-900/40 flex items-center justify-center transform group-hover:scale-105 transition-transform">
-              <span className="font-['Lilita_One',sans-serif] font-black text-amber-200 text-xl tracking-tight">G</span>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+          <NavLink to="/" className="flex items-center gap-2.5 group shrink-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-red-500 via-red-600 to-red-800 border-2 border-amber-300/80 shadow-lg shadow-red-900/40 flex items-center justify-center transform group-hover:scale-105 transition-transform">
+              <span className="font-['Lilita_One',sans-serif] font-black text-amber-200 text-lg sm:text-xl tracking-tight">G</span>
             </div>
             <div>
-              <span className="font-['Lilita_One',sans-serif] text-xl font-black tracking-wider text-white block leading-none">
+              <span className="font-['Lilita_One',sans-serif] text-lg sm:text-xl font-black tracking-wider text-white block leading-none">
                 GREEDSTREET
               </span>
-              <span className="text-[10px] uppercase tracking-[0.22em] text-amber-300/80 font-semibold">
-                Classic 2.5D Edition
+              <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.2em] text-amber-300/80 font-semibold">
+                Online Board Game
               </span>
             </div>
           </NavLink>
 
-          <nav className="hidden md:flex items-center gap-1.5 bg-emerald-950/60 border border-emerald-800/40 rounded-full p-1">
-            {navItems.map((item) => (
+          <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1 bg-emerald-950/60 border border-emerald-800/40 rounded-full p-1">
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) =>
+                clsx(
+                  'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap',
+                  isActive && !location.hash
+                    ? 'bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md'
+                    : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                )
+              }
+            >
+              <Home className="w-3.5 h-3.5" />
+              Home
+            </NavLink>
+            {sectionLinks.map((sec) => (
+              <a
+                key={sec.id}
+                href={`/#${sec.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleSectionNavigate(sec.id);
+                }}
+                className={clsx(
+                  'px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap',
+                  location.pathname === '/' && location.hash === `#${sec.id}`
+                    ? 'bg-emerald-500/25 text-emerald-200'
+                    : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                )}
+              >
+                {sec.label}
+              </a>
+            ))}
+            {currentGameId && (
               <NavLink
-                key={item.name}
-                to={item.href}
+                to={`/game/${currentGameId}`}
                 className={({ isActive }) =>
                   clsx(
-                    'flex items-center gap-2 px-4 py-1.5 rounded-full text-sm font-medium transition-all',
+                    'flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap',
                     isActive
-                      ? 'bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md'
-                      : 'text-emerald-100/75 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-amber-400 text-slate-950 shadow'
+                      : 'text-amber-200 hover:bg-emerald-900/40'
                   )
                 }
               >
-                <item.icon className="w-4 h-4" />
-                {item.name}
+                <Gamepad2 className="w-3.5 h-3.5" />
+                Resume Game
               </NavLink>
-            ))}
+            )}
+            <NavLink
+              to="/settings"
+              className={({ isActive }) =>
+                clsx(
+                  'flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap',
+                  isActive
+                    ? 'bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md'
+                    : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                )
+              }
+            >
+              <Settings className="w-3.5 h-3.5" />
+              Settings
+            </NavLink>
           </nav>
 
-          <div className="flex items-center gap-2.5 flex-shrink-0 whitespace-nowrap">
+          <div className="flex items-center gap-2 flex-shrink-0 whitespace-nowrap">
+            <Link
+              to="/play"
+              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide shadow transition-all"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              PLAY NOW
+            </Link>
             <button
               type="button"
               onClick={cycleAppTheme}
               title={`Theme: ${appTheme.toUpperCase()} (Click to switch Dark / Light / AMOLED)`}
+              aria-label={`Switch theme (current: ${appTheme})`}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-[11px] font-bold whitespace-nowrap"
             >
               {appTheme === 'light' ? (
@@ -113,27 +194,24 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               ) : (
                 <Moon className="w-3.5 h-3.5 text-sky-300" />
               )}
-              <span className="hidden sm:inline uppercase">{appTheme}</span>
+              <span className="hidden md:inline uppercase">{appTheme}</span>
             </button>
             {isAuthenticated && user ? (
-              <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 whitespace-nowrap shrink-0">
+              <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 whitespace-nowrap shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setGuestName(user.username);
                     setShowAuthModal(true);
                   }}
-                  className="flex items-center gap-2 hover:opacity-90"
+                  className="flex items-center gap-1.5 hover:opacity-90"
                   title="Edit Guest Display Name"
                 >
                   <span className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">
                     {user.username.charAt(0).toUpperCase()}
                   </span>
-                  <span className="text-xs font-bold text-white whitespace-nowrap">
+                  <span className="hidden sm:inline text-xs font-bold text-white whitespace-nowrap">
                     {user.username}
-                  </span>
-                  <span className="text-[10px] text-amber-300 font-semibold whitespace-nowrap">
-                    (Guest)
                   </span>
                 </button>
                 <button
@@ -155,14 +233,71 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                   );
                   setShowAuthModal(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-['Fredoka',sans-serif] font-bold text-white whitespace-nowrap shrink-0 transition-all"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-['Fredoka',sans-serif] font-bold text-white whitespace-nowrap shrink-0 transition-all"
               >
                 <User className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span>Guest Sign In</span>
+                <span className="hidden sm:inline">Guest Sign In</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileMenuOpen}
+              className="lg:hidden p-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white"
+            >
+              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile / Tablet Navigation Drawer */}
+        {mobileMenuOpen && (
+          <nav
+            aria-label="Mobile navigation"
+            className="lg:hidden border-t border-emerald-800/40 bg-[#07160f]/98 px-4 py-3 space-y-2"
+          >
+            <div className="flex flex-wrap gap-1.5">
+              {navItems.map((item) => (
+                <NavLink
+                  key={item.name}
+                  to={item.href}
+                  className={({ isActive }) =>
+                    clsx(
+                      'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
+                      isActive
+                        ? 'bg-red-600 text-white border-red-400'
+                        : 'bg-white/5 text-slate-200 border-white/15'
+                    )
+                  }
+                >
+                  <item.icon className="w-3.5 h-3.5" />
+                  {item.name}
+                </NavLink>
+              ))}
+              {sectionLinks.map((sec) => (
+                <a
+                  key={sec.id}
+                  href={`/#${sec.id}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleSectionNavigate(sec.id);
+                  }}
+                  className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 text-slate-200 border border-white/15"
+                >
+                  {sec.label}
+                </a>
+              ))}
+              <Link
+                to="/play"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                PLAY NOW
+              </Link>
+            </div>
+          </nav>
+        )}
       </header>
 
       {/* Guest (Name Only) Sign-In Modal — Google Sign-In commented out for now */}

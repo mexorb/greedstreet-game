@@ -1,9 +1,30 @@
-// GREEDSTREET Main Menu — Google Material 3 Surface Layout
+// GREEDSTREET Landing Page – SEO-Optimized Public Entry & Quick-Start Experience
 import { Link, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { Users, Bot, Sparkles, ArrowRight, Play, BookOpen, Globe2, SlidersHorizontal } from 'lucide-react';
-import { AIDifficulty, WORLD_EDITIONS, getBoardForEdition, formatMoney, type BoardEdition } from '@monopoly/shared';
+import {
+  Users,
+  Bot,
+  Sparkles,
+  ArrowRight,
+  Play,
+  BookOpen,
+  Globe2,
+  SlidersHorizontal,
+  Gavel,
+  ArrowLeftRight,
+  Building2,
+  MessageSquare,
+  ChevronDown,
+  ShieldCheck,
+  ExternalLink,
+} from 'lucide-react';
+import {
+  AIDifficulty,
+  WORLD_EDITIONS,
+  getBoardForEdition,
+  formatMoney,
+  type BoardEdition,
+} from '@monopoly/shared';
 import { useGameStore } from '../store/gameStore';
 import { useAuth } from '../hooks/useAuth';
 import { getStoredAvatar } from '../services/avatar';
@@ -11,24 +32,151 @@ import { pickFunnyPlayerName, pickRandomAINames } from '../services/localAI';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { RulebookModal } from '../components/RulebookModal';
 
-const GAME_MODES = [
+const CORE_FEATURES = [
   {
-    icon: Users,
-    title: 'Online & Friends',
-    description: 'Queue worldwide with zero admin or host private password rooms with share links.',
+    icon: Globe2,
+    title: 'Online Worldwide & Friend Rooms',
+    description:
+      'Enter the worldwide Quick Match queue or create Public lobbies and password-protected Private rooms with shareable invite links.',
     accent: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25',
   },
   {
     icon: Bot,
-    title: 'Smart AI Opponents',
-    description: 'Challenge Easy, Medium, or Hard AI players that bid, trade, mortgage, and build.',
+    title: 'Dynamic Easy, Medium & Hard AI',
+    description:
+      'Play solo or fill open seats with AI rivals that evaluate sets, bid in live auctions, counter-offer trades, build houses, and mortgage deeds.',
     accent: 'bg-amber-500/15 text-amber-300 border-amber-500/25',
   },
   {
-    icon: Sparkles,
-    title: 'Official & Custom Rules',
-    description: 'Follows official 2025 GreedStreet rules by default, with optional house-rule toggles.',
+    icon: Gavel,
+    title: 'Live Auctions & Property Trading',
+    description:
+      'Declined deeds launch live $10+ auctions where all solvent players can bid, while trades let you exchange cash, properties, and Jail Free cards.',
     accent: 'bg-sky-500/15 text-sky-300 border-sky-500/25',
+  },
+  {
+    icon: Building2,
+    title: 'Monopoly Sets, Houses & Hotels',
+    description:
+      'Own full color groups to double unimproved street rent and build evenly up to 4 Houses and a Hotel within Bank supply rules.',
+    accent: 'bg-violet-500/15 text-violet-300 border-violet-500/25',
+  },
+  {
+    icon: SlidersHorizontal,
+    title: '7 World Editions & House Rules',
+    description:
+      'Switch between Classic, India, London, Tokyo, New York, Dubai, and Paris boards and toggle Free Parking Jackpot, Jail Bail, or Tax modes.',
+    accent: 'bg-rose-500/15 text-rose-300 border-rose-500/25',
+  },
+  {
+    icon: MessageSquare,
+    title: 'Table Chat, Emotes & Built-In Rules',
+    description:
+      'Chat with players and bots, trigger pawn emotes, upload custom avatars, switch Dark/Light/AMOLED modes, and check the Rule Book anytime.',
+    accent: 'bg-teal-500/15 text-teal-300 border-teal-500/25',
+  },
+];
+
+const HOW_TO_PLAY_STEPS = [
+  {
+    step: '01',
+    title: 'Launch Match Setup or Quick Match',
+    body: 'Click PLAY NOW to open Match Setup for Online Quick Match, Friend Rooms, or custom AI games — or hit Quick Match vs AI to jump straight onto the board.',
+  },
+  {
+    step: '02',
+    title: 'Pick a World Edition & Players',
+    body: 'Choose any of the 7 World Editions, customize player names, pawn colors, or profile photos, and toggle optional House Rules such as Free Parking Jackpot or $100 / $50 Jail Bail.',
+  },
+  {
+    step: '03',
+    title: 'Roll Dice & Collect $200 Past GO',
+    body: 'Roll two dice to move clockwise across 40 spaces. Passing or landing forward on GO awards $200. Rolling doubles grants a bonus roll, while three consecutive doubles send you to Jail.',
+  },
+  {
+    step: '04',
+    title: 'Buy Properties, Bid & Collect Rent',
+    body: 'Purchase unowned streets, railroads, and utilities or put them to a Live Auction. When visitors stop on your property, click COLLECT RENT within the 16-second window to claim your earnings.',
+  },
+  {
+    step: '05',
+    title: 'Build Monopolies & Negotiate Trades',
+    body: 'Collect complete color groups with unmortgaged deeds to build houses and hotels evenly, or propose multi-property trades to complete sets faster.',
+  },
+  {
+    step: '06',
+    title: 'Manage Debt & Outlast Rivals',
+    body: 'Raise cash anytime by selling buildings at 50% cost or mortgaging unimproved deeds. Avoid bankruptcy and be the last solvent mogul standing to win GREEDSTREET.',
+  },
+];
+
+const EDITION_DESCRIPTIONS: Record<BoardEdition, string> = {
+  classic:
+    'The original GREEDSTREET metropolis featuring iconic downtown boulevards, city railroads, and flagship Diamond Row & GreedStreet.',
+  indian:
+    'Vyapar India edition spanning Dal Lake Srinagar, Amritsar, Jaipur, Lucknow, Mumbai Nariman Point, and New Delhi.',
+  london:
+    'Roam London streets from Whitechapel and Fleet Street to Leicester Square, Bond Street, and Mayfair.',
+  tokyo:
+    'Explore neon Tokyo districts across Asakusa, Akihabara, Shinjuku, Shibuya, Roppongi Hills, and Ginza.',
+  newyork:
+    'Trade Manhattan icons including Harlem, Wall Street, Broadway, Times Square, Fifth Avenue, and Central Park.',
+  dubai:
+    'Build across Dubai landmarks from Al Fahidi and Dubai Marina to Downtown, Palm Jumeirah, and Burj Khalifa.',
+  paris:
+    'Collect Parisian boulevards from Belleville and Montmartre to Louvre, Champs-Élysées, and Tour Eiffel.',
+};
+
+const FAQ_ITEMS = [
+  {
+    question: 'What is GREEDSTREET?',
+    answer:
+      'GREEDSTREET is a free browser-based online property trading and strategy board game. Players roll dice across a 40-space board, buy and auction properties, collect rent, negotiate trades, build houses and hotels, and compete against friends or AI opponents.',
+  },
+  {
+    question: 'Is GREEDSTREET free to play?',
+    answer:
+      'Yes. GREEDSTREET is completely free to play in your web browser with no paywalls, paid subscriptions, or required purchases.',
+  },
+  {
+    question: 'Can I play GREEDSTREET with friends?',
+    answer:
+      'Yes. In Play With Friends on the Match Setup screen, you can host an open Public room or a password-protected Private room, copy your room invite link, and invite friends from desktop or mobile browsers.',
+  },
+  {
+    question: 'Can I play against AI?',
+    answer:
+      'Yes. You can start an instant 4-player Quick Match against AI bots from the home page or customize up to 6 Human and AI players with Easy, Medium, and Hard difficulty levels.',
+  },
+  {
+    question: 'How do I create a multiplayer game?',
+    answer:
+      'Click PLAY NOW to open Match Setup, then choose either Online Multiplayer (Worldwide Quick Match) or click Create Room under Play With Friends to launch a Public or Private room and share the link.',
+  },
+  {
+    question: "How do I join a friend's game?",
+    answer:
+      'Open the invite link shared by the room host or enter the room code in the Play With Friends section on Match Setup, enter your player name (plus room password for Private rooms), and click Ready Up.',
+  },
+  {
+    question: 'What board editions are available?',
+    answer:
+      'GREEDSTREET includes seven playable world board editions: Classic, India (Vyapar India), London, Tokyo, New York, Dubai, and Paris.',
+  },
+  {
+    question: 'Is GREEDSTREET available on mobile?',
+    answer:
+      'Yes. GREEDSTREET adapts its board layout, touch controls, modals, owned cards, and live feed for smartphones, tablets, and desktop browsers.',
+  },
+  {
+    question: 'Do I need to download anything?',
+    answer:
+      'No downloads or installations are needed. GREEDSTREET runs directly inside modern desktop and mobile web browsers.',
+  },
+  {
+    question: 'How do I learn the game rules?',
+    answer:
+      'Read the How to Play guide on this page or click the Rule Book / How to Play button anywhere in the menu or during a match to open the complete searchable GREEDSTREET Rule Book.',
   },
 ];
 
@@ -37,7 +185,10 @@ export function Landing() {
   const { user, guestLogin } = useAuth();
   const startLocalGame = useGameStore((s) => s.startLocalGame);
   const [edition, setEdition] = useState<BoardEdition>(
-    () => (typeof localStorage !== 'undefined' && (localStorage.getItem('greedstreet_edition') as BoardEdition)) || 'classic'
+    () =>
+      (typeof localStorage !== 'undefined' &&
+        (localStorage.getItem('greedstreet_edition') as BoardEdition)) ||
+      'classic'
   );
   const [quickDifficulty, setQuickDifficulty] = useState<AIDifficulty>(AIDifficulty.MEDIUM);
   const [showRulebook, setShowRulebook] = useState(false);
@@ -52,12 +203,46 @@ export function Landing() {
     }
   }, [user?.username]);
 
+  const assetBase = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || '/';
+
   const selectedEditionMeta =
     WORLD_EDITIONS.find((e) => e.id === edition) ?? WORLD_EDITIONS[0];
   const editionBoard = getBoardForEdition(edition);
   const spotlightSpaces = [editionBoard[39], editionBoard[37], editionBoard[24]].filter(
     Boolean
   );
+
+  const GAMEPLAY_SCREENSHOTS = [
+    {
+      src: `${assetBase}screenshots/classic-board.jpg`,
+      title: 'Classic 2.5D Board & Live HUD',
+      alt: 'GREEDSTREET Classic edition 2.5D board gameplay showing player pawns, property tiles, center dice, and live player cards',
+    },
+    {
+      src: `${assetBase}screenshots/india-edition.jpg`,
+      title: 'Vyapar India World Edition',
+      alt: 'GREEDSTREET Vyapar India board edition featuring Indian cities and landmarks across 40 playable tiles',
+    },
+    {
+      src: `${assetBase}screenshots/match-setup.jpg`,
+      title: 'Online, Friend Rooms & Match Setup',
+      alt: 'GREEDSTREET match setup screen with Worldwide Online Multiplayer, Public and Private Friend Rooms, Board Editions, and House Rules',
+    },
+    {
+      src: `${assetBase}screenshots/rulebook-modal.jpg`,
+      title: 'Built-In Searchable Rule Book',
+      alt: 'Built-in searchable GREEDSTREET Rule Book modal displaying setup constants, rent schedules, and Jail mechanics',
+    },
+  ];
+
+  const handleSelectEdition = (nextEdition: BoardEdition) => {
+    setEdition(nextEdition);
+    try {
+      localStorage.setItem('greedstreet_edition', nextEdition);
+    } catch {
+      // ignore
+    }
+  };
 
   const handleQuickMatch = async () => {
     const humanName =
@@ -88,42 +273,46 @@ export function Landing() {
       <GreedStreetBackdrop />
       <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
 
-      <section className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-14 lg:pt-16 lg:pb-20 space-y-12">
-        <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          {/* Left Hero Copy & Clean Material 3 Actions */}
-          <motion.div
-            className="lg:col-span-7 space-y-6"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3 }}
-          >
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-12 lg:pt-14 lg:pb-16 space-y-16">
+        {/* A. Hero Section */}
+        <section aria-labelledby="hero-heading" className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          <div className="lg:col-span-7 space-y-5">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/15 text-emerald-300 text-xs font-semibold tracking-wide">
               <span className="w-2 h-2 rounded-full bg-emerald-400" />
-              GreedStreet • Browser Board Game
+              Free Online Multiplayer Property Trading Board Game
             </div>
 
             <div className="space-y-3">
-              <div className="inline-block bg-gradient-to-b from-red-600 to-red-800 border-4 border-amber-300 outline outline-2 outline-slate-950 px-6 py-2.5 rounded-2xl shadow-2xl transform -rotate-1">
-                <h1 className="font-['Lilita_One',sans-serif] text-4xl sm:text-6xl tracking-[0.08em] text-amber-200 drop-shadow-[0_3px_0_#451a03]">
+              <div className="inline-block bg-gradient-to-b from-red-600 to-red-800 border-4 border-amber-300 outline outline-2 outline-slate-950 px-5 py-2 rounded-2xl shadow-2xl transform -rotate-1">
+                <span className="font-['Lilita_One',sans-serif] text-3xl sm:text-5xl tracking-[0.08em] text-amber-200 drop-shadow-[0_3px_0_#451a03] block leading-none">
                   GREEDSTREET
-                </h1>
+                </span>
               </div>
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-lg text-slate-300 max-w-xl leading-relaxed">
-                Buy iconic properties, negotiate trades, build houses &amp; hotels, and outlast opponents under classic original GreedStreet rules.
+
+              <h1
+                id="hero-heading"
+                className="font-['Lilita_One',sans-serif] text-3xl sm:text-5xl tracking-wide text-white leading-[1.08]"
+              >
+                GREEDSTREET – Build Your Empire.{' '}
+                <span className="text-amber-300">Rule the Streets.</span>
+              </h1>
+
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed">
+                Enter the world of GREEDSTREET, where strategy, negotiation and smart decisions determine who becomes the wealthiest player. Challenge friends, trade properties and build your empire.
               </p>
             </div>
 
             {/* Edition Filter Chips */}
             <div className="space-y-2">
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Board Edition
+                Select Board Edition (7 World Maps)
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {WORLD_EDITIONS.map((ed) => (
                   <button
                     key={ed.id}
                     type="button"
-                    onClick={() => setEdition(ed.id)}
+                    onClick={() => handleSelectEdition(ed.id)}
                     className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                       edition === ed.id
                         ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-sm'
@@ -136,42 +325,37 @@ export function Landing() {
               </div>
             </div>
 
-            {/* Primary Material 3 Pill Buttons */}
+            {/* Primary Calls to Action */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={handleQuickMatch}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-bold shadow-md active:scale-[0.98] transition-all"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                Quick Match vs AI
-              </button>
               <Link
                 to="/play"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/10 hover:bg-white/15 text-white font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold border border-white/15 active:scale-[0.98] transition-all"
+                className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Lilita_One',sans-serif] text-base tracking-wide shadow-lg active:scale-[0.98] transition-all"
               >
-                Play Online / Friends
-                <ArrowRight className="w-4 h-4" />
+                <Play className="w-4 h-4 fill-current" />
+                PLAY NOW
               </Link>
               <button
                 type="button"
+                onClick={handleQuickMatch}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-bold border border-amber-300/45 active:scale-[0.98] transition-all"
+              >
+                Quick Match vs AI
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowRulebook(true)}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-transparent hover:bg-white/10 text-slate-200 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold border border-white/20 active:scale-[0.98] transition-all"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/10 hover:bg-white/15 text-slate-100 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold border border-white/20 active:scale-[0.98] transition-all"
               >
                 <BookOpen className="w-4 h-4 text-amber-300" />
-                Rule Book / How to Play
+                HOW TO PLAY
               </button>
             </div>
-          </motion.div>
+          </div>
 
-          {/* Right: Clean Material 3 Quick-Start Surface */}
-          <motion.div
-            className="lg:col-span-5"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35, delay: 0.05 }}
-          >
-            <div className="gs-surface bg-[#141926]/95 border border-white/15 rounded-[28px] p-5 sm:p-6 shadow-xl space-y-5">
+          {/* Right: Clean Material 3 Quick-Start Surface + Live Preview Artwork */}
+          <div className="lg:col-span-5">
+            <div className="gs-surface bg-[#141926]/95 border border-white/15 rounded-[28px] p-5 sm:p-6 shadow-xl space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-2xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center">
@@ -181,24 +365,35 @@ export function Landing() {
                     <p className="text-sm font-bold text-white leading-tight">
                       {selectedEditionMeta.flag} {selectedEditionMeta.centerTitle}
                     </p>
-                    <p className="text-[11px] text-slate-400">Selected Board</p>
+                    <p className="text-[11px] text-slate-400">Selected Board Edition</p>
                   </div>
                 </div>
                 <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold">
-                  Instant Play
+                  Instant Browser Play
                 </span>
               </div>
 
+              <div className="rounded-2xl overflow-hidden border border-white/15 bg-black/30 aspect-[16/10]">
+                <img
+                  src={`${assetBase}screenshots/classic-board.jpg`}
+                  alt="GREEDSTREET 2.5D browser board preview with dice, owned property cards, and player standings"
+                  width={1280}
+                  height={800}
+                  decoding="async"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+
               {/* Top Landmarks */}
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Featured Properties
+                  Featured Properties ({selectedEditionMeta.label})
                 </p>
                 <div className="grid grid-cols-3 gap-2">
                   {spotlightSpaces.map((sp) => (
                     <div
                       key={sp.name}
-                      className="rounded-2xl bg-black/25 border border-white/10 p-2.5 text-center"
+                      className="rounded-2xl bg-black/25 border border-white/10 p-2 text-center"
                     >
                       <p className="text-[11px] font-semibold text-amber-200 truncate">
                         {sp.name}
@@ -212,16 +407,20 @@ export function Landing() {
               </div>
 
               {/* Name & Bot Difficulty */}
-              <div className="space-y-3 pt-1">
+              <div className="space-y-2.5">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-300 mb-1.5">
-                    Display Name
+                  <label
+                    htmlFor="landing-display-name"
+                    className="block text-[11px] font-semibold text-slate-300 mb-1"
+                  >
+                    Guest Display Name
                   </label>
                   <input
+                    id="landing-display-name"
                     type="text"
                     value={playerNameInput}
                     onChange={(e) => setPlayerNameInput(e.target.value)}
-                    placeholder="Your Name (blank = funny sarcastic name)"
+                    placeholder="Your Name (blank = funny random name)"
                     className="w-full px-4 py-2 rounded-full bg-black/30 border border-white/15 text-white text-xs focus:outline-none focus:border-emerald-400"
                   />
                 </div>
@@ -255,25 +454,337 @@ export function Landing() {
                 </div>
               </div>
             </div>
-          </motion.div>
-        </div>
+          </div>
+        </section>
 
-        {/* Clean 3-Column Feature Cards */}
-        <div className="grid md:grid-cols-3 gap-4">
-          {GAME_MODES.map((mode) => (
-            <div
-              key={mode.title}
-              className="gs-surface bg-[#141926]/90 border border-white/10 rounded-[24px] p-5 space-y-3"
-            >
-              <div className={`w-10 h-10 rounded-2xl border flex items-center justify-center ${mode.accent}`}>
-                <mode.icon className="w-5 h-5" />
-              </div>
-              <h3 className="text-base font-bold text-white">{mode.title}</h3>
-              <p className="text-xs text-slate-300 leading-relaxed">{mode.description}</p>
+        {/* B. About GREEDSTREET */}
+        <section id="about" aria-labelledby="about-heading" className="scroll-mt-24">
+          <div className="gs-surface bg-[#141926]/90 border border-white/15 rounded-[28px] p-6 sm:p-8 space-y-4">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-[11px] font-bold uppercase tracking-wider">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              About GREEDSTREET
             </div>
-          ))}
-        </div>
-      </section>
+            <h2
+              id="about-heading"
+              className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
+            >
+              A Classic Property Trading Strategy Game Built for Instant Browser Play
+            </h2>
+            <div className="grid md:grid-cols-2 gap-5 text-sm text-slate-300 leading-relaxed">
+              <p>
+                <strong>GREEDSTREET</strong> brings tabletop property trading and deal-making directly to your browser. Every match starts on GO with equal starting cash and 40 playable board spaces spanning colored street groups, railroads, utilities, taxes, Chance, Community Chest, and Jail.
+              </p>
+              <p>
+                Victory rewards sharp timing and negotiation: decide when to buy at face value, when to spark a live auction, how to structure fair trades with friends or AI, when to mortgage deeds for cash, and when to develop monopolies with houses and hotels.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* C. Game Features */}
+        <section id="features" aria-labelledby="features-heading" className="scroll-mt-24 space-y-6">
+          <div className="space-y-1.5">
+            <h2
+              id="features-heading"
+              className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
+            >
+              GREEDSTREET Game Features
+            </h2>
+            <p className="text-sm text-slate-300 max-w-2xl">
+              Play online with friends worldwide or challenge intelligent AI opponents — all free inside your browser.
+            </p>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {CORE_FEATURES.map((mode) => (
+              <article
+                key={mode.title}
+                className="gs-surface bg-[#141926]/90 border border-white/15 rounded-[24px] p-5 space-y-3"
+              >
+                <div className={`w-10 h-10 rounded-2xl border flex items-center justify-center ${mode.accent}`}>
+                  <mode.icon className="w-5 h-5" />
+                </div>
+                <h3 className="text-base font-bold text-white">{mode.title}</h3>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{mode.description}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* D. How to Play */}
+        <section id="how-to-play" aria-labelledby="howto-heading" className="scroll-mt-24 space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <h2
+                id="howto-heading"
+                className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
+              >
+                How to Play GREEDSTREET
+              </h2>
+              <p className="text-sm text-slate-300 max-w-2xl">
+                New to property trading board games? Follow these six straightforward steps to start your first match.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowRulebook(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 text-amber-200 text-xs font-bold border border-white/20 transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              Open Full Searchable Rule Book
+            </button>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {HOW_TO_PLAY_STEPS.map((item) => (
+              <div
+                key={item.step}
+                className="gs-surface bg-[#141926]/90 border border-white/15 rounded-[24px] p-5 space-y-2.5"
+              >
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 font-['Fredoka',sans-serif] text-xs font-bold">
+                  Step {item.step}
+                </span>
+                <h3 className="text-base font-bold text-white">{item.title}</h3>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{item.body}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* E. World Editions */}
+        <section id="editions" aria-labelledby="editions-heading" className="scroll-mt-24 space-y-6">
+          <div className="space-y-1.5">
+            <h2
+              id="editions-heading"
+              className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
+            >
+              7 Playable World Board Editions
+            </h2>
+            <p className="text-sm text-slate-300 max-w-2xl">
+              Choose your favorite city map before starting a solo or multiplayer session. Selecting an edition below updates your quick-start board.
+            </p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            {WORLD_EDITIONS.map((ed) => {
+              const boardSpaces = getBoardForEdition(ed.id);
+              const highlight = [boardSpaces[1], boardSpaces[24], boardSpaces[39]]
+                .filter(Boolean)
+                .map((s) => s.name)
+                .join(' • ');
+              const isSelected = edition === ed.id;
+              return (
+                <div
+                  key={ed.id}
+                  className={`gs-surface rounded-[22px] p-4 border flex flex-col justify-between gap-3 transition-colors ${
+                    isSelected
+                      ? 'bg-emerald-950/50 border-emerald-400/70'
+                      : 'bg-[#141926]/90 border-white/15'
+                  }`}
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-['Fredoka',sans-serif] text-base font-bold text-white">
+                        {ed.flag} {ed.label}
+                      </span>
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-amber-200">
+                        {ed.subtitle}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300 leading-relaxed">
+                      {EDITION_DESCRIPTIONS[ed.id]}
+                    </p>
+                    <p className="text-[11px] font-semibold text-emerald-300/95">
+                      Spaces: {highlight}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectEdition(ed.id)}
+                    className={`w-full py-1.5 rounded-full text-xs font-bold border transition-colors ${
+                      isSelected
+                        ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                        : 'bg-white/10 hover:bg-white/20 text-white border-white/15'
+                    }`}
+                  >
+                    {isSelected ? 'Selected Edition ✓' : `Select ${ed.label}`}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* F. Genuine Gameplay Screenshots */}
+        <section id="screenshots" aria-labelledby="screenshots-heading" className="scroll-mt-24 space-y-6">
+          <div className="space-y-1.5">
+            <h2
+              id="screenshots-heading"
+              className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
+            >
+              Gameplay Screenshots
+            </h2>
+            <p className="text-sm text-slate-300 max-w-2xl">
+              Take a closer look at GREEDSTREET’s 2.5D board view, Vyapar India map, multiplayer match lobby, and built-in Rule Book.
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-5">
+            {GAMEPLAY_SCREENSHOTS.map((shot) => (
+              <figure
+                key={shot.title}
+                className="gs-surface bg-[#141926]/90 border border-white/15 rounded-[24px] overflow-hidden shadow-lg"
+              >
+                <div className="aspect-[16/10] bg-black/30 overflow-hidden">
+                  <img
+                    src={shot.src}
+                    alt={shot.alt}
+                    width={1280}
+                    height={800}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <figcaption className="px-4 py-3 text-xs sm:text-sm font-bold text-white flex items-center justify-between gap-2">
+                  <span>{shot.title}</span>
+                  <span className="text-[11px] font-medium text-slate-400">In-Game View</span>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+
+        {/* G. Frequently Asked Questions */}
+        <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-24 space-y-6">
+          <div className="space-y-1.5">
+            <h2
+              id="faq-heading"
+              className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
+            >
+              Frequently Asked Questions
+            </h2>
+            <p className="text-sm text-slate-300 max-w-2xl">
+              Quick answers about playing GREEDSTREET online, inviting friends, game editions, and supported devices.
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-3.5">
+            {FAQ_ITEMS.map((item) => (
+              <details
+                key={item.question}
+                className="gs-surface group bg-[#141926]/90 border border-white/15 rounded-2xl p-4"
+              >
+                <summary className="cursor-pointer list-none flex items-center justify-between gap-3 font-bold text-sm text-white">
+                  <span>{item.question}</span>
+                  <ChevronDown className="w-4 h-4 text-amber-300 shrink-0 transition-transform group-open:rotate-180" />
+                </summary>
+                <p className="mt-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  {item.answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        {/* H. Final Call to Action */}
+        <section aria-labelledby="cta-heading">
+          <div className="gs-surface bg-gradient-to-br from-emerald-950/90 via-[#141926]/95 to-slate-950 border-2 border-emerald-400/40 rounded-[28px] p-7 sm:p-10 text-center space-y-4 shadow-2xl">
+            <Sparkles className="w-8 h-8 text-amber-300 mx-auto" />
+            <h2
+              id="cta-heading"
+              className="font-['Lilita_One',sans-serif] text-3xl sm:text-4xl text-white tracking-wide"
+            >
+              Ready to Build Your Empire?
+            </h2>
+            <p className="text-sm sm:text-base text-slate-300 max-w-xl mx-auto">
+              Gather your friends, make your moves and become the ultimate GREEDSTREET champion.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <Link
+                to="/play"
+                className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Lilita_One',sans-serif] text-lg tracking-wide shadow-xl active:scale-[0.98] transition-all"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                PLAY NOW
+              </Link>
+              <button
+                type="button"
+                onClick={handleQuickMatch}
+                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/15 text-white font-bold text-sm border border-white/20 transition-all"
+              >
+                Instant Match vs AI
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* I. Semantic Footer */}
+        <footer className="gs-surface bg-[#0b1310]/90 border border-white/15 rounded-[24px] p-6 space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-6">
+            <div className="space-y-2 max-w-sm">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-red-500 to-red-700 border border-amber-300 flex items-center justify-center">
+                  <span className="font-['Lilita_One',sans-serif] text-amber-200 text-base">G</span>
+                </div>
+                <span className="font-['Lilita_One',sans-serif] text-lg tracking-wider text-white">
+                  GREEDSTREET
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Free online multiplayer property trading and strategy board game playable across desktop and mobile browsers.
+              </p>
+            </div>
+
+            <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-slate-300">
+              <a href="#hero-heading" className="hover:text-white transition-colors">
+                Home
+              </a>
+              <a href="#about" className="hover:text-white transition-colors">
+                About
+              </a>
+              <a href="#features" className="hover:text-white transition-colors">
+                Features
+              </a>
+              <a href="#how-to-play" className="hover:text-white transition-colors">
+                How to Play
+              </a>
+              <a href="#editions" className="hover:text-white transition-colors">
+                Editions
+              </a>
+              <button
+                type="button"
+                onClick={() => setShowRulebook(true)}
+                className="hover:text-white transition-colors text-left"
+              >
+                Game Rules
+              </button>
+              <a href="#faq" className="hover:text-white transition-colors">
+                FAQ
+              </a>
+              <Link to="/play" className="text-emerald-300 hover:text-emerald-200 transition-colors">
+                Play Now
+              </Link>
+              <Link to="/settings" className="hover:text-white transition-colors">
+                Settings
+              </Link>
+              <a
+                href="https://github.com/mexorb/greedstreet-game"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:text-white transition-colors"
+              >
+                GitHub
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </nav>
+          </div>
+
+          <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+            <p>© {new Date().getFullYear()} GREEDSTREET. All rights reserved.</p>
+            <p>7 World Board Editions • AI &amp; Multiplayer • Hosted on GitHub Pages</p>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }

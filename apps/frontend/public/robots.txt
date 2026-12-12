@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://mexorb.github.io/greedstreet-game/sitemap.xml

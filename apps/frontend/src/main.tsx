@@ -6,6 +6,24 @@ import { Toaster } from '@monopoly/ui-components';
 import App from './App';
 import './styles/globals.css';
 
+// Optional non-blocking Google Analytics 4 loader (active only when VITE_GA4_MEASUREMENT_ID is set)
+const gaMeasurementId = (
+  import.meta as { env?: Record<string, string | undefined> }
+).env?.VITE_GA4_MEASUREMENT_ID?.trim();
+if (gaMeasurementId && typeof document !== 'undefined') {
+  const gaScript = document.createElement('script');
+  gaScript.async = true;
+  gaScript.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(gaMeasurementId)}`;
+  document.head.appendChild(gaScript);
+  const w = window as unknown as { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
+  w.dataLayer = w.dataLayer || [];
+  w.gtag = function gtag(...args: unknown[]) {
+    w.dataLayer?.push(args);
+  };
+  w.gtag('js', new Date());
+  w.gtag('config', gaMeasurementId, { anonymize_ip: true });
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

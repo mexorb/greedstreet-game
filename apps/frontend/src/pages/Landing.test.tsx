@@ -1,0 +1,80 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+vi.mock('lucide-react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('lucide-react')>();
+  return actual;
+});
+
+import { Layout } from '../components/shared/Layout';
+import { Landing } from './Landing';
+import { renderLandingHtml } from '../prerender';
+
+describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
+  it('renders hero, about, features, how-to-play, 7 editions, screenshots, 10 FAQs, CTA, and navigation links', () => {
+    const queryClient = new QueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/']}>
+          <Layout>
+            <Landing />
+          </Layout>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    // Hero H1 & Description
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: /GREEDSTREET – Build Your Empire\. Rule the Streets\./i,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Enter the world of GREEDSTREET, where strategy, negotiation and smart decisions/i)
+    ).toBeInTheDocument();
+
+    // Primary navigation links
+    const primaryNav = screen.getByRole('navigation', { name: /Primary navigation/i });
+    expect(primaryNav).toHaveTextContent(/Home/i);
+    expect(primaryNav).toHaveTextContent(/About/i);
+    expect(primaryNav).toHaveTextContent(/Features/i);
+    expect(primaryNav).toHaveTextContent(/How to Play/i);
+    expect(primaryNav).toHaveTextContent(/Editions/i);
+    expect(primaryNav).toHaveTextContent(/FAQ/i);
+    expect(screen.getAllByRole('link', { name: /PLAY NOW/i }).length).toBeGreaterThanOrEqual(2);
+
+    // All 7 World Editions
+    for (const ed of ['Classic', 'India', 'London', 'Tokyo', 'New York', 'Dubai', 'Paris']) {
+      expect(screen.getAllByText(new RegExp(ed, 'i')).length).toBeGreaterThanOrEqual(1);
+    }
+
+    // Gameplay Screenshots with descriptive alt attributes
+    expect(screen.getByAltText(/GREEDSTREET Classic edition 2\.5D board gameplay/i)).toBeInTheDocument();
+    expect(screen.getByAltText(/GREEDSTREET Vyapar India board edition/i)).toBeInTheDocument();
+    expect(screen.getByAltText(/GREEDSTREET match setup screen/i)).toBeInTheDocument();
+    expect(screen.getByAltText(/Built-in searchable GREEDSTREET Rule Book modal/i)).toBeInTheDocument();
+
+    // All 10 FAQs & Final CTA
+    expect(screen.getByText('What is GREEDSTREET?')).toBeInTheDocument();
+    expect(screen.getByText('Is GREEDSTREET free to play?')).toBeInTheDocument();
+    expect(screen.getByText('How do I learn the game rules?')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: /Ready to Build Your Empire\?/i })
+    ).toBeInTheDocument();
+
+    // Opening How to Play / Rule Book modal works cleanly
+    fireEvent.click(screen.getByRole('button', { name: /^HOW TO PLAY$/i }));
+    expect(screen.getByText(/Official GreedStreet Classic Rules/i)).toBeInTheDocument();
+  });
+
+  it('prerenders full static crawlable HTML with GitHub Pages base path', () => {
+    const html = renderLandingHtml('/greedstreet-game/');
+    expect(html).toContain('GREEDSTREET – Build Your Empire.');
+    expect(html).toContain('href="/greedstreet-game/play"');
+    expect(html).toContain('screenshots/classic-board.jpg');
+    expect(html).toContain('Frequently Asked Questions');
+  });
+});
