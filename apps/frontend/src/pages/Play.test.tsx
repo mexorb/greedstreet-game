@@ -31,8 +31,9 @@ describe('Play Lobby Crash & Join Regression', () => {
 
     expect(screen.getByText(/GREEDSTREET MATCH SETUP/i)).toBeInTheDocument();
 
-    // Open Create Room
+    // Open Create Room (Join Room bar hides while Create Room form is open)
     fireEvent.click(screen.getByRole('button', { name: /Create Room/i }));
+    expect(screen.queryByPlaceholderText(/Room code \(e\.g\./i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Launch Public Room/i }));
 
     await waitFor(() => {

@@ -815,6 +815,7 @@
 .board-pawn-marker {
   position: absolute;
   translate: -50% -50%;
+  transition: left 115ms linear, top 115ms linear, transform 160ms ease-out;
   width: clamp(20px, 2.7vw, 27px);
   height: clamp(20px, 2.7vw, 27px);
   border-radius: 999px;
@@ -854,9 +855,8 @@
   z-index: 4;
   box-shadow:
     0 0 0 3px #facc15,
-    0 0 18px rgba(250, 204, 21, 0.95),
-    0 6px 14px rgba(15, 23, 42, 0.6);
-  animation: tokenBlinkPulse 1.15s ease-in-out infinite;
+    0 0 12px rgba(250, 204, 21, 0.85),
+    0 4px 10px rgba(15, 23, 42, 0.55);
 }
 
 /* 15s Yellow "COLLECT RENT" Floating Popup Beside Visited Property */

@@ -87,6 +87,7 @@ interface GameStore {
   activeTrade: TradeOffer | null;
   showAuctionModal: boolean;
   activeAuction: Auction | null;
+  minimizedAuctionKey: string | null;
   auctionOpenBidding: boolean;
   auctionPassedPlayerIds: UUID[];
   aiTradeStatusMsg: string | null;
@@ -278,6 +279,12 @@ export const useGameStore = create<GameStore>((set, get) => {
           cannotAffordOutright)
     );
 
+    const auctionKey =
+      inAuction && state.activeAuction
+        ? `${state.activeAuction.id}:${openBidding ? 'open' : 'buy'}`
+        : null;
+    const isMinimizedByUser = Boolean(auctionKey && get().minimizedAuctionKey === auctionKey);
+
     set({
       engine,
       gameState: toExtendedState(state),
@@ -285,8 +292,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       isMyTurn: isHumanTurn,
       possibleActions: activePlayer ? getPossibleActions(state, activePlayer) : [],
       lastDiceRoll: state.diceRoll ?? null,
-      showAuctionModal: inAuction ? (openBidding ? true : isHumanTurn) : false,
+      showAuctionModal: inAuction && !isMinimizedByUser ? (openBidding ? true : isHumanTurn) : false,
       activeAuction: state.activeAuction ?? null,
+      minimizedAuctionKey: inAuction ? get().minimizedAuctionKey : null,
       auctionOpenBidding: openBidding,
       auctionPassedPlayerIds: inAuction && isSameAuction ? get().auctionPassedPlayerIds : [],
       showTradeModal: state.phase === GamePhase.TRADING && Boolean(state.activeTrade),
@@ -516,6 +524,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     activeTrade: null,
     showAuctionModal: false,
     activeAuction: null,
+    minimizedAuctionKey: null,
     auctionOpenBidding: false,
     auctionPassedPlayerIds: [],
     aiTradeStatusMsg: null,
@@ -1003,7 +1012,24 @@ export const useGameStore = create<GameStore>((set, get) => {
     setShowPropertyDetail: (show) => set({ showPropertyDetail: show }),
     setShowTradeModal: (show, trade = null) => set({ showTradeModal: show, activeTrade: trade }),
     setShowAuctionModal: (show, auction = null) =>
-      set({ showAuctionModal: show, activeAuction: auction }),
+      set((state) => {
+        if (!show) {
+          const curAuction = state.activeAuction ?? state.gameState?.activeAuction;
+          const isOpen = Boolean(
+            state.auctionOpenBidding || curAuction?.isOpenBidding || (curAuction?.currentBid ?? 0) > 0
+          );
+          return {
+            showAuctionModal: false,
+            activeAuction: auction,
+            minimizedAuctionKey: curAuction ? `${curAuction.id}:${isOpen ? 'open' : 'buy'}` : state.minimizedAuctionKey,
+          };
+        }
+        return {
+          showAuctionModal: true,
+          activeAuction: auction,
+          minimizedAuctionKey: null,
+        };
+      }),
     setDiceRolling: (rolling) => set({ diceRolling: rolling }),
     setLastDiceRoll: (roll) => set({ lastDiceRoll: roll }),
     clearError: () => set({ connectionError: null }),

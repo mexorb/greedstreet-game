@@ -35,12 +35,12 @@ export function playDiceRollSound(muted = false): void {
   }
 
   const hits = [
-    { offset: 0.0, vol: 0.14, woodFreq: 102, carpetFreq: 520 },
-    { offset: 0.038, vol: 0.12, woodFreq: 116, carpetFreq: 600 },
-    { offset: 0.082, vol: 0.13, woodFreq: 95, carpetFreq: 490 },
-    { offset: 0.135, vol: 0.1, woodFreq: 110, carpetFreq: 560 },
-    { offset: 0.195, vol: 0.08, woodFreq: 98, carpetFreq: 480 },
-    { offset: 0.265, vol: 0.055, woodFreq: 92, carpetFreq: 430 },
+    { offset: 0.0, vol: 0.34, woodFreq: 102, carpetFreq: 540 },
+    { offset: 0.038, vol: 0.28, woodFreq: 116, carpetFreq: 620 },
+    { offset: 0.082, vol: 0.3, woodFreq: 95, carpetFreq: 500 },
+    { offset: 0.135, vol: 0.24, woodFreq: 110, carpetFreq: 570 },
+    { offset: 0.195, vol: 0.19, woodFreq: 98, carpetFreq: 490 },
+    { offset: 0.265, vol: 0.14, woodFreq: 92, carpetFreq: 440 },
   ];
 
   hits.forEach(({ offset, vol, woodFreq, carpetFreq }) => {
@@ -100,8 +100,8 @@ export function playMarbleStepSound(stepIndex = 0, muted = false): void {
   osc.frequency.setValueAtTime(baseFreq, now);
   osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.06, now + 0.055);
 
-  gain.gain.setValueAtTime(0.048, now);
-  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+  gain.gain.setValueAtTime(0.16, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
 
   osc.connect(gain);
   gain.connect(ctx.destination);
@@ -124,8 +124,8 @@ export function playCashChimeSound(muted = false): void {
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now + idx * 0.09);
-    gain.gain.setValueAtTime(0.055, now + idx * 0.09);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.24);
+    gain.gain.setValueAtTime(0.22, now + idx * 0.09);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.26);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now + idx * 0.09);
@@ -148,8 +148,8 @@ export function playPropertyPurchasedSound(muted = false): void {
     const gain = ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, now + idx * 0.07);
-    gain.gain.setValueAtTime(0.052, now + idx * 0.07);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.28);
+    gain.gain.setValueAtTime(0.21, now + idx * 0.07);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.3);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now + idx * 0.07);
@@ -173,8 +173,8 @@ export function playAuctionBidSound(muted = false): void {
   gavel.type = 'sine';
   gavel.frequency.setValueAtTime(210, now);
   gavel.frequency.exponentialRampToValueAtTime(95, now + 0.09);
-  gGain.gain.setValueAtTime(0.09, now);
-  gGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+  gGain.gain.setValueAtTime(0.26, now);
+  gGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
   gavel.connect(gGain);
   gGain.connect(ctx.destination);
   gavel.start(now);
@@ -185,8 +185,8 @@ export function playAuctionBidSound(muted = false): void {
   const bGain = ctx.createGain();
   bell.type = 'sine';
   bell.frequency.setValueAtTime(698.46, now + 0.03); // F5
-  bGain.gain.setValueAtTime(0.038, now + 0.03);
-  bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+  bGain.gain.setValueAtTime(0.16, now + 0.03);
+  bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
   bell.connect(bGain);
   bGain.connect(ctx.destination);
   bell.start(now + 0.03);
@@ -208,8 +208,8 @@ export function playAuctionWonSound(muted = false): void {
     osc.type = 'sine';
     osc.frequency.setValueAtTime(195, now + offset);
     osc.frequency.exponentialRampToValueAtTime(88, now + offset + 0.08);
-    gain.gain.setValueAtTime(0.08, now + offset);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.1);
+    gain.gain.setValueAtTime(0.25, now + offset);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.11);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now + offset);
@@ -221,8 +221,8 @@ export function playAuctionWonSound(muted = false): void {
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now + 0.18 + idx * 0.08);
-    gain.gain.setValueAtTime(0.048, now + 0.18 + idx * 0.08);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18 + idx * 0.08 + 0.28);
+    gain.gain.setValueAtTime(0.19, now + 0.18 + idx * 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18 + idx * 0.08 + 0.3);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now + 0.18 + idx * 0.08);
@@ -265,16 +265,16 @@ export function playPropertyNoteSound(muted = false): void {
     whiteNoise.start(now + startOffset);
   };
 
-  createPaperBurst(0, 0.18, 1100, 0.08);
-  createPaperBurst(0.1, 0.15, 1400, 0.055);
+  createPaperBurst(0, 0.18, 1100, 0.22);
+  createPaperBurst(0.1, 0.15, 1400, 0.16);
 
   [196, 293.66, 392].forEach((freq, idx) => {
     const osc = ctx.createOscillator();
     const oscGain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now + idx * 0.06);
-    oscGain.gain.setValueAtTime(0.042, now + idx * 0.06);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.26);
+    oscGain.gain.setValueAtTime(0.16, now + idx * 0.06);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.28);
 
     osc.connect(oscGain);
     oscGain.connect(ctx.destination);
@@ -299,8 +299,8 @@ export function playChanceCardSound(muted = false): void {
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now + idx * 0.065);
-    gain.gain.setValueAtTime(0.05, now + idx * 0.065);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.065 + 0.24);
+    gain.gain.setValueAtTime(0.2, now + idx * 0.065);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.065 + 0.25);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now + idx * 0.065);
@@ -322,7 +322,7 @@ export function playTaxSound(muted = false): void {
   thudOsc.type = 'sine';
   thudOsc.frequency.setValueAtTime(125, now);
   thudOsc.frequency.exponentialRampToValueAtTime(55, now + 0.14);
-  thudGain.gain.setValueAtTime(0.095, now);
+  thudGain.gain.setValueAtTime(0.28, now);
   thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
   thudOsc.connect(thudGain);
   thudGain.connect(ctx.destination);
@@ -334,8 +334,8 @@ export function playTaxSound(muted = false): void {
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now + 0.08 + idx * 0.09);
-    gain.gain.setValueAtTime(0.052, now + 0.08 + idx * 0.09);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08 + idx * 0.09 + 0.22);
+    gain.gain.setValueAtTime(0.19, now + 0.08 + idx * 0.09);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08 + idx * 0.09 + 0.23);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now + 0.08 + idx * 0.09);
@@ -360,7 +360,7 @@ export function playChatMessageSound(muted = false): void {
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now + offset);
-    gain.gain.setValueAtTime(0.045, now + offset);
+    gain.gain.setValueAtTime(0.19, now + offset);
     gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -379,14 +379,14 @@ export function playTurnStartSound(muted = false): void {
 
   const now = ctx.currentTime;
   [
-    { freq: 440.0, offset: 0, dur: 0.12 },
-    { freq: 587.33, offset: 0.08, dur: 0.18 },
+    { freq: 523.25, offset: 0, dur: 0.14 },
+    { freq: 659.25, offset: 0.08, dur: 0.2 },
   ].forEach(({ freq, offset, dur }) => {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
+    osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, now + offset);
-    gain.gain.setValueAtTime(0.042, now + offset);
+    gain.gain.setValueAtTime(0.28, now + offset);
     gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
     osc.connect(gain);
     gain.connect(ctx.destination);

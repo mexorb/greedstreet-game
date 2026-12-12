@@ -677,11 +677,24 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     useGameStore.getState().applyRemoteGameState(staleBidState);
     expect(useGameStore.getState().activeAuction?.currentBid).toBe(80);
 
+    // Minimizing an active auction keeps it closed across subsequent bids until manually reopened
+    useGameStore.getState().setShowAuctionModal(false, openBidState.activeAuction);
+    expect(useGameStore.getState().showAuctionModal).toBe(false);
+    const higherBidState = {
+      ...openBidState,
+      activeAuction: { ...openBidState.activeAuction, currentBid: 95, currentBidderId: p2.id },
+    };
+    useGameStore.getState().applyRemoteGameState(higherBidState);
+    expect(useGameStore.getState().activeAuction?.currentBid).toBe(95);
+    expect(useGameStore.getState().showAuctionModal).toBe(false);
+    useGameStore.getState().setShowAuctionModal(true, higherBidState.activeAuction);
+    expect(useGameStore.getState().showAuctionModal).toBe(true);
+
     // Finalize auction -> winner recorded cleanly and money deducted
     await useGameStore.getState().passAuction(true);
     const afterWin = useGameStore.getState().gameState!;
-    expect(afterWin.lastAuctionResult?.winnerName).toBe(p1.name);
-    expect(afterWin.lastAuctionResult?.amount).toBe(80);
-    expect(afterWin.players[0].money).toBe(1420);
+    expect(afterWin.lastAuctionResult?.winnerName).toBe(p2.name);
+    expect(afterWin.lastAuctionResult?.amount).toBe(95);
+    expect(afterWin.players[1].money).toBe(1405);
   });
 });

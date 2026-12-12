@@ -1372,7 +1372,7 @@ export function Play() {
               </div>
             )}
 
-            {!roomCode ? (
+            {!roomCode && !showCreateRoom ? (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -1514,7 +1514,7 @@ export function Play() {
                   </div>
                 )}
               </div>
-            ) : (
+            ) : roomCode ? (
               <div className="space-y-2.5 bg-black/25 border border-white/15 rounded-2xl p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-white flex items-center gap-1.5">
@@ -1631,7 +1631,7 @@ export function Play() {
                   Share the link for Private/Public rooms, or click Quick Online Match to play worldwide. Game auto-starts when all joined players are Ready.
                 </p>
               </div>
-            )}
+            ) : null}
           </section>
 
           <section className="backdrop-blur-sm bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-2xl">
@@ -1986,7 +1986,7 @@ export function Play() {
               )}
 
               <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
-                <span className="text-xs font-semibold text-slate-200">Auction on Decline</span>
+                <span className="text-xs font-semibold text-slate-200">Live Auction on Decline</span>
                 <input
                   type="checkbox"
                   checked={auctionOnDecline}

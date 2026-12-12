@@ -1300,20 +1300,7 @@ export function Game() {
             style={{ backgroundColor: player.color }}
           />
           <div className="relative z-10 flex items-center gap-2.5 pl-1">
-            <motion.div
-              className="relative flex-shrink-0 origin-bottom"
-              animate={
-                rentPopPlayerId === player.id
-                  ? {
-                      scaleX: [1, 0.78, 1.32, 0.9, 1.08, 1],
-                      scaleY: [1, 1.42, 0.72, 1.2, 0.94, 1],
-                      y: [0, -14, 4, -8, 2, 0],
-                      rotate: [0, -8, 9, -4, 2, 0],
-                    }
-                  : { scaleX: 1, scaleY: 1, y: 0, rotate: 0 }
-              }
-              transition={{ duration: 0.85, ease: 'easeOut' }}
-            >
+            <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
               {player.avatarUrl ? (
                 <img
                   src={player.avatarUrl}
@@ -1324,19 +1311,14 @@ export function Game() {
                 <PlayerAvatar index={themeIdx} isAI={player.isAI} size={40} />
               )}
               {rentPopPlayerId === player.id && (
-                <motion.span
-                  initial={{ opacity: 0, scale: 0.5, y: 4 }}
-                  animate={{ opacity: [0, 1, 1, 0], scale: [0.6, 1.2, 1], y: -16 }}
-                  transition={{ duration: 0.85 }}
-                  className="absolute -top-3 -left-2 z-20 px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black shadow-lg border border-white"
-                >
+                <span className="absolute -top-3 -left-2 z-20 px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black shadow-lg border border-white">
                   💧💰
-                </motion.span>
+                </span>
               )}
               {isActive && (
-                <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-lime-400 border-2 border-slate-950 shadow-[0_0_8px_#a3e635] animate-pulse" />
+                <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-lime-400 border-2 border-slate-950" />
               )}
-            </motion.div>
+            </div>
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-1">
@@ -1408,20 +1390,7 @@ export function Game() {
         <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
 
         <div className="relative z-10 flex items-center gap-2.5">
-          <motion.div
-            className="relative flex-shrink-0 origin-bottom"
-            animate={
-              rentPopPlayerId === player.id
-                ? {
-                    scaleX: [1, 0.78, 1.32, 0.9, 1.08, 1],
-                    scaleY: [1, 1.42, 0.72, 1.2, 0.94, 1],
-                    y: [0, -14, 4, -8, 2, 0],
-                    rotate: [0, -8, 9, -4, 2, 0],
-                  }
-                : { scaleX: 1, scaleY: 1, y: 0, rotate: 0 }
-            }
-            transition={{ duration: 0.85, ease: 'easeOut' }}
-          >
+          <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
             {player.avatarUrl ? (
               <img
                 src={player.avatarUrl}
@@ -1432,9 +1401,9 @@ export function Game() {
               <PlayerAvatar index={themeIdx} isAI={player.isAI} size={42} />
             )}
             {isActive && (
-              <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-lime-400 border-2 border-slate-950 shadow-[0_0_8px_#a3e635] animate-pulse" />
+              <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-lime-400 border-2 border-slate-950" />
             )}
-          </motion.div>
+          </div>
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-1">
@@ -1610,9 +1579,9 @@ export function Game() {
 
             {/* Live Feed & Player Chat Switcher */}
             <div
-              className={`order-5 lg:order-none pb-16 lg:pb-2.5 mb-0 backdrop-blur-sm rounded-2xl p-2.5 transition-colors ${uiProfile === 'monopoly-modern'
-                ? 'bg-white/18 border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_10px_28px_rgba(15,23,42,0.22)]'
-                : 'bg-gradient-to-br from-indigo-950/70 to-slate-900/80 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_24px_rgba(0,0,0,0.35)]'
+              className={`order-5 lg:order-none pb-16 lg:pb-2.5 mb-0 rounded-2xl p-2.5 transition-colors ${uiProfile === 'monopoly-modern'
+                ? 'bg-slate-900/75 border border-white/30 shadow-lg'
+                : 'bg-gradient-to-br from-indigo-950/90 to-slate-900/95 border border-white/20 shadow-lg'
                 }`}
             >
               <div className="flex items-center justify-between gap-1 mb-2">
@@ -1626,7 +1595,7 @@ export function Game() {
                         : 'text-slate-200 hover:text-white'
                     }`}
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     Live Feed
                   </button>
                   <button
@@ -1854,7 +1823,7 @@ export function Game() {
                           currentSpace.type === 'utility')
                       ))))
               }
-              inspectPropertyLabel={auctionOpenBidding && (activeAuction || gameState.activeAuction) ? 'AUCTION' : 'CHECK'}
+              inspectPropertyLabel={auctionOpenBidding && (activeAuction || gameState.activeAuction) ? 'LIVE AUCTION' : 'BUY / PASS'}
               isMyTurn={isMyTurn}
               boardNotification={boardNotification}
               activeRentAlert={activeRentAlert}
@@ -1942,8 +1911,8 @@ export function Game() {
               </button>
             </div>
 
-            {/* Colored Table Actions with Funky Font & Fast Translucent Glass */}
-            <div className="hidden lg:flex flex-col gap-2.5 backdrop-blur-sm bg-white/18 border border-white/40 rounded-3xl p-3.5 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.6),0_14px_34px_rgba(15,23,42,0.28)]">
+            {/* Colored Table Actions with Crisp Lightweight Surface */}
+            <div className="hidden lg:flex flex-col gap-2.5 bg-slate-900/80 border border-white/30 rounded-3xl p-3.5 shadow-xl">
               <span className="font-['Lilita_One',sans-serif] text-xs tracking-[0.14em] bg-gradient-to-b from-yellow-200 via-amber-300 to-orange-400 bg-clip-text text-transparent text-center drop-shadow-[0_1px_1px_rgba(15,23,42,0.7)]">
                 TABLE ACTIONS
               </span>
@@ -1983,7 +1952,7 @@ export function Game() {
                   <ArrowLeftRight className="w-4 h-4" />
                   <span>{activeTrade ? 'ACTIVE TRADES' : 'TRADE'}</span>
                   {activeTrade && (
-                    <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black border border-white/60 animate-pulse">
+                    <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black border border-white/60">
                       1
                     </span>
                   )}
@@ -2065,11 +2034,11 @@ export function Game() {
               )}
             </div>
 
-            {/* Monopoly Title-Deed OWNED CARDS (Profile-Aware: Monopoly Luxe vs Retro Tabletop) */}
+            {/* GREEDSTREET Title-Deed OWNED CARDS (Lightweight High-FPS Cards) */}
             <div
-              className={`backdrop-blur-sm rounded-2xl p-3 transition-colors ${uiProfile === 'monopoly-modern'
-                ? 'bg-white/18 border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_12px_30px_rgba(15,23,42,0.25)]'
-                : 'bg-white/10 border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_12px_30px_rgba(0,0,0,0.35)]'
+              className={`rounded-2xl p-3 transition-colors ${uiProfile === 'monopoly-modern'
+                ? 'bg-slate-900/75 border border-white/30 shadow-lg'
+                : 'bg-slate-900/85 border border-white/25 shadow-lg'
                 }`}
             >
               <div className="flex items-center justify-between border-b border-white/20 pb-2 mb-2.5">
@@ -2148,14 +2117,11 @@ export function Game() {
 
                         if (uiProfile !== 'classic') {
                           return (
-                            <motion.button
+                            <button
                               key={prop.id}
                               type="button"
-                              whileHover={{ scale: 1.02, y: -1 }}
-                              whileTap={{ scale: 0.98 }}
-                              transition={{ duration: 0.18 }}
                               onClick={() => handlePropertyClick(prop)}
-                              className={`w-full rounded-xl overflow-hidden text-left border-2 transition-all shadow-md ${isSelected
+                              className={`w-full rounded-xl overflow-hidden text-left border-2 transition-transform duration-150 hover:scale-[1.015] active:scale-[0.98] shadow-md ${isSelected
                                 ? 'border-amber-300 ring-2 ring-amber-300/70'
                                 : 'border-slate-950/85'
                                 } ${prop.isMortgaged ? 'opacity-65 grayscale' : ''}`}
@@ -2202,20 +2168,17 @@ export function Game() {
                                   </div>
                                 )}
                               </div>
-                            </motion.button>
+                            </button>
                           );
                         }
 
                         return (
-                          <motion.button
+                          <button
                             key={prop.id}
                             type="button"
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ rotateY: 180 }}
-                            transition={{ duration: 0.25 }}
                             onClick={() => handlePropertyClick(prop)}
                             style={{ backgroundColor: cardColor }}
-                            className={`relative overflow-hidden w-full rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-left border transition-all shadow-md ${isSelected
+                            className={`relative overflow-hidden w-full rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-left border transition-transform duration-150 hover:scale-[1.015] active:scale-[0.98] shadow-md ${isSelected
                               ? 'border-white ring-2 ring-amber-300'
                               : 'border-white/40'
                               } ${useDarkText ? 'text-slate-950' : 'text-white'} ${prop.isMortgaged ? 'opacity-60 grayscale' : ''
@@ -2258,7 +2221,7 @@ export function Game() {
                                 </div>
                               )}
                             </div>
-                          </motion.button>
+                          </button>
                         );
                       })}
                   </div>
@@ -2271,7 +2234,7 @@ export function Game() {
 
       {/* Mobile Bottom Colored Table Actions (< lg, safe-area aware) */}
       <div className="fixed bottom-2 inset-x-2 z-30 lg:hidden pb-[env(safe-area-inset-bottom)]">
-        <div className="backdrop-blur-sm bg-slate-900/80 border border-white/30 rounded-full px-3 py-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_10px_28px_rgba(0,0,0,0.4)] flex items-center justify-center gap-2.5">
+        <div className="bg-slate-900/95 border border-white/30 rounded-full px-3 py-1.5 shadow-xl flex items-center justify-center gap-2.5">
           <button
             type="button"
             onClick={() => setShowEmoteBar((v) => !v)}

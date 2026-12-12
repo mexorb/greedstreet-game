@@ -108,14 +108,14 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
             ? `Live Auction: ${auctionProperty?.name ?? 'Property'}`
             : auctionProperty
               ? `Available: ${auctionProperty.name}`
-              : 'Property Auction'
+              : 'Live Auction'
         }
       >
         <div className="space-y-4">
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px] font-extrabold">
               <span className="text-slate-300 uppercase tracking-wider">
-                {auctionOpenBidding ? 'Bidding War Active!' : 'Decision Timer'}
+                {auctionOpenBidding ? 'Live Auction Active' : 'Purchase Decision'}
               </span>
               <span className={turnSecondsLeft <= 7 ? 'text-rose-400 animate-pulse' : 'text-amber-300'}>
                 {turnSecondsLeft}s left

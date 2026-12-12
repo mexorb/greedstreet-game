@@ -423,7 +423,7 @@ interface BoardTileProps {
   highlighted: boolean;
   isStanding: boolean;
   boardTheme: BoardThemeId;
-  onClick: () => void;
+  onSelect: (property: Property) => void;
 }
 
 const BoardTile: React.FC<BoardTileProps> = React.memo(({
@@ -433,8 +433,8 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
   freeParkingJackpot,
   highlighted,
   isStanding,
-  boardTheme,
-  onClick,
+  boardTheme: _boardTheme,
+  onSelect,
 }) => {
   const owner = property.ownerId
     ? allPlayers.find((p) => p.id === property.ownerId)
@@ -447,7 +447,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
     return (
       <button
         type="button"
-        onClick={onClick}
+        onClick={() => onSelect(property)}
         className={`monopoly-tile is-corner corner-${pos} ${highlighted ? 'is-highlighted' : ''} ${isStanding ? 'is-standing' : ''
           }`}
       >
@@ -496,7 +496,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={() => onSelect(property)}
       className={`monopoly-tile edge-${edge} ${property.isMortgaged ? 'is-mortgaged' : ''} ${highlighted ? 'is-highlighted' : ''
         } ${isStanding ? 'is-standing' : ''}`}
     >
@@ -509,38 +509,18 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
               title={property.houses === 5 ? 'Hotel / Motel' : `${property.houses} House(s)`}
             >
               {property.houses === 5 ? (
-                <motion.span
-                  key={`hotel-${property.id}`}
-                  className="building-pop-wobble inline-flex items-center justify-center"
-                  initial={{ scale: 0.2, y: -14, rotate: -14 }}
-                  animate={{
-                    scale: [0.3, 1.4, 0.88, 1.12, 1],
-                    y: [-14, 0, -4, 0],
-                    rotate: [-14, 12, -8, 4, 0],
-                  }}
-                  transition={{ duration: 0.62, ease: 'easeOut' }}
-                >
+                <span className="inline-flex items-center justify-center">
                   <MiniHotel3D size={16} />
-                </motion.span>
+                </span>
               ) : (
-                <motion.span
-                  key={`houses-${property.id}-${property.houses}`}
-                  className="building-pop-wobble tile-house-row"
-                  initial={{ scale: 0.2, y: -12, rotate: -10 }}
-                  animate={{
-                    scale: [0.35, 1.32, 0.9, 1.08, 1],
-                    y: [-12, 0, -4, 0],
-                    rotate: [-10, 8, -5, 2, 0],
-                  }}
-                  transition={{ duration: 0.52, ease: 'easeOut' }}
-                >
+                <span className="tile-house-row">
                   {Array.from({ length: property.houses }, (_, idx) => (
                     <MiniHouse3D
                       key={idx}
                       size={property.houses >= 4 ? 10 : property.houses === 3 ? 12 : 13}
                     />
                   ))}
-                </motion.span>
+                </span>
               )}
             </div>
           )}
@@ -624,7 +604,8 @@ export const Board: React.FC<BoardProps> = React.memo(({
     [gameState.board]
   );
 
-  const handleTileClick = (property: Property) => {
+  const tileClickRef = React.useRef<(property: Property) => void>(() => {});
+  tileClickRef.current = (property: Property) => {
     const lower = property.name.toLowerCase();
     if (lower.includes('community chest')) {
       setFlippedDeck(flippedDeck === 'communityChest' ? null : 'communityChest');
@@ -644,6 +625,9 @@ export const Board: React.FC<BoardProps> = React.memo(({
     }
     onPropertyClick?.(property);
   };
+  const stableTileSelect = React.useCallback((property: Property) => {
+    tileClickRef.current(property);
+  }, []);
 
   const activeDeckCard =
     flippedDeck === 'chance'
@@ -766,22 +750,13 @@ export const Board: React.FC<BoardProps> = React.memo(({
               </div>
             )}
 
-            {/* Floating +$200 Cash Effects */}
-            <AnimatePresence>
-              {floatingCashEvents.map((ev) => (
-                <motion.div
-                  key={ev.id}
-                  className="floating-cash-burst"
-                  initial={{ opacity: 0, y: 12, scale: 0.7 }}
-                  animate={{ opacity: 1, y: -26, scale: 1.15 }}
-                  exit={{ opacity: 0, y: -48, scale: 0.95 }}
-                  transition={{ duration: 1.1, ease: 'easeOut' }}
-                >
-                  <Sparkles size={13} />
-                  <span>{ev.text}</span>
-                </motion.div>
-              ))}
-            </AnimatePresence>
+            {/* Floating Cash Effects (lightweight CSS pill) */}
+            {floatingCashEvents.map((ev) => (
+              <div key={ev.id} className="floating-cash-burst">
+                <Sparkles size={13} />
+                <span>{ev.text}</span>
+              </div>
+            ))}
           </div>
 
           {/* Bottom-Right Tilted Orange Chance Card (Logo + Name) */}
@@ -799,21 +774,12 @@ export const Board: React.FC<BoardProps> = React.memo(({
             </div>
           </button>
 
-          {/* Smooth Non-Blocking Event Notification Pill for All Players */}
-          <AnimatePresence>
-            {boardNotification && (
-              <motion.div
-                key={boardNotification.id}
-                className={`board-event-toast is-${boardNotification.tone}`}
-                initial={{ opacity: 0, y: -14, scale: 0.92 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -10, scale: 0.95 }}
-                transition={{ duration: 0.28, ease: 'easeOut' }}
-              >
-                <span>{boardNotification.text}</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {/* Non-Blocking Event Notification Pill for All Players */}
+          {boardNotification && (
+            <div key={boardNotification.id} className={`board-event-toast is-${boardNotification.tone}`}>
+              <span>{boardNotification.text}</span>
+            </div>
+          )}
 
           {/* In-Place Overturning Card (at Chest top-left, Chance bottom-right, or Tax top-right) */}
           <AnimatePresence>
@@ -897,7 +863,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
                 highlighted={highlightedProperties.includes(property.id)}
                 isStanding={isStanding}
                 boardTheme={boardTheme}
-                onClick={() => handleTileClick(property)}
+                onSelect={stableTileSelect}
               />
             </div>
           );
@@ -925,22 +891,15 @@ export const Board: React.FC<BoardProps> = React.memo(({
               const textColor = getContrastTextColor(player.color);
 
               return (
-                <motion.div
+                <div
                   key={player.id}
                   className={`board-pawn-marker ${isActive ? 'is-active' : ''}`}
                   style={{
-                    backgroundColor: player.color,
-                    color: textColor,
-                  }}
-                  animate={{
                     left: `${xPct}%`,
                     top: `${yPct}%`,
-                    scale: isActive ? 1.14 : 1,
-                  }}
-                  transition={{
-                    left: { type: 'spring', stiffness: 380, damping: 28, mass: 0.7 },
-                    top: { type: 'spring', stiffness: 380, damping: 28, mass: 0.7 },
-                    scale: { type: 'spring', stiffness: 420, damping: 24 },
+                    transform: isActive ? 'scale(1.14)' : 'scale(1)',
+                    backgroundColor: player.color,
+                    color: textColor,
                   }}
                   title={`${player.name} • ${formatMoney(player.money)}${player.inJail ? ' (In Jail)' : ''}`}
                 >
@@ -957,22 +916,14 @@ export const Board: React.FC<BoardProps> = React.memo(({
                     </span>
                   )}
                   {activeEmotes?.[player.id] && (
-                    <motion.span
+                    <span
                       key={activeEmotes[player.id].ts}
-                      initial={{ opacity: 0, scale: 0.4, y: 6 }}
-                      animate={{
-                        opacity: 1,
-                        scale: [0.4, 1.38, 1.15],
-                        y: [6, -24, -20],
-                        rotate: [-10, 10, 0],
-                      }}
-                      transition={{ duration: 0.45, ease: 'easeOut' }}
                       className="absolute -top-4 left-1/2 -translate-x-1/2 z-30 px-1.5 py-0.5 rounded-full bg-white text-sm shadow-lg border border-slate-900 pointer-events-none"
                     >
                       {activeEmotes[player.id].emoji}
-                    </motion.span>
+                    </span>
                   )}
-                </motion.div>
+                </div>
               );
             })}
         </div>
