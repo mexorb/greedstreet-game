@@ -212,8 +212,8 @@ function getTokenBoardPercent(
     xPct = slotPct(10 - pos);
     yPct = cornerHigh;
   } else if (pos === 10) {
-    xPct = inJail ? cornerLow + 1.2 : cornerLow - 1.6;
-    yPct = inJail ? cornerHigh - 1.2 : cornerHigh + 1.8;
+    xPct = inJail ? cornerLow + 1.65 : cornerLow - 1.7;
+    yPct = inJail ? cornerHigh - 2.0 : cornerHigh + 1.85;
   } else if (pos > 10 && pos < 20) {
     xPct = cornerLow;
     yPct = slotPct(20 - pos);
@@ -460,10 +460,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
           <div className="corner-content corner-jail">
             <span className="jail-side-label">JUST</span>
             <div className="jail-box">
-              <JailCartoonSVG size={36} />
-              <span className="relative z-10 text-[7px] font-black bg-amber-200/90 px-1 rounded border border-slate-950 leading-tight -mt-1">
-                IN JAIL
-              </span>
+              <JailCartoonSVG size={38} />
             </div>
             <span className="jail-visiting">VISITING</span>
           </div>
@@ -889,7 +886,9 @@ export const Board: React.FC<BoardProps> = React.memo(({
               return (
                 <div
                   key={player.id}
-                  className={`board-pawn-marker ${isActive ? 'is-active' : ''}`}
+                  className={`board-pawn-marker ${isActive ? 'is-active' : ''} ${
+                    player.inJail ? 'is-in-jail' : ''
+                  }`}
                   style={{
                     left: `${xPct}%`,
                     top: `${yPct}%`,
@@ -922,19 +921,36 @@ export const Board: React.FC<BoardProps> = React.memo(({
                 </div>
               );
             })}
+          {gameState.players.some((p) => !p.isBankrupt && p.inJail) && (
+            <div className="board-jail-bars-front" aria-hidden="true" />
+          )}
         </div>
 
         {/* 15s Yellow "COLLECT RENT" Popup Beside the Visited Property */}
         {activeRentAlert && (() => {
-          const { xPct, yPct } = getTokenBoardPercent(
-            activeRentAlert.boardPosition,
-            false,
-            0,
-            1
-          );
-          // Offset inward toward the center felt so it sits right beside the property without clipping
-          const inwardX = xPct > 75 ? xPct - 15 : xPct < 25 ? xPct + 15 : xPct;
-          const inwardY = yPct > 75 ? yPct - 11 : yPct < 25 ? yPct + 11 : yPct;
+          const pos = activeRentAlert.boardPosition;
+          const { xPct, yPct } = getTokenBoardPercent(pos, false, 0, 1);
+          const pointerDir =
+            pos >= 0 && pos <= 10
+              ? 'bottom'
+              : pos > 10 && pos < 20
+                ? 'left'
+                : pos >= 20 && pos <= 30
+                  ? 'top'
+                  : 'right';
+
+          const inwardX =
+            pointerDir === 'left'
+              ? 20.5
+              : pointerDir === 'right'
+                ? 79.5
+                : Math.min(82, Math.max(18, xPct));
+          const inwardY =
+            pointerDir === 'bottom'
+              ? 81.5
+              : pointerDir === 'top'
+                ? 18.5
+                : Math.min(85, Math.max(15, yPct));
 
           return (
             <button
@@ -945,9 +961,9 @@ export const Board: React.FC<BoardProps> = React.memo(({
                 if (canCollectRent) onDismissRentAlert?.();
               }}
               style={{ left: `${inwardX}%`, top: `${inwardY}%` }}
-              className={`board-rent-popup ${activeRentAlert.isExpiring ? 'is-expiring' : ''} ${
-                !canCollectRent ? 'is-locked' : ''
-              }`}
+              className={`board-rent-popup is-dir-${pointerDir} ${
+                activeRentAlert.isExpiring ? 'is-expiring' : ''
+              } ${!canCollectRent ? 'is-locked' : ''}`}
               title={
                 canCollectRent
                   ? 'Click to collect rent'

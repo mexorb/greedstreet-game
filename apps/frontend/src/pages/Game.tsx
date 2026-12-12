@@ -55,7 +55,8 @@ import {
 import { AuctionModal } from '../components/game/AuctionModal';
 import { TradeCenterModal } from '../components/game/TradeModals';
 import type { AISpeedMode } from './Settings';
-import { formatMoney, PropertyGroup } from '@monopoly/shared';
+import { formatMoney, PropertyGroup, WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
+import { pickFunnyPlayerName } from '../services/localAI';
 import {
   playDiceRollSound,
   playMarbleStepSound,
@@ -225,6 +226,12 @@ export function Game() {
     () => localStorage.getItem('greedstreet_autoflip') !== 'false'
   );
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(() => getStoredAvatar());
+  const [prefPlayerName, setPrefPlayerName] = useState<string>(
+    () => localStorage.getItem('greedstreet_player_name') || ''
+  );
+  const [defaultEdition, setDefaultEdition] = useState<BoardEdition>(
+    () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'classic'
+  );
   const [activeEmotes, setActiveEmotes] = useState<Record<string, { emoji: string; ts: number }>>({});
   const [rentPopPlayerId, setRentPopPlayerId] = useState<string | null>(null);
   const [showEmoteBar, setShowEmoteBar] = useState(false);
@@ -1066,11 +1073,17 @@ export function Game() {
 
     // Dynamic sarcastic/funny AI chat responses (when AI players are in the match)
     if (gameState && (!roomCode || isLocalRoomHost(roomCode))) {
+      const latestLog = gameState.moveLog[gameState.moveLog.length - 1];
+      const latestSummary =
+        latestLog?.data && typeof (latestLog.data as Record<string, unknown>).summary === 'string'
+          ? String((latestLog.data as Record<string, unknown>).summary)
+          : undefined;
       const replies = generateAIChatReplies(
         trimmed,
         gameState.players,
         senderPlayer.name,
-        chatMessages.slice(-6)
+        chatMessages.slice(-6),
+        latestSummary
       );
       for (const reply of replies) {
         setTimeout(() => {
@@ -1297,12 +1310,23 @@ export function Game() {
   const iphoneGlassBtn =
     'bg-white/15 hover:bg-white/25 active:scale-[0.98] border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_6px_14px_rgba(0,0,0,0.22)] transition-transform';
 
-  const PLAYER_PILL_THEMES = [
-    'bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-700 text-white',
-    'bg-gradient-to-br from-slate-100 via-slate-300 to-slate-400 text-slate-950',
-    'bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-700 text-white',
-    'bg-gradient-to-br from-rose-400 via-pink-500 to-red-700 text-white',
-  ];
+  const hexToRgba = (hex: string, alpha: number): string => {
+    const clean = (hex || '#38bdf8').replace('#', '');
+    if (clean.length !== 6) return `rgba(56, 189, 248, ${alpha})`;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  };
+
+  const isLightHex = (hex: string): boolean => {
+    const clean = (hex || '#38bdf8').replace('#', '');
+    if (clean.length !== 6) return false;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.68;
+  };
 
   const renderPlayerCard = (player: typeof currentPlayer, themeIdx: number) => {
     const isActive = player.id === currentPlayerId;
@@ -1310,31 +1334,17 @@ export function Game() {
     const ownedGroups = Array.from(
       new Set(ownedProps.map((p) => p.group).filter(Boolean))
     ) as PropertyGroup[];
-    const pillTheme = PLAYER_PILL_THEMES[themeIdx % PLAYER_PILL_THEMES.length];
     const timerPct = Math.max(0, Math.min(100, (turnSecondsLeft / timerMaxSeconds) * 100));
     const isModernProfile = uiProfile !== 'classic';
+    const useDarkInk = isLightHex(player.color);
 
     if (isModernProfile) {
-      const activeBoxClass =
-        uiProfile === 'royal-gold'
-          ? 'bg-gradient-to-br from-amber-900/85 via-yellow-950/85 to-stone-950/90 border-2 border-yellow-300 shadow-[inset_0_1px_0_rgba(254,240,138,0.55),0_10px_28px_rgba(250,204,21,0.35)]'
-          : uiProfile === 'cyber-neon'
-            ? 'bg-gradient-to-br from-slate-950/90 via-indigo-950/90 to-cyan-950/90 border-2 border-cyan-300 shadow-[inset_0_1px_0_rgba(103,232,249,0.5),0_10px_28px_rgba(34,211,238,0.35)]'
-            : uiProfile === 'emerald-mint'
-              ? 'bg-gradient-to-br from-emerald-800/85 via-teal-900/85 to-emerald-950/90 border-2 border-emerald-300 shadow-[inset_0_1px_0_rgba(167,243,208,0.55),0_10px_28px_rgba(52,211,153,0.35)]'
-              : uiProfile === 'cherry-pop'
-                ? 'bg-gradient-to-br from-rose-700/85 via-fuchsia-800/85 to-purple-950/90 border-2 border-pink-300 shadow-[inset_0_1px_0_rgba(251,207,232,0.55),0_10px_28px_rgba(244,114,182,0.35)]'
-                : 'bg-gradient-to-br from-emerald-900/75 via-slate-900/80 to-indigo-950/85 border-2 border-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_10px_28px_rgba(251,191,36,0.3)]';
-      const idleBoxClass =
-        uiProfile === 'royal-gold'
-          ? 'bg-amber-950/40 border border-yellow-300/40 shadow-[inset_0_1px_0_rgba(254,240,138,0.3),0_8px_20px_rgba(15,23,42,0.25)]'
-          : uiProfile === 'cyber-neon'
-            ? 'bg-slate-950/65 border border-cyan-400/35 shadow-[inset_0_1px_0_rgba(34,211,238,0.25),0_8px_20px_rgba(2,6,23,0.4)]'
-            : uiProfile === 'emerald-mint'
-              ? 'bg-emerald-950/45 border border-emerald-300/40 shadow-[inset_0_1px_0_rgba(167,243,208,0.3),0_8px_20px_rgba(6,78,59,0.3)]'
-              : uiProfile === 'cherry-pop'
-                ? 'bg-rose-950/45 border border-pink-300/40 shadow-[inset_0_1px_0_rgba(251,207,232,0.3),0_8px_20px_rgba(136,19,55,0.3)]'
-                : 'bg-white/15 border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_8px_20px_rgba(15,23,42,0.22)]';
+      const modernCardBg =
+        uiProfile === 'cyber-neon'
+          ? `linear-gradient(135deg, ${hexToRgba(player.color, isActive ? 0.34 : 0.16)} 0%, rgba(4, 7, 16, 0.94) 76%)`
+          : uiProfile === 'royal-gold'
+            ? `linear-gradient(135deg, ${hexToRgba(player.color, isActive ? 0.36 : 0.18)} 0%, rgba(28, 20, 6, 0.92) 78%)`
+            : `linear-gradient(135deg, ${hexToRgba(player.color, isActive ? 0.36 : 0.18)} 0%, rgba(8, 12, 22, 0.92) 78%)`;
       const cashPillClass =
         uiProfile === 'royal-gold'
           ? 'bg-amber-400/25 border-yellow-300/55 text-yellow-200'
@@ -1347,8 +1357,16 @@ export function Game() {
       return (
         <div
           key={player.id}
-          className={`relative overflow-hidden flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl transition-colors ${isActive ? activeBoxClass : idleBoxClass
-            } ${player.isBankrupt ? 'opacity-45 grayscale' : ''}`}
+          style={{
+            background: modernCardBg,
+            borderColor: hexToRgba(player.color, isActive ? 0.95 : 0.45),
+            boxShadow: isActive
+              ? `inset 0 1px 0 rgba(255,255,255,0.4), 0 8px 22px ${hexToRgba(player.color, 0.35)}`
+              : 'inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 14px rgba(0,0,0,0.28)',
+          }}
+          className={`gs-player-card relative overflow-hidden flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl border-2 transition-colors ${
+            player.isBankrupt ? 'opacity-45 grayscale' : ''
+          }`}
         >
           <div
             className="absolute left-0 top-0 bottom-0 w-1.5"
@@ -1436,7 +1454,11 @@ export function Game() {
     return (
       <div
         key={player.id}
-        className={`relative overflow-hidden flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 transition-colors ${pillTheme} ${isActive
+        style={{
+          background: `linear-gradient(135deg, ${hexToRgba(player.color, isActive ? 0.96 : 0.86)} 0%, ${hexToRgba(player.color, isActive ? 0.78 : 0.65)} 100%)`,
+          color: useDarkInk ? '#0f172a' : '#ffffff',
+        }}
+        className={`gs-player-card relative overflow-hidden flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 transition-colors ${isActive
           ? 'ring-2 ring-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_10px_26px_rgba(251,191,36,0.38)]'
           : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_16px_rgba(0,0,0,0.3)] opacity-90'
           } ${player.isBankrupt ? 'opacity-45 grayscale' : ''}`}
@@ -1530,15 +1552,8 @@ export function Game() {
     onPropertyClick: handlePropertyClick,
   };
 
-  boardHandlersRef.current = {
-    onCollectRent: handleCollectRent,
-    onFlippedDeckChange: handleFlippedDeckChange,
-    onActionClick: handleActionClick,
-    onPropertyClick: handlePropertyClick,
-  };
-
   return (
-    <div className="min-h-screen bg-transparent text-white relative overflow-x-hidden pb-16 lg:pb-1">
+    <div className="min-h-screen bg-transparent text-white relative overflow-x-hidden pb-20 lg:pb-1">
       {/* Main Full-Screen 16:9 3-Column Layout (Board Maximized to Full Viewport Height) */}
       <main className="relative z-10 max-w-[1640px] mx-auto px-2 sm:px-3 py-2">
         {gameState.phase === 'gameOver' && (
@@ -1574,47 +1589,63 @@ export function Game() {
         <div className="grid grid-cols-1 lg:grid-cols-[210px_minmax(0,1fr)_228px] xl:grid-cols-[248px_minmax(0,1fr)_264px] gap-2.5 items-start">
           {/* LEFT SIDE: GREEDSTREET Badge + ALL Players + Live Feed (unwrapped via contents on < lg so Live Feed sits below Owned Cards on mobile) */}
           <aside className="contents lg:block lg:space-y-2.5 lg:order-1">
-            <div className="order-1 lg:order-none flex items-center justify-between">
+            <div className="order-1 lg:order-none flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setShowSettings(true)}
                 title="Menu / Settings"
-                className="relative overflow-hidden px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-xl sm:rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 border border-amber-400/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_20px_rgba(0,0,0,0.45)] text-left"
+                className="relative overflow-hidden px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-xl sm:rounded-2xl bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 border border-amber-400/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_8px_20px_rgba(0,0,0,0.45)] text-left shrink-0"
               >
                 <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/15 to-transparent" />
                 <span className="block font-['Fredoka',sans-serif] text-xs sm:text-base font-bold tracking-[0.1em] sm:tracking-[0.12em] bg-gradient-to-b from-yellow-200 via-amber-400 to-orange-500 bg-clip-text text-transparent leading-none">
                   GREEDSTREET
                 </span>
-                <span className="block text-[7px] sm:text-[8px] font-extrabold tracking-[0.15em] sm:tracking-[0.2em] text-sky-300 mt-0.5 max-w-[138px] sm:max-w-none truncate">
+                <span className="block text-[7px] sm:text-[8px] font-extrabold tracking-[0.15em] sm:tracking-[0.2em] text-sky-300 mt-0.5 max-w-[126px] sm:max-w-[200px] truncate">
                   {uiProfile === 'classic' ? 'RETRO TABLETOP' : uiProfileShortLabel.toUpperCase()} • {(BOARD_THEMES.find((t) => t.id === boardTheme)?.name ?? 'Mint Classic').toUpperCase()}
                 </span>
               </button>
 
-              {/* Mobile-only top-right utility buttons */}
-              <div className="flex lg:hidden items-center gap-1.5">
+              {/* Mobile & Tablet top-right utility buttons (full feature parity with PC) */}
+              <div className="flex lg:hidden items-center gap-1 sm:gap-1.5 flex-wrap justify-end">
                 <button
                   type="button"
                   onClick={() => setShowThemeModal(true)}
                   title="Themes & Board Studio"
-                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-full text-white font-bold text-xs ${iphoneGlassBtn}`}
+                  className={`flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-full text-white font-bold text-[11px] sm:text-xs ${iphoneGlassBtn}`}
                 >
                   <Palette className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Themes</span>
+                  <span className="hidden xs:inline">Themes</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowRules(true)}
-                  className={`px-2.5 py-1.5 rounded-full text-white font-bold text-xs ${iphoneGlassBtn}`}
+                  className={`px-2 sm:px-2.5 py-1.5 rounded-full text-white font-bold text-[11px] sm:text-xs ${iphoneGlassBtn}`}
                 >
                   RULES
                 </button>
                 <button
                   type="button"
-                  onClick={() => setMuted(!muted)}
+                  onClick={() => {
+                    const next = !muted;
+                    setMuted(next);
+                    try {
+                      localStorage.setItem('greedstreet_muted', String(next));
+                    } catch {
+                      // ignore
+                    }
+                  }}
                   className={`w-8 h-8 rounded-full text-white flex items-center justify-center ${iphoneGlassBtn}`}
                   aria-label="Toggle audio"
                 >
                   {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleFullscreen}
+                  className={`w-8 h-8 rounded-full text-white hidden sm:flex items-center justify-center ${iphoneGlassBtn}`}
+                  aria-label="Toggle fullscreen"
+                >
+                  {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </button>
                 <button
                   type="button"
@@ -1627,14 +1658,14 @@ export function Game() {
               </div>
             </div>
 
-            {/* ALL Players on Left Side */}
-            <div className="order-3 lg:order-none grid grid-cols-2 lg:grid-cols-1 gap-2">
+            {/* ALL Players on Left Side (Phone: 2-col, Tablet: 3/4-col, Desktop: vertical stack) */}
+            <div className="order-3 lg:order-none grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-1 gap-2">
               {gameState.players.map((p, idx) => renderPlayerCard(p, idx))}
             </div>
 
             {/* Live Feed & Player Chat Switcher */}
             <div
-              className={`order-5 lg:order-none pb-16 lg:pb-2.5 mb-0 rounded-2xl p-2.5 transition-colors ${uiProfile === 'monopoly-modern'
+              className={`gs-surface order-5 lg:order-none pb-20 lg:pb-2.5 mb-0 rounded-2xl p-2.5 transition-colors ${uiProfile === 'monopoly-modern'
                 ? 'bg-slate-900/75 border border-white/30 shadow-lg'
                 : 'bg-gradient-to-br from-indigo-950/90 to-slate-900/95 border border-white/20 shadow-lg'
                 }`}
@@ -1706,6 +1737,9 @@ export function Game() {
                           ? gameState.board.find((p) => p.id === propId)
                           : undefined;
                         const describeMove = () => {
+                          if (typeof d.summary === 'string' && d.summary.trim().length > 0) {
+                            return d.summary;
+                          }
                           switch (String(m.action)) {
                             case 'rollDice': {
                               const dice = d.dice as [number, number] | undefined;
@@ -1721,6 +1755,12 @@ export function Game() {
                               return `Bid ${formatMoney(Number(d.amount ?? 0))}${relatedProp ? ` on ${relatedProp.name}` : ''}`;
                             case 'passAuction':
                               return 'Passed on auction';
+                            case 'proposeTrade':
+                              return 'Proposed a trade';
+                            case 'acceptTrade':
+                              return 'Accepted trade';
+                            case 'rejectTrade':
+                              return 'Declined trade';
                             case 'buildHouse':
                               return relatedProp ? `Built on ${relatedProp.name}` : 'Built house';
                             case 'sellHouse':
@@ -1758,7 +1798,7 @@ export function Game() {
                                 className="w-2.5 h-2.5 rounded-full border border-white/70 flex-shrink-0"
                                 style={{ backgroundColor: actor?.color ?? '#38bdf8' }}
                               />
-                              <span className="truncate">
+                              <span className="line-clamp-2 leading-snug">
                                 <strong className="font-['Fredoka',sans-serif] text-white mr-1">
                                   {actor?.name ?? 'Player'}
                                 </strong>
@@ -1963,7 +2003,15 @@ export function Game() {
               </button>
               <button
                 type="button"
-                onClick={() => setMuted(!muted)}
+                onClick={() => {
+                  const next = !muted;
+                  setMuted(next);
+                  try {
+                    localStorage.setItem('greedstreet_muted', String(next));
+                  } catch {
+                    // ignore
+                  }
+                }}
                 className={`w-8 h-8 rounded-full text-white flex items-center justify-center ${iphoneGlassBtn}`}
                 aria-label="Toggle audio"
               >
@@ -1988,7 +2036,7 @@ export function Game() {
             </div>
 
             {/* Colored Table Actions with Crisp Lightweight Surface */}
-            <div className="hidden lg:flex flex-col gap-2.5 bg-slate-900/80 border border-white/30 rounded-3xl p-3.5 shadow-xl">
+            <div className="gs-surface hidden lg:flex flex-col gap-2.5 bg-slate-900/80 border border-white/30 rounded-3xl p-3.5 shadow-xl">
               <span className="font-['Lilita_One',sans-serif] text-xs tracking-[0.14em] bg-gradient-to-b from-yellow-200 via-amber-300 to-orange-400 bg-clip-text text-transparent text-center drop-shadow-[0_1px_1px_rgba(15,23,42,0.7)]">
                 TABLE ACTIONS
               </span>
@@ -2112,7 +2160,7 @@ export function Game() {
 
             {/* GREEDSTREET Title-Deed OWNED CARDS (Lightweight High-FPS Cards) */}
             <div
-              className={`rounded-2xl p-3 transition-colors ${uiProfile === 'monopoly-modern'
+              className={`gs-surface rounded-2xl p-3 transition-colors ${uiProfile === 'monopoly-modern'
                 ? 'bg-slate-900/75 border border-white/30 shadow-lg'
                 : 'bg-slate-900/85 border border-white/25 shadow-lg'
                 }`}
@@ -2308,15 +2356,49 @@ export function Game() {
         </div>
       </main>
 
+      {/* Mobile & Tablet Floating Emote Picker Drawer (< lg) */}
+      {showEmoteBar && (
+        <div className="fixed bottom-16 left-3 right-3 z-40 lg:hidden max-w-md mx-auto">
+          <div className="gs-surface bg-slate-950/95 border border-white/30 rounded-2xl p-2.5 shadow-2xl grid grid-cols-4 gap-1.5">
+            {[
+              { emoji: '😂', label: 'Haha' },
+              { emoji: '🔥', label: 'Nice!' },
+              { emoji: '😎', label: 'Cool' },
+              { emoji: '😭', label: 'Rip!' },
+              { emoji: '💸', label: 'Pay Up' },
+              { emoji: '👑', label: 'King' },
+              { emoji: '🤝', label: 'Trade?' },
+              { emoji: '😈', label: 'Watch Out' },
+            ].map((em) => (
+              <button
+                key={em.emoji}
+                type="button"
+                onClick={() => handleSendEmote(em.emoji)}
+                className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-white transition-all"
+              >
+                <span className="text-lg leading-none">{em.emoji}</span>
+                <span className="text-[9px] font-bold text-slate-200">{em.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Mobile Bottom Colored Table Actions (< lg, safe-area aware) */}
       <div className="fixed bottom-2 inset-x-2 z-30 lg:hidden pb-[env(safe-area-inset-bottom)]">
-        <div className="bg-slate-900/95 border border-white/30 rounded-full px-3 py-1.5 shadow-xl flex items-center justify-center gap-2.5">
+        <div className="gs-surface bg-slate-900/95 border border-white/30 rounded-full px-3 py-1.5 shadow-xl flex items-center justify-center gap-2">
           <button
             type="button"
             onClick={() => setShowEmoteBar((v) => !v)}
-            className="px-3 py-1.5 rounded-full bg-white/15 border border-white/30 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-1"
+            className={`px-3 py-1.5 rounded-full border text-xs font-extrabold flex items-center justify-center gap-1 transition-colors ${
+              showEmoteBar
+                ? 'bg-amber-400 border-white text-slate-950'
+                : 'bg-white/15 border-white/30 text-amber-200'
+            }`}
+            aria-label="Send emote"
           >
             <Smile className="w-3.5 h-3.5" />
+            <span className="text-[11px] font-bold">Emote</span>
           </button>
           <button
             type="button"
@@ -2330,19 +2412,26 @@ export function Game() {
             type="button"
             onClick={() => {
               if (activeTrade) {
+                setTradeModalTab('active');
                 setShowTradeModal(true);
               } else {
                 const firstOpponent = gameState.players.find(
-                  (p) => p.id !== currentPlayer.id && !p.isBankrupt
+                  (p) => p.id !== localViewerPlayer.id && !p.isBankrupt
                 );
                 if (firstOpponent) setTradeTargetId(firstOpponent.id);
+                setTradeModalTab('propose');
                 setShowProposeTrade(true);
               }
             }}
             className="flex-1 py-1.5 rounded-full bg-gradient-to-b from-orange-400/90 to-orange-600/90 border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
-            TRADE
+            <span>{activeTrade ? 'ACTIVE TRADE' : 'TRADE'}</span>
+            {activeTrade && (
+              <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-black border border-white/70">
+                1
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -2828,6 +2917,13 @@ export function Game() {
                   </button>
                   <button
                     type="button"
+                    onClick={() => playChanceCardSound(muted)}
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-sky-200"
+                  >
+                    Chance/Chest
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => playBuildHouseSound(muted)}
                     className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-emerald-200"
                   >
@@ -2854,6 +2950,20 @@ export function Game() {
                   >
                     Tax SFX
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => playBankruptcySound(muted)}
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-red-200"
+                  >
+                    Bankrupt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => playChatMessageSound(muted)}
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-purple-200"
+                  >
+                    Chat SFX
+                  </button>
                 </div>
               </div>
 
@@ -2862,10 +2972,10 @@ export function Game() {
                 <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300 uppercase tracking-wider">
                   AI Bot Speed
                 </span>
-                <div className="grid grid-cols-4 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {(
                     [
-                      { id: 'slowest', label: 'Slowest' },
+                      { id: 'slowest', label: 'Slowest (Default)' },
                       { id: 'slow', label: 'Slow' },
                       { id: 'medium', label: 'Medium' },
                       { id: 'fast', label: 'Fast' },
@@ -2942,7 +3052,50 @@ export function Game() {
                 </label>
               </div>
 
-              {/* Local Profile Photo */}
+              {/* Default Player Name & Favorite World Edition (Synced with Menu Settings) */}
+              <div className="space-y-2 rounded-2xl bg-black/20 border border-white/15 p-3">
+                <div className="space-y-1">
+                  <label className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
+                    Default Player Name
+                  </label>
+                  <input
+                    type="text"
+                    value={prefPlayerName}
+                    onChange={(e) => {
+                      setPrefPlayerName(e.target.value);
+                      localStorage.setItem('greedstreet_player_name', e.target.value);
+                    }}
+                    placeholder={pickFunnyPlayerName()}
+                    className="w-full px-3.5 py-1.5 rounded-full bg-black/30 border border-white/20 text-white text-xs focus:outline-none focus:border-amber-300"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
+                    Favorite World Edition
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WORLD_EDITIONS.map((ed) => (
+                      <button
+                        key={ed.id}
+                        type="button"
+                        onClick={() => {
+                          setDefaultEdition(ed.id);
+                          localStorage.setItem('greedstreet_edition', ed.id);
+                        }}
+                        className={`px-2.5 py-1 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${
+                          defaultEdition === ed.id
+                            ? 'bg-sky-500 border-white text-white shadow'
+                            : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
+                        }`}
+                      >
+                        {ed.flag} {ed.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Local Profile Photo (Upload + Remove) */}
               <div className="flex items-center justify-between gap-2 bg-black/20 border border-white/15 rounded-2xl px-3 py-2">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-full bg-white/10 border border-amber-300/60 overflow-hidden flex items-center justify-center">
@@ -2954,25 +3107,39 @@ export function Game() {
                   </div>
                   <span className="text-xs font-bold text-white">Profile Photo</span>
                 </div>
-                <label className="cursor-pointer px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold text-amber-200">
-                  Upload
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      try {
-                        const compressed = await compressAvatarFile(file);
-                        saveStoredAvatar(compressed);
-                        setMyAvatarUrl(compressed);
-                      } catch {
-                        // ignore invalid file
-                      }
-                    }}
-                  />
-                </label>
+                <div className="flex items-center gap-1.5">
+                  <label className="cursor-pointer px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold text-amber-200">
+                    Upload
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const compressed = await compressAvatarFile(file);
+                          saveStoredAvatar(compressed);
+                          setMyAvatarUrl(compressed);
+                        } catch {
+                          // ignore invalid file
+                        }
+                      }}
+                    />
+                  </label>
+                  {myAvatarUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        saveStoredAvatar(null);
+                        setMyAvatarUrl(null);
+                      }}
+                      className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
               </div>
 
               <hr className="border-white/15" />
@@ -3005,7 +3172,7 @@ export function Game() {
                 );
               })()}
 
-              <div className="flex gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -3017,14 +3184,38 @@ export function Game() {
                       // ignore
                     }
                   }}
-                  className="flex-1 py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5"
+                  className="py-2 px-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-[11px] font-bold flex items-center justify-center gap-1"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Clear Saves
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMuted(false);
+                    setAiSpeed('slowest');
+                    setAnimationsEnabled(true);
+                    setReduceMotion(false);
+                    setAutoFlipCards(true);
+                    setAutoEndTurn(false);
+                    setDefaultEdition('classic');
+                    setPrefPlayerName('');
+                    localStorage.removeItem('greedstreet_muted');
+                    localStorage.removeItem('greedstreet_ai_speed');
+                    localStorage.removeItem('greedstreet_animations');
+                    localStorage.removeItem('greedstreet_reduce_motion');
+                    localStorage.removeItem('greedstreet_autoflip');
+                    localStorage.removeItem('greedstreet_auto_end_turn');
+                    localStorage.removeItem('greedstreet_edition');
+                    localStorage.removeItem('greedstreet_player_name');
+                  }}
+                  className="py-2 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-slate-200 text-[11px] font-bold flex items-center justify-center gap-1"
+                >
+                  Reset Defaults
+                </button>
                 <Button
                   variant="outline"
-                  className="flex-1"
+                  className="text-xs"
                   onClick={() => {
                     setShowSettings(false);
                     navigate('/play');

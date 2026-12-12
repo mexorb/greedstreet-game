@@ -23,6 +23,7 @@ import {
   cloneGameState,
   mergeRulesConfig,
   createInitialGameState,
+  formatMoney,
 } from '@monopoly/shared';
 import { GameNotFoundError, InvalidGamePhaseError, NotYourTurnError, PlayerNotInGameError, PlayerBankruptError, InsufficientFundsError, PropertyNotFoundError, PropertyNotOwnedError, PropertyAlreadyOwnedError, PropertyMortgagedError, CannotMortgageWithHousesError, MustBuildEvenlyError, MaxHousesReachedError, MaxHotelsReachedError, InvalidTradeError, TradeNotFoundError, TradeExpiredError, TradeAlreadyResolvedError, AuctionNotFoundError, AuctionEndedError, InvalidBidError, NotInJailError, AlreadyRolledError, MustResolveJailFirstError, NoGetOutOfJailFreeCardError } from '@monopoly/shared';
 
@@ -31,6 +32,8 @@ import { GameNotFoundError, InvalidGamePhaseError, NotYourTurnError, PlayerNotIn
  */
 export class GameEngine {
   private state: GameState;
+  private moveEvents: string[] = [];
+  private moveRelatedPropertyId?: UUID;
 
   constructor(initialState: GameState) {
     this.state = initialState;
@@ -178,6 +181,8 @@ export class GameEngine {
    * Execute a move based on action type
    */
   private executeMove(state: GameState, move: Move): void {
+    this.moveEvents = [];
+    this.moveRelatedPropertyId = undefined;
     switch (move.action) {
       case PlayerActionEnum.ROLL_DICE:
         this.executeRollDice(state, move);
@@ -222,6 +227,18 @@ export class GameEngine {
         this.executeDeclareBankruptcy(state, move);
         break;
     }
+
+    if (this.moveEvents.length > 0 || this.moveRelatedPropertyId) {
+      const baseData =
+        move.data && typeof move.data === 'object' ? (move.data as Record<string, unknown>) : {};
+      move.data = {
+        ...baseData,
+        ...(this.moveRelatedPropertyId && !baseData.propertyId
+          ? { propertyId: this.moveRelatedPropertyId }
+          : {}),
+        ...(this.moveEvents.length > 0 ? { summary: this.moveEvents.join(' • ') } : {}),
+      };
+    }
   }
 
   // ============================================
@@ -243,6 +260,13 @@ export class GameEngine {
     // Roll dice
     const diceRoll = rollDice();
     state.diceRoll = diceRoll;
+    move.data = {
+      ...(move.data && typeof move.data === 'object' ? (move.data as Record<string, unknown>) : {}),
+      dice: [diceRoll.die1, diceRoll.die2],
+    };
+    this.moveEvents.push(
+      `Rolled ${diceRoll.die1}+${diceRoll.die2} (${diceRoll.total}${diceRoll.isDouble ? ', Doubles!' : ''})`
+    );
 
     // Handle jail turn according to Official Monopoly Rulebook
     if (player.inJail) {
@@ -253,6 +277,7 @@ export class GameEngine {
         player.inJail = false;
         player.jailTurns = 0;
         state.gotOutOfJailWithDoubles = true;
+        this.moveEvents.push('Escaped Jail on Doubles!');
         this.movePlayer(state, player, diceRoll.total);
       } else {
         player.jailTurns++;
@@ -267,20 +292,26 @@ export class GameEngine {
             player.inJail = false;
             player.jailTurns = 0;
             state.phase = GamePhaseEnum.PLAYING;
+            this.moveEvents.push(`3rd Jail fail — paid ${formatMoney(bail)} bail`);
             this.movePlayer(state, player, diceRoll.total);
           } else if (player.getOutOfJailFreeCards > 0) {
             player.getOutOfJailFreeCards--;
             player.inJail = false;
             player.jailTurns = 0;
             state.phase = GamePhaseEnum.PLAYING;
+            this.moveEvents.push('3rd Jail fail — used Jail Free card');
             this.movePlayer(state, player, diceRoll.total);
           } else {
             // Player must raise bail (sell/mortgage) or declare bankruptcy
             state.phase = GamePhaseEnum.JAIL_DECISION;
             state.pendingJailDecisionPlayerId = player.id;
+            this.moveEvents.push('3rd Jail fail — must raise bail');
           }
         } else {
           state.phase = GamePhaseEnum.TURN_END;
+          this.moveEvents.push(
+            `Stayed in Jail (${player.jailTurns}/${state.rulesConfig.maxJailTurns})`
+          );
         }
       }
       return;
@@ -290,6 +321,7 @@ export class GameEngine {
     if (diceRoll.isDouble) {
       state.doublesCount++;
       if (state.doublesCount >= GAME_CONSTANTS.DOUBLES_MAX) {
+        this.moveEvents.push('3 consecutive doubles — Sent to Jail!');
         this.sendToJail(state, player);
         state.doublesCount = 0;
         return;
@@ -331,6 +363,7 @@ export class GameEngine {
     // Collect $200 salary when passing or landing on GO
     if (didPassGo(oldPosition, newPosition)) {
       player.money += state.rulesConfig.goSalary;
+      this.moveEvents.push(`Passed GO (+${formatMoney(state.rulesConfig.goSalary)})`);
     }
 
     this.resolveLanding(state, player, newPosition);
@@ -342,9 +375,11 @@ export class GameEngine {
     property: Property,
     rentOptions?: { railroadMultiplier?: number; utilityMultiplier?: number }
   ): void {
+    this.moveRelatedPropertyId = property.id;
     if (property.ownerId === null) {
       // Unowned - offer to buy (or auction on decline)
       if (player.money >= property.price) {
+        this.moveEvents.push(`Landed on ${property.name} (${formatMoney(property.price)})`);
         state.phase = GamePhaseEnum.AUCTION;
         state.activeAuction = {
           id: generateUUID(),
@@ -359,11 +394,15 @@ export class GameEngine {
         };
       } else {
         // Can't afford printed price -> immediate auction
+        this.moveEvents.push(`Landed on ${property.name} — straight to Live Auction`);
         this.startAuction(state, property);
       }
     } else if (property.ownerId !== player.id) {
       // Owned by another player - collect rent unless mortgaged
-      if (property.isMortgaged) return;
+      if (property.isMortgaged) {
+        this.moveEvents.push(`Landed on mortgaged ${property.name} ($0 rent)`);
+        return;
+      }
       let rent = calculateRent(property, state.board, state.diceRoll);
       if (property.type === PropertyType.RAILROAD && rentOptions?.railroadMultiplier) {
         rent *= rentOptions.railroadMultiplier;
@@ -371,7 +410,11 @@ export class GameEngine {
         rent = (state.diceRoll?.total ?? 7) * rentOptions.utilityMultiplier;
       }
       if (rent > 0) {
+        const owner = state.players.find((p) => p.id === property.ownerId);
         this.transferMoney(state, player.id, property.ownerId, rent);
+        this.moveEvents.push(
+          `Landed on ${property.name} — Paid ${formatMoney(rent)} rent to ${owner?.name ?? 'owner'}`
+        );
         state.lastRentEvent = {
           id: generateUUID(),
           propertyId: property.id,
@@ -384,24 +427,32 @@ export class GameEngine {
           timestamp: Date.now(),
         };
       }
+    } else {
+      this.moveEvents.push(`Visited own property ${property.name}`);
     }
   }
 
   private handleSpecialSpace(state: GameState, player: Player, property: Property): void {
+    this.moveRelatedPropertyId = property.id;
     switch (property.boardPosition) {
       case GAME_CONSTANTS.GO_POSITION:
-        // Already handled in movePlayer (collect salary)
+        this.moveEvents.push('Landed on GO!');
         break;
       case GAME_CONSTANTS.JAIL_POSITION:
-        // Just visiting - nothing happens
+        this.moveEvents.push('Just Visiting Jail');
         break;
       case GAME_CONSTANTS.FREE_PARKING_POSITION:
         if (state.rulesConfig.freeParkingJackpot && state.freeParkingJackpot > 0) {
-          player.money += state.freeParkingJackpot;
+          const won = state.freeParkingJackpot;
+          player.money += won;
           state.freeParkingJackpot = 0;
+          this.moveEvents.push(`Free Parking Jackpot! Won ${formatMoney(won)}`);
+        } else {
+          this.moveEvents.push('Landed on Free Parking');
         }
         break;
       case GAME_CONSTANTS.GO_TO_JAIL_POSITION:
+        this.moveEvents.push('Landed on Go To Jail — Locked up!');
         this.sendToJail(state, player);
         break;
       // Income Tax, Luxury Tax, Chance, and Community Chest
@@ -417,6 +468,9 @@ export class GameEngine {
           if (state.rulesConfig.freeParkingCollectsTaxes) {
             state.freeParkingJackpot += tax;
           }
+          this.moveEvents.push(
+            `Paid ${formatMoney(tax)} Income Tax${state.rulesConfig.freeParkingCollectsTaxes ? ' (to Free Parking)' : ''}`
+          );
           state.lastTaxPaid = {
             playerId: player.id,
             taxName: 'Income Tax',
@@ -429,6 +483,9 @@ export class GameEngine {
           if (state.rulesConfig.freeParkingCollectsTaxes) {
             state.freeParkingJackpot += tax;
           }
+          this.moveEvents.push(
+            `Paid ${formatMoney(tax)} Luxury Tax${state.rulesConfig.freeParkingCollectsTaxes ? ' (to Free Parking)' : ''}`
+          );
           state.lastTaxPaid = {
             playerId: player.id,
             taxName: 'Luxury Tax',
@@ -459,6 +516,9 @@ export class GameEngine {
     const card = deck.shift();
     if (!card) return;
     discard.push(card);
+
+    const deckLabel = deckType === 'chance' ? 'Chance' : 'Community Chest';
+    this.moveEvents.push(`${deckLabel}: "${card.text}"`);
 
     const action = card.action;
     switch (action.type) {
@@ -579,6 +639,8 @@ export class GameEngine {
     player.money -= property.price;
     property.ownerId = player.id;
     player.properties.push(property.id);
+    this.moveRelatedPropertyId = property.id;
+    this.moveEvents.push(`Bought ${property.name} (${formatMoney(property.price)})`);
 
     // End auction phase
     state.phase = GamePhaseEnum.PLAYING;
@@ -602,6 +664,11 @@ export class GameEngine {
     auction.isOpenBidding = true;
     auction.currentBid = Math.floor(amount);
     auction.currentBidderId = player.id;
+    const bidProp = state.board.find((p) => p.id === auction.propertyId);
+    this.moveRelatedPropertyId = auction.propertyId;
+    this.moveEvents.push(
+      `Bid ${formatMoney(auction.currentBid)} on ${bidProp?.name ?? 'property'}`
+    );
   }
 
   private executePayJailBail(state: GameState, move: Move): void {
@@ -619,6 +686,7 @@ export class GameEngine {
     player.jailTurns = 0;
     state.phase = GamePhaseEnum.PLAYING;
     state.pendingJailDecisionPlayerId = undefined;
+    this.moveEvents.push(`Paid ${formatMoney(bail)} Jail bail — Released!`);
 
     // If paid after failing the 3rd roll, immediately move forward by that roll
     if (state.diceRoll) {
@@ -636,6 +704,7 @@ export class GameEngine {
     player.jailTurns = 0;
     state.phase = GamePhaseEnum.PLAYING;
     state.pendingJailDecisionPlayerId = undefined;
+    this.moveEvents.push('Used Jail Free card — Released!');
 
     // If played after failing the 3rd roll, immediately move forward by that roll
     if (state.diceRoll) {
@@ -686,6 +755,10 @@ export class GameEngine {
 
     player.money -= houseCost;
     property.houses++;
+    this.moveRelatedPropertyId = property.id;
+    this.moveEvents.push(
+      `Built ${property.houses === 5 ? 'Hotel' : `House #${property.houses}`} on ${property.name} (-${formatMoney(houseCost)})`
+    );
   }
 
   private executeSellHouse(state: GameState, move: Move): void {
@@ -720,6 +793,8 @@ export class GameEngine {
     const refund = state.rulesConfig.sellHousesAtHalfPrice ? Math.floor(property.houseCost / 2) : property.houseCost;
     player.money += refund;
     property.houses--;
+    this.moveRelatedPropertyId = property.id;
+    this.moveEvents.push(`Sold building on ${property.name} (+${formatMoney(refund)})`);
   }
 
   private executeMortgageProperty(state: GameState, move: Move): void {
@@ -743,6 +818,8 @@ export class GameEngine {
 
     property.isMortgaged = true;
     player.money += mortgageValue;
+    this.moveRelatedPropertyId = property.id;
+    this.moveEvents.push(`Mortgaged ${property.name} (+${formatMoney(mortgageValue)})`);
   }
 
   private executeUnmortgageProperty(state: GameState, move: Move): void {
@@ -759,6 +836,8 @@ export class GameEngine {
 
     property.isMortgaged = false;
     player.money -= unmortgageCost;
+    this.moveRelatedPropertyId = property.id;
+    this.moveEvents.push(`Unmortgaged ${property.name} (-${formatMoney(unmortgageCost)})`);
   }
 
   private executeProposeTrade(state: GameState, move: Move): void {
@@ -820,6 +899,17 @@ export class GameEngine {
 
     state.activeTrade = trade;
     state.phase = GamePhaseEnum.TRADING;
+    const offeredNames = tradeData.offeredProperties
+      .map((id) => state.board.find((p) => p.id === id)?.name)
+      .filter(Boolean)
+      .join(', ');
+    const wantedNames = tradeData.requestedProperties
+      .map((id) => state.board.find((p) => p.id === id)?.name)
+      .filter(Boolean)
+      .join(', ');
+    this.moveEvents.push(
+      `Proposed trade to ${toPlayer.name}${offeredNames ? ` [Give: ${offeredNames}]` : ''}${wantedNames ? ` [Want: ${wantedNames}]` : ''}`
+    );
   }
 
   private executeAcceptTrade(state: GameState, move: Move): void {
@@ -869,9 +959,9 @@ export class GameEngine {
   }
 
   private resolveTrade(state: GameState, trade: TradeOffer, accepted: boolean): void {
+    const fromPlayer = state.players.find(p => p.id === trade.fromPlayerId)!;
+    const toPlayer = state.players.find(p => p.id === trade.toPlayerId)!;
     if (accepted) {
-      const fromPlayer = state.players.find(p => p.id === trade.fromPlayerId)!;
-      const toPlayer = state.players.find(p => p.id === trade.toPlayerId)!;
 
       // Transfer money
       fromPlayer.money -= trade.offeredMoney;
@@ -903,6 +993,9 @@ export class GameEngine {
     trade.status = accepted ? 'accepted' : 'rejected';
     state.activeTrade = undefined;
     state.phase = GamePhaseEnum.PLAYING;
+    this.moveEvents.push(
+      `${accepted ? 'Accepted' : 'Declined'} trade with ${fromPlayer?.name ?? 'player'}`
+    );
   }
 
   private executeEndTurn(state: GameState, move: Move): void {
@@ -991,6 +1084,9 @@ export class GameEngine {
     player.money = 0;
     player.getOutOfJailFreeCards = 0;
     player.properties = [];
+    this.moveEvents.push(
+      `Declared bankruptcy${creditor ? ` — assets claimed by ${creditor.name}` : ' — returned deeds to Bank'}`
+    );
 
     // Check game over
     const winnerId = checkGameOver(state);

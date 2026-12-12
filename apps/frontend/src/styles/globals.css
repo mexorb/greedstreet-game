@@ -792,12 +792,29 @@
   color: #10261b !important;
 }
 
-:root[data-app-theme='light'] .gs-app-shell .backdrop-blur-sm,
-:root[data-app-theme='light'] .gs-app-shell .backdrop-blur-2xl {
-  background: rgba(255, 255, 255, 0.88) !important;
-  border-color: rgba(16, 38, 27, 0.14) !important;
+:root[data-app-theme='light'] .gs-app-shell :is(.backdrop-blur-sm, .backdrop-blur-2xl, .bg-\[\#1b223d\]\/95, .bg-\[\#1b223d\]\/85, .bg-\[\#1b223d\], .bg-\[\#141926\]\/90, .bg-\[\#11162b\]\/95),
+:root[data-app-theme='light'] .modal {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(16, 38, 27, 0.16) !important;
   color: #10261b !important;
   box-shadow: 0 12px 32px rgba(16, 38, 27, 0.1) !important;
+}
+
+:root[data-app-theme='light'] .modal :is(.text-white, .text-slate-100, .text-slate-200, .text-emerald-50, .text-emerald-100) {
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .modal :is(.text-slate-300, .text-slate-400) {
+  color: #334e40 !important;
+}
+
+:root[data-app-theme='light'] .modal :is(.text-amber-200, .text-amber-300) {
+  color: #92400e !important;
+}
+
+:root[data-app-theme='light'] .modal :is(.bg-white\/5, .bg-white\/10, .bg-white\/15, .bg-black\/25, .bg-black\/30) {
+  background-color: rgba(16, 38, 27, 0.06) !important;
+  border-color: rgba(16, 38, 27, 0.16) !important;
 }
 
 :root[data-app-theme='light'] .gs-app-shell .bg-black\/25,
@@ -833,21 +850,23 @@
   color: #10261b !important;
 }
 
-:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm {
-  background: rgba(255, 255, 255, 0.88) !important;
-  border-color: rgba(16, 38, 27, 0.16) !important;
+:root[data-app-theme='light'] .gs-game-shell .gs-surface {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-color: rgba(16, 38, 27, 0.18) !important;
   color: #10261b !important;
 }
 
-:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm .text-white,
-:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm .text-slate-200,
-:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm .text-slate-300 {
+:root[data-app-theme='light'] .gs-game-shell .gs-surface :is(.text-white, .text-slate-100, .text-slate-200, .text-slate-300) {
   color: #10261b !important;
 }
 
-:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm .text-amber-200,
-:root[data-app-theme='light'] .gs-game-shell .backdrop-blur-sm .text-amber-300 {
+:root[data-app-theme='light'] .gs-game-shell .gs-surface :is(.text-amber-200, .text-amber-300) {
   color: #92400e !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell .gs-surface .bg-gradient-to-b .text-white,
+:root[data-app-theme='light'] .gs-game-shell .gs-surface .bg-gradient-to-b {
+  color: #ffffff !important;
 }
 
 :root[data-app-theme='amoled'] body {
@@ -856,32 +875,37 @@
 }
 
 :root[data-app-theme='amoled'] .gs-app-shell,
-:root[data-app-theme='amoled'] .gs-game-shell {
-  background: #000000 !important;
-}
-
+:root[data-app-theme='amoled'] .gs-game-shell,
 :root[data-app-theme='amoled'] .gs-backdrop {
   background: #000000 !important;
 }
 
-:root[data-app-theme='amoled'] .gs-backdrop svg {
-  opacity: 0.22 !important;
-}
-
 :root[data-app-theme='amoled'] .gs-app-header {
-  background: rgba(0, 0, 0, 0.96) !important;
+  background: rgba(0, 0, 0, 0.98) !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
 }
 
-:root[data-app-theme='amoled'] .gs-app-shell .backdrop-blur-sm,
-:root[data-app-theme='amoled'] .gs-app-shell .backdrop-blur-2xl,
-:root[data-app-theme='amoled'] .gs-game-shell .backdrop-blur-sm,
-:root[data-app-theme='amoled'] .gs-game-shell .backdrop-blur-xl {
-  background: rgba(6, 6, 8, 0.96) !important;
+:root[data-app-theme='amoled'] .gs-app-shell :is(.backdrop-blur-sm, .backdrop-blur-2xl, .bg-\[\#1b223d\]\/95, .bg-\[\#1b223d\]\/85, .bg-\[\#1b223d\], .bg-\[\#141926\]\/90, .bg-\[\#11162b\]\/95),
+:root[data-app-theme='amoled'] .gs-game-shell :is(.backdrop-blur-sm, .backdrop-blur-xl, .gs-surface, .bg-\[\#1b223d\]\/95, .bg-slate-900\/75, .bg-slate-900\/80, .bg-slate-900\/85, .bg-slate-900\/95) {
+  background: #050507 !important;
+  background-image: none !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
 }
 
+:root[data-app-theme='amoled'] .gs-app-shell :is(.bg-black\/25, .bg-black\/30, .bg-black\/35),
+:root[data-app-theme='amoled'] .gs-game-shell :is(.bg-black\/20, .bg-black\/25, .bg-black\/30, .bg-slate-950\/35) {
+  background: #0b0b0f !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+:root[data-app-theme='amoled'] .modal-overlay {
+  background: rgba(0, 0, 0, 0.84) !important;
+}
+
+:root[data-app-theme='amoled'] .modal,
 :root[data-app-theme='amoled'] .modal-content {
-  background: #07070a !important;
+  background: #060609 !important;
+  background-image: none !important;
   border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.95) !important;
 }

@@ -1695,7 +1695,7 @@ export function Play() {
                   </button>
 
                   {isPickerOpen && (
-                    <div className="absolute left-2 top-12 z-30 w-64 p-3 rounded-2xl bg-[#11162b]/95 backdrop-blur-sm border-2 border-amber-300/70 shadow-2xl space-y-2">
+                    <div className="gs-surface absolute left-2 top-12 z-30 w-64 p-3 rounded-2xl bg-[#11162b]/95 border-2 border-amber-300/70 shadow-2xl space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-['Fredoka',sans-serif] text-xs font-bold text-amber-200">
                           Pick Pawn Color
@@ -2000,13 +2000,20 @@ export function Play() {
                 </div>
               )}
 
-              <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
-                <span className="text-xs font-semibold text-slate-200">Live Auction on Decline</span>
+              <label className="flex items-start justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
+                <div>
+                  <span className="block text-xs font-semibold text-slate-200">
+                    Live Auction on Decline
+                  </span>
+                  <span className="block text-[10px] text-slate-300/85 leading-snug mt-0.5">
+                    Official rule: skipping a landed property opens immediate $10+ bidding for everyone.
+                  </span>
+                </div>
                 <input
                   type="checkbox"
                   checked={auctionOnDecline}
                   onChange={(e) => setAuctionOnDecline(e.target.checked)}
-                  className="w-4 h-4 accent-emerald-500"
+                  className="w-4 h-4 accent-emerald-500 mt-0.5 shrink-0"
                 />
               </label>
 

@@ -778,6 +778,20 @@ export const useGameStore = create<GameStore>((set, get) => {
         amount: awardedWinner ? auction.currentBid : 0,
         timestamp: Date.now(),
       };
+      nextState.moveLog.push({
+        id: generateUUID(),
+        playerId: awardedWinner?.id ?? currentState.players[currentState.currentPlayerIndex]?.id ?? 'bank',
+        turn: nextState.turn,
+        phase: GamePhase.AUCTION,
+        action: PlayerAction.AUCTION_BID,
+        timestamp: Date.now(),
+        data: {
+          propertyId: auction.propertyId,
+          summary: awardedWinner
+            ? `Won Live Auction for ${prop?.name ?? 'property'} at $${auction.currentBid}`
+            : `No bids on ${prop?.name ?? 'property'} — remains unowned`,
+        },
+      });
       nextState.phase = GamePhase.PLAYING;
       nextState.activeAuction = undefined;
 

@@ -173,49 +173,79 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="bg-emerald-950/35 border border-emerald-400/30 p-4 rounded-2xl space-y-1.5">
-                    <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-300">
-                      {fromPlayer?.name} Offers
-                    </h4>
-                    <p className="text-lg font-black text-emerald-400">
+                  <div className="bg-emerald-950/45 border-2 border-emerald-400/60 p-4 rounded-2xl space-y-2 shadow-lg">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-300">
+                        {fromPlayer?.name} Bargains
+                      </h4>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-black uppercase">
+                        OFFERING
+                      </span>
+                    </div>
+                    <p className="text-lg font-black text-emerald-300">
                       {formatMoney(activeTrade.offeredMoney)}
                     </p>
                     {offeredPropObjs.length > 0 ? (
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        {offeredPropObjs.map((pr) => (
-                          <span
-                            key={pr.id}
-                            className="px-2 py-0.5 rounded-full bg-white/15 text-white text-[11px] font-bold"
-                          >
-                            {pr.name}
-                          </span>
-                        ))}
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {offeredPropObjs.map((pr) => {
+                          const barColor = pr.group ? groupColors[pr.group] : '#475569';
+                          const isLight =
+                            pr.group === PropertyGroup.YELLOW ||
+                            pr.group === PropertyGroup.LIGHT_BLUE;
+                          return (
+                            <span
+                              key={pr.id}
+                              style={{ backgroundColor: barColor }}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold border-2 border-emerald-300 ring-2 ring-emerald-400/50 shadow ${
+                                isLight ? 'text-slate-950' : 'text-white'
+                              }`}
+                            >
+                              <span>{pr.name}</span>
+                              <span className="text-[10px] opacity-85">{formatMoney(pr.price)}</span>
+                            </span>
+                          );
+                        })}
                       </div>
                     ) : (
-                      <p className="text-xs text-slate-400">No properties</p>
+                      <p className="text-xs text-slate-400">No properties offered</p>
                     )}
                   </div>
 
-                  <div className="bg-rose-950/35 border border-rose-400/30 p-4 rounded-2xl space-y-1.5">
-                    <h4 className="font-bold text-xs uppercase tracking-wider text-amber-300">
-                      {fromPlayer?.name} Requests
-                    </h4>
-                    <p className="text-lg font-black text-rose-400">
+                  <div className="bg-amber-950/40 border-2 border-amber-400/70 p-4 rounded-2xl space-y-2 shadow-lg">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="font-bold text-xs uppercase tracking-wider text-amber-300">
+                        {fromPlayer?.name} Wants
+                      </h4>
+                      <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black uppercase animate-pulse">
+                        WANTED DEEDS
+                      </span>
+                    </div>
+                    <p className="text-lg font-black text-amber-300">
                       {formatMoney(activeTrade.requestedMoney)}
                     </p>
                     {requestedPropObjs.length > 0 ? (
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        {requestedPropObjs.map((pr) => (
-                          <span
-                            key={pr.id}
-                            className="px-2 py-0.5 rounded-full bg-white/15 text-white text-[11px] font-bold"
-                          >
-                            {pr.name}
-                          </span>
-                        ))}
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {requestedPropObjs.map((pr) => {
+                          const barColor = pr.group ? groupColors[pr.group] : '#475569';
+                          const isLight =
+                            pr.group === PropertyGroup.YELLOW ||
+                            pr.group === PropertyGroup.LIGHT_BLUE;
+                          return (
+                            <span
+                              key={pr.id}
+                              style={{ backgroundColor: barColor }}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-extrabold border-2 border-amber-200 ring-2 ring-amber-400/70 shadow ${
+                                isLight ? 'text-slate-950' : 'text-white'
+                              }`}
+                            >
+                              <span>{pr.name}</span>
+                              <span className="text-[10px] opacity-85">{formatMoney(pr.price)}</span>
+                            </span>
+                          );
+                        })}
                       </div>
                     ) : (
-                      <p className="text-xs text-slate-400">No properties</p>
+                      <p className="text-xs text-slate-400">No properties requested</p>
                     )}
                   </div>
                 </div>
@@ -291,14 +321,44 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
                     ))}
                   </div>
 
-                  <div className="flex items-center justify-between px-3.5 py-2 rounded-2xl bg-gradient-to-r from-emerald-500/15 via-white/10 to-amber-500/15 border border-white/20 text-xs font-bold">
-                    <span className="text-emerald-300">
-                      You Offer: {formatMoney(Number(offerCash) || 0)} + {offerProps.length} deed(s)
-                    </span>
-                    <ArrowLeftRight className="w-4 h-4 text-white/70" />
-                    <span className="text-amber-300">
-                      You Request: {formatMoney(Number(requestCash) || 0)} + {requestProps.length} deed(s)
-                    </span>
+                  <div className="rounded-2xl bg-gradient-to-r from-emerald-500/15 via-white/10 to-amber-500/15 border border-white/25 p-3 space-y-2 text-xs font-bold">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-emerald-300">
+                        Bargaining: {formatMoney(Number(offerCash) || 0)} + {offerProps.length} deed(s)
+                      </span>
+                      <ArrowLeftRight className="w-4 h-4 text-white/70 shrink-0" />
+                      <span className="text-amber-300 text-right">
+                        Wanted: {formatMoney(Number(requestCash) || 0)} + {requestProps.length} deed(s)
+                      </span>
+                    </div>
+                    {(offerProps.length > 0 || requestProps.length > 0) && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/15">
+                        {offerProps.map((id) => {
+                          const p = myProps.find((x) => x.id === id);
+                          if (!p) return null;
+                          return (
+                            <span
+                              key={id}
+                              className="px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black shadow"
+                            >
+                              GIVE: {p.name}
+                            </span>
+                          );
+                        })}
+                        {requestProps.map((id) => {
+                          const p = theirProps.find((x) => x.id === id);
+                          if (!p) return null;
+                          return (
+                            <span
+                              key={id}
+                              className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black shadow"
+                            >
+                              WANT: {p.name}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -339,10 +399,15 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
                                   isLight ? 'text-slate-950' : 'text-white'
                                 } ${
                                   selected
-                                    ? 'ring-2 ring-emerald-300 border-white scale-105 shadow-md'
-                                    : 'border-white/40 opacity-85 hover:opacity-100'
+                                    ? 'ring-2 ring-emerald-300 border-white scale-105 shadow-lg opacity-100'
+                                    : 'border-white/30 opacity-65 hover:opacity-100'
                                 }`}
                               >
+                                {selected && (
+                                  <span className="px-1 rounded bg-emerald-300 text-slate-950 text-[9px] font-black">
+                                    GIVE
+                                  </span>
+                                )}
                                 <span className="relative z-10">{prop.name}</span>
                               </button>
                             );
@@ -388,10 +453,15 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
                                   isLight ? 'text-slate-950' : 'text-white'
                                 } ${
                                   selected
-                                    ? 'ring-2 ring-amber-300 border-white scale-105 shadow-md'
-                                    : 'border-white/40 opacity-85 hover:opacity-100'
+                                    ? 'ring-2 ring-amber-300 border-white scale-105 shadow-lg opacity-100'
+                                    : 'border-white/30 opacity-65 hover:opacity-100'
                                 }`}
                               >
+                                {selected && (
+                                  <span className="px-1 rounded bg-amber-300 text-slate-950 text-[9px] font-black">
+                                    WANT
+                                  </span>
+                                )}
                                 <span className="relative z-10">{prop.name}</span>
                               </button>
                             );

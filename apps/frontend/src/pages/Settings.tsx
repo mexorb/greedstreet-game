@@ -136,7 +136,7 @@ export function Settings() {
         </motion.div>
 
         {/* Audio & Sound Effects */}
-        <section className="backdrop-blur-2xl bg-[#1b223d]/85 border-2 border-white/20 rounded-3xl p-5 space-y-4 shadow-2xl">
+        <section className="gs-surface bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-5 space-y-4 shadow-2xl">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               {muted ? (
@@ -238,7 +238,7 @@ export function Settings() {
         </section>
 
         {/* Player & Board Defaults */}
-        <section className="backdrop-blur-2xl bg-[#1b223d]/85 border-2 border-white/20 rounded-3xl p-5 space-y-4 shadow-2xl">
+        <section className="gs-surface bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-5 space-y-4 shadow-2xl">
           <div className="flex items-center gap-2">
             <Globe2 className="w-5 h-5 text-sky-300" />
             <h2 className="font-['Fredoka',sans-serif] text-base font-bold text-white">
@@ -463,7 +463,7 @@ export function Settings() {
         </section>
 
         {/* Reset & Storage */}
-        <section className="backdrop-blur-2xl bg-[#1b223d]/85 border-2 border-white/20 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-2xl">
+        <section className="gs-surface bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-2xl">
           <div>
             <h2 className="font-['Fredoka',sans-serif] text-sm font-bold text-white">
               Storage &amp; Reset
