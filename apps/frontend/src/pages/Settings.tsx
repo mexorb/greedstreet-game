@@ -12,9 +12,13 @@ import {
   playTaxSound,
   playAuctionBidSound,
   playChatMessageSound,
+  playTurnStartSound,
+  playGoToJailSound,
+  playBuildHouseSound,
+  playBankruptcySound,
 } from '../services/sound';
 
-export type AISpeedMode = 'slow' | 'medium' | 'fast';
+export type AISpeedMode = 'slowest' | 'slow' | 'medium' | 'fast';
 
 export function Settings() {
   const [muted, setMuted] = useState(
@@ -27,7 +31,7 @@ export function Settings() {
     () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'classic'
   );
   const [aiSpeed, setAiSpeed] = useState<AISpeedMode>(
-    () => (localStorage.getItem('greedstreet_ai_speed') as AISpeedMode) || 'medium'
+    () => (localStorage.getItem('greedstreet_ai_speed') as AISpeedMode) || 'slowest'
   );
   const [animationsEnabled, setAnimationsEnabled] = useState(
     () => localStorage.getItem('greedstreet_animations') !== 'false'
@@ -67,7 +71,7 @@ export function Settings() {
     setMuted(false);
     setPlayerName(pickFunnyPlayerName());
     setDefaultEdition('classic');
-    setAiSpeed('medium');
+    setAiSpeed('slowest');
     setAnimationsEnabled(true);
     setReduceMotion(false);
     setAutoFlipCards(true);
@@ -169,6 +173,13 @@ export function Settings() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              onClick={() => playTurnStartSound(muted)}
+              className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-lime-200 transition-all"
+            >
+              Your Turn Chime
+            </button>
+            <button
+              type="button"
               onClick={() => playPropertyNoteSound(muted)}
               className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-amber-200 transition-all"
             >
@@ -183,17 +194,38 @@ export function Settings() {
             </button>
             <button
               type="button"
-              onClick={() => playAuctionBidSound(muted)}
+              onClick={() => playBuildHouseSound(muted)}
               className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-emerald-200 transition-all"
+            >
+              Build House
+            </button>
+            <button
+              type="button"
+              onClick={() => playAuctionBidSound(muted)}
+              className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-orange-200 transition-all"
             >
               Auction Gavel
             </button>
             <button
               type="button"
-              onClick={() => playTaxSound(muted)}
+              onClick={() => playGoToJailSound(muted)}
               className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-rose-200 transition-all"
             >
+              Go To Jail
+            </button>
+            <button
+              type="button"
+              onClick={() => playTaxSound(muted)}
+              className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-pink-200 transition-all"
+            >
               Tax Stamp
+            </button>
+            <button
+              type="button"
+              onClick={() => playBankruptcySound(muted)}
+              className="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 font-['Fredoka',sans-serif] text-xs font-bold text-red-200 transition-all"
+            >
+              Bankruptcy
             </button>
             <button
               type="button"
@@ -331,11 +363,12 @@ export function Settings() {
               <Gauge className="w-4 h-4 text-emerald-300" />
               AI Bot Speed
             </label>
-            <div className="grid grid-cols-3 gap-2 max-w-md">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-lg">
               {(
                 [
-                  { id: 'slow', label: 'Slow (Relaxed)' },
-                  { id: 'medium', label: 'Medium (Default)' },
+                  { id: 'slowest', label: 'Slowest (Default)' },
+                  { id: 'slow', label: 'Slow' },
+                  { id: 'medium', label: 'Medium' },
                   { id: 'fast', label: 'Fast' },
                 ] as { id: AISpeedMode; label: string }[]
               ).map((sp) => (

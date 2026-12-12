@@ -774,17 +774,23 @@ export class GameEngine {
       throw new InvalidTradeError('Cannot trade while in jail');
     }
 
-    // Validate properties belong to correct players
+    // Validate properties belong to correct players & have no buildings anywhere in their color group (§10)
     for (const propId of tradeData.offeredProperties) {
       const prop = state.board.find(p => p.id === propId);
       if (!prop || prop.ownerId !== fromPlayer.id) {
         throw new InvalidTradeError(`Property ${propId} not owned by offering player`);
+      }
+      if (prop.houses > 0 || (prop.group && state.board.some(gp => gp.group === prop.group && gp.houses > 0))) {
+        throw new InvalidTradeError(`Sell all buildings in ${prop.name}'s color group before trading`);
       }
     }
     for (const propId of tradeData.requestedProperties) {
       const prop = state.board.find(p => p.id === propId);
       if (!prop || prop.ownerId !== toPlayer.id) {
         throw new InvalidTradeError(`Property ${propId} not owned by receiving player`);
+      }
+      if (prop.houses > 0 || (prop.group && state.board.some(gp => gp.group === prop.group && gp.houses > 0))) {
+        throw new InvalidTradeError(`Sell all buildings in ${prop.name}'s color group before trading`);
       }
     }
 
@@ -828,6 +834,14 @@ export class GameEngine {
       throw new InvalidTradeError('Not the intended recipient');
     }
 
+    // Re-validate no buildings exist on traded property groups at accept time (§10)
+    for (const propId of [...trade.offeredProperties, ...trade.requestedProperties]) {
+      const prop = state.board.find(p => p.id === propId);
+      if (prop && (prop.houses > 0 || (prop.group && state.board.some(gp => gp.group === prop.group && gp.houses > 0)))) {
+        throw new InvalidTradeError(`Cannot accept trade while buildings exist on ${prop.name}'s color group`);
+      }
+    }
+
     // Execute trade
     this.resolveTrade(state, trade, true);
   }
@@ -841,6 +855,14 @@ export class GameEngine {
     const toPlayer = state.players.find(p => p.id === trade.toPlayerId);
     if (!toPlayer || toPlayer.id !== move.playerId) {
       throw new InvalidTradeError('Not the intended recipient');
+    }
+
+    // Re-validate no buildings exist on traded property groups at accept time (§10)
+    for (const propId of [...trade.offeredProperties, ...trade.requestedProperties]) {
+      const prop = state.board.find(p => p.id === propId);
+      if (prop && (prop.houses > 0 || (prop.group && state.board.some(gp => gp.group === prop.group && gp.houses > 0)))) {
+        throw new InvalidTradeError(`Cannot accept trade while buildings exist on ${prop.name}'s color group`);
+      }
     }
 
     this.resolveTrade(state, trade, false);
@@ -889,6 +911,11 @@ export class GameEngine {
     // Check if in jail and needs to resolve
     if (player.inJail && state.phase === GamePhaseEnum.JAIL_DECISION) {
       throw new MustResolveJailFirstError(player.id);
+    }
+
+    // Debt resolution enforcement (§15): cannot end turn while owing cash (< $0)
+    if (player.money < 0) {
+      throw new InsufficientFundsError(player.id, 0, player.money);
     }
 
     // Check for doubles - if rolled doubles normally (not out of Jail), player gets another roll

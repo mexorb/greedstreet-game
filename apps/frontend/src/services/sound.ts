@@ -370,7 +370,7 @@ export function playChatMessageSound(muted = false): void {
 }
 
 /**
- * Soft generic two-note turn chime notifying when a player's turn begins.
+ * Iconic Richup-inspired 4-note ascending chime notifying ONLY the player whose turn it is.
  */
 export function playTurnStartSound(muted = false): void {
   if (muted) return;
@@ -379,18 +379,172 @@ export function playTurnStartSound(muted = false): void {
 
   const now = ctx.currentTime;
   [
-    { freq: 523.25, offset: 0, dur: 0.14 },
-    { freq: 659.25, offset: 0.08, dur: 0.2 },
+    { freq: 392.0, offset: 0, dur: 0.14 },     // G4
+    { freq: 493.88, offset: 0.08, dur: 0.14 }, // B4
+    { freq: 587.33, offset: 0.16, dur: 0.16 }, // D5
+    { freq: 783.99, offset: 0.24, dur: 0.28 }, // G5
   ].forEach(({ freq, offset, dur }) => {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, now + offset);
-    gain.gain.setValueAtTime(0.28, now + offset);
+    gain.gain.setValueAtTime(0.26, now + offset);
     gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now + offset);
     osc.stop(now + offset + dur + 0.02);
+  });
+}
+
+/**
+ * Descending jail siren + metallic iron cell-door clang when sent to Jail.
+ */
+export function playGoToJailSound(muted = false): void {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  // Brief descending siren sweep
+  const siren = ctx.createOscillator();
+  const sGain = ctx.createGain();
+  siren.type = 'triangle';
+  siren.frequency.setValueAtTime(520, now);
+  siren.frequency.exponentialRampToValueAtTime(220, now + 0.26);
+  sGain.gain.setValueAtTime(0.22, now);
+  sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+  siren.connect(sGain);
+  sGain.connect(ctx.destination);
+  siren.start(now);
+  siren.stop(now + 0.29);
+
+  // Heavy iron prison bars clang (two slightly detuned metallic partials)
+  [145, 740, 1110].forEach((freq, idx) => {
+    const clang = ctx.createOscillator();
+    const cGain = ctx.createGain();
+    clang.type = idx === 0 ? 'sine' : 'triangle';
+    clang.frequency.setValueAtTime(freq, now + 0.14);
+    clang.frequency.exponentialRampToValueAtTime(freq * 0.88, now + 0.45);
+    cGain.gain.setValueAtTime(idx === 0 ? 0.28 : 0.12, now + 0.14);
+    cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+    clang.connect(cGain);
+    cGain.connect(ctx.destination);
+    clang.start(now + 0.14);
+    clang.stop(now + 0.48);
+  });
+}
+
+/**
+ * Crisp carpenter wood-hammer tap + rising tone for building a house or hotel.
+ */
+export function playBuildHouseSound(muted = false): void {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  [
+    { freq: 240, end: 140, offset: 0, vol: 0.25 },
+    { freq: 310, end: 185, offset: 0.09, vol: 0.26 },
+  ].forEach(({ freq, end, offset, vol }) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now + offset);
+    osc.frequency.exponentialRampToValueAtTime(end, now + offset + 0.08);
+    gain.gain.setValueAtTime(vol, now + offset);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.11);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + offset);
+    osc.stop(now + offset + 0.12);
+  });
+
+  const chime = ctx.createOscillator();
+  const cGain = ctx.createGain();
+  chime.type = 'sine';
+  chime.frequency.setValueAtTime(659.25, now + 0.17);
+  cGain.gain.setValueAtTime(0.18, now + 0.17);
+  cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+  chime.connect(cGain);
+  cGain.connect(ctx.destination);
+  chime.start(now + 0.17);
+  chime.stop(now + 0.38);
+}
+
+/**
+ * Safe/vault drawer lock sound for mortgaging or unmortgaging properties.
+ */
+export function playMortgageSound(muted = false): void {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  [
+    { freq: 293.66, offset: 0, dur: 0.11 },
+    { freq: 220.0, offset: 0.08, dur: 0.16 },
+  ].forEach(({ freq, offset, dur }) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now + offset);
+    gain.gain.setValueAtTime(0.22, now + offset);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + offset);
+    osc.stop(now + offset + dur + 0.02);
+  });
+}
+
+/**
+ * Pleasant two-way handshake bell for trade offers and deals.
+ */
+export function playTradeOfferSound(muted = false): void {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  [
+    { freq: 523.25, offset: 0, dur: 0.12 },
+    { freq: 659.25, offset: 0.08, dur: 0.12 },
+    { freq: 587.33, offset: 0.16, dur: 0.2 },
+  ].forEach(({ freq, offset, dur }) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now + offset);
+    gain.gain.setValueAtTime(0.22, now + offset);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + offset);
+    osc.stop(now + offset + dur + 0.02);
+  });
+}
+
+/**
+ * Soft dramatic descending bass chord when a player declares bankruptcy.
+ */
+export function playBankruptcySound(muted = false): void {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  [196.0, 185.0, 164.81, 130.81].forEach((freq, idx) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+    gain.gain.setValueAtTime(idx === 3 ? 0.28 : 0.2, now + idx * 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + (idx === 3 ? 0.38 : 0.14));
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + idx * 0.12);
+    osc.stop(now + idx * 0.12 + 0.4);
   });
 }

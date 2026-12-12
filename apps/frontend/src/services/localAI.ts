@@ -360,6 +360,7 @@ export function maybeProposeAITrade(
       (p) =>
         p.ownerId === aiPlayer.id &&
         p.houses === 0 &&
+        (!p.group || !state.board.some((gp) => gp.group === p.group && gp.houses > 0)) &&
         !p.isMortgaged &&
         (!p.group || !hasMonopoly(state.board, aiPlayer.id, p.group))
     );
@@ -395,7 +396,7 @@ export function maybeProposeAITrade(
       const targetOwner = state.players.find(
         (p) => p.id === targetProp.ownerId && !p.isBankrupt
       );
-      if (!targetOwner || targetProp.houses > 0) continue;
+      if (!targetOwner || targetProp.houses > 0 || groupProps.some((gp) => gp.houses > 0)) continue;
 
       const bidPrice = Math.round((targetProp.price * (1.3 + randomFn() * 0.35)) / 10) * 10;
       if (aiPlayer.money >= bidPrice + 120) {

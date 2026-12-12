@@ -1,7 +1,6 @@
 // GREEDSTREET - Exact 1990s Painted 2.5D Board Components
 
 import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Lightbulb,
   Droplets,
@@ -300,7 +299,7 @@ function getSpecialIcon(property: Property, edge: BoardEdge) {
  * Off-centered vertical animated landmark silhouette matched to each property's original place name,
  * rendered cleanly in the bottom-right corner across all board editions without cluttering text.
  */
-const PlaceCornerGraphic: React.FC<{ property: Property }> = ({ property }) => {
+const PlaceCornerGraphic: React.FC<{ property: Property }> = React.memo(({ property }) => {
   const key = `${property.name} ${property.landmark ?? ''}`.toLowerCase();
 
   if (key.includes('taj') || key.includes('agra') || key.includes('lucknow')) {
@@ -413,12 +412,13 @@ const PlaceCornerGraphic: React.FC<{ property: Property }> = ({ property }) => {
       <rect x="27" y="18" width="6" height="26" rx="1" />
     </svg>
   );
-};
+});
 
 interface BoardTileProps {
   property: Property;
   edge: BoardEdge;
-  allPlayers: Player[];
+  ownerColor?: string;
+  ownerName?: string;
   freeParkingJackpot: number;
   highlighted: boolean;
   isStanding: boolean;
@@ -429,16 +429,14 @@ interface BoardTileProps {
 const BoardTile: React.FC<BoardTileProps> = React.memo(({
   property,
   edge,
-  allPlayers,
+  ownerColor,
+  ownerName,
   freeParkingJackpot,
   highlighted,
   isStanding,
   boardTheme: _boardTheme,
   onSelect,
 }) => {
-  const owner = property.ownerId
-    ? allPlayers.find((p) => p.id === property.ownerId)
-    : undefined;
   const groupColor = property.group ? GROUP_COLORS[property.group] : undefined;
 
   // Corner spaces
@@ -528,11 +526,11 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
       )}
 
       {/* Owner Indicator Strip */}
-      {owner && (
+      {ownerColor && (
         <div
           className="tile-owner-strip"
-          style={{ backgroundColor: owner.color }}
-          title={`Owned by ${owner.name}`}
+          style={{ backgroundColor: ownerColor }}
+          title={ownerName ? `Owned by ${ownerName}` : 'Owned'}
         />
       )}
 
@@ -782,65 +780,59 @@ export const Board: React.FC<BoardProps> = React.memo(({
           )}
 
           {/* In-Place Overturning Card (at Chest top-left, Chance bottom-right, or Tax top-right) */}
-          <AnimatePresence>
-            {flippedDeck && (
-              <motion.div
-                key={flippedDeck}
-                className={`flipped-card-inplace ${flippedDeck === 'chance'
-                  ? 'is-chance'
-                  : flippedDeck === 'communityChest'
-                    ? 'is-chest'
-                    : 'is-tax'
-                  }`}
-                initial={{ rotateY: 180, scale: 0.55, opacity: 0 }}
-                animate={{ rotateY: 0, scale: 1, opacity: 1 }}
-                exit={{ rotateY: -180, scale: 0.55, opacity: 0 }}
-                transition={{ duration: 0.42, type: 'spring', stiffness: 260, damping: 22 }}
-              >
-                <div className="flipped-card-header">
-                  <span className="flipped-card-badge">
-                    {flippedDeck === 'chance'
-                      ? 'CHANCE'
-                      : flippedDeck === 'communityChest'
-                        ? 'COMMUNITY CHEST'
-                        : flippedDeck === 'incomeTax'
-                          ? 'INCOME TAX'
-                          : 'LUXURY TAX'}
-                  </span>
-                  <button
-                    type="button"
-                    className="flipped-card-close"
-                    onClick={() => setFlippedDeck(null)}
-                    aria-label="Flip card back"
-                  >
-                    <RotateCcw size={12} />
-                  </button>
-                </div>
+          {flippedDeck && (
+            <div
+              key={flippedDeck}
+              className={`flipped-card-inplace ${flippedDeck === 'chance'
+                ? 'is-chance'
+                : flippedDeck === 'communityChest'
+                  ? 'is-chest'
+                  : 'is-tax'
+                }`}
+            >
+              <div className="flipped-card-header">
+                <span className="flipped-card-badge">
+                  {flippedDeck === 'chance'
+                    ? 'CHANCE'
+                    : flippedDeck === 'communityChest'
+                      ? 'COMMUNITY CHEST'
+                      : flippedDeck === 'incomeTax'
+                        ? 'INCOME TAX'
+                        : 'LUXURY TAX'}
+                </span>
+                <button
+                  type="button"
+                  className="flipped-card-close"
+                  onClick={() => setFlippedDeck(null)}
+                  aria-label="Flip card back"
+                >
+                  <RotateCcw size={12} />
+                </button>
+              </div>
 
-                <p className="flipped-card-rule-lead">
-                  {flippedDeck === 'incomeTax'
-                    ? `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Income Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.incomeTaxAmount)} Income Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`
-                    : flippedDeck === 'luxuryTax'
-                      ? `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Luxury Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.luxuryTaxAmount)} Luxury Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`
-                      : activeDeckCard?.text ??
-                      (flippedDeck === 'chance'
-                        ? 'Bank pays you dividend of $50'
-                        : 'Advance to GO (Collect $200)')}
-                </p>
+              <p className="flipped-card-rule-lead">
+                {flippedDeck === 'incomeTax'
+                  ? `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Income Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.incomeTaxAmount)} Income Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`
+                  : flippedDeck === 'luxuryTax'
+                    ? `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Luxury Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.luxuryTaxAmount)} Luxury Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`
+                    : activeDeckCard?.text ??
+                    (flippedDeck === 'chance'
+                      ? 'Bank pays you dividend of $50'
+                      : 'Advance to GO (Collect $200)')}
+              </p>
 
-                <div className="flipped-card-meta">
-                  <span>
-                    <strong>Player:</strong> {currentPlayer.name}
-                  </span>
-                  <span>
-                    {flippedDeck === 'incomeTax' || flippedDeck === 'luxuryTax'
-                      ? 'Auto-deducted'
-                      : 'Resolved automatically'}
-                  </span>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+              <div className="flipped-card-meta">
+                <span>
+                  <strong>Player:</strong> {currentPlayer.name}
+                </span>
+                <span>
+                  {flippedDeck === 'incomeTax' || flippedDeck === 'luxuryTax'
+                    ? 'Auto-deducted'
+                    : 'Resolved automatically'}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 40 Board Spaces */}
@@ -849,6 +841,9 @@ export const Board: React.FC<BoardProps> = React.memo(({
           const isStanding =
             property.boardPosition === activePos ||
             gameState.activeAuction?.propertyId === property.id;
+          const tileOwner = property.ownerId
+            ? gameState.players.find((pl) => pl.id === property.ownerId)
+            : undefined;
           return (
             <div
               key={property.id}
@@ -858,8 +853,9 @@ export const Board: React.FC<BoardProps> = React.memo(({
               <BoardTile
                 property={property}
                 edge={edge}
-                allPlayers={gameState.players}
-                freeParkingJackpot={gameState.freeParkingJackpot}
+                ownerColor={tileOwner?.color}
+                ownerName={tileOwner?.name}
+                freeParkingJackpot={property.boardPosition === 20 ? gameState.freeParkingJackpot : 0}
                 highlighted={highlightedProperties.includes(property.id)}
                 isStanding={isStanding}
                 boardTheme={boardTheme}
@@ -928,51 +924,45 @@ export const Board: React.FC<BoardProps> = React.memo(({
             })}
         </div>
 
-        {/* 15s Yellow "COLLECT RENT" Popup Beside the Visited Property (wobble + drop on collect) */}
-        <AnimatePresence>
-          {activeRentAlert && (() => {
-            const { xPct, yPct } = getTokenBoardPercent(
-              activeRentAlert.boardPosition,
-              false,
-              0,
-              1
-            );
-            // Offset inward toward the center felt so it sits right beside the property without clipping
-            const inwardX = xPct > 75 ? xPct - 15 : xPct < 25 ? xPct + 15 : xPct;
-            const inwardY = yPct > 75 ? yPct - 11 : yPct < 25 ? yPct + 11 : yPct;
+        {/* 15s Yellow "COLLECT RENT" Popup Beside the Visited Property */}
+        {activeRentAlert && (() => {
+          const { xPct, yPct } = getTokenBoardPercent(
+            activeRentAlert.boardPosition,
+            false,
+            0,
+            1
+          );
+          // Offset inward toward the center felt so it sits right beside the property without clipping
+          const inwardX = xPct > 75 ? xPct - 15 : xPct < 25 ? xPct + 15 : xPct;
+          const inwardY = yPct > 75 ? yPct - 11 : yPct < 25 ? yPct + 11 : yPct;
 
-            return (
-              <motion.button
-                key={activeRentAlert.id}
-                type="button"
-                disabled={!canCollectRent}
-                onClick={() => {
-                  if (canCollectRent) onDismissRentAlert?.();
-                }}
-                style={{ left: `${inwardX}%`, top: `${inwardY}%` }}
-                className={`board-rent-popup ${activeRentAlert.isExpiring ? 'is-expiring' : ''} ${
-                  !canCollectRent ? 'is-locked' : ''
-                }`}
-                initial={{ opacity: 0, scale: 0.65, y: 8 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, y: 28, scale: 0.68, rotate: [0, -10, 12, -8, 14] }}
-                transition={{ duration: 0.42, ease: 'easeIn' }}
-                title={
-                  canCollectRent
-                    ? 'Click to collect rent'
-                    : `Only ${activeRentAlert.ownerName} can collect this rent`
-                }
-              >
-                <span className="board-rent-popup-tag">
-                  {canCollectRent ? 'COLLECT RENT' : `${activeRentAlert.ownerName.toUpperCase()}'S RENT`}
-                </span>
-                <span className="board-rent-popup-detail">
-                  +{formatMoney(activeRentAlert.amount)} • {activeRentAlert.visitorName}
-                </span>
-              </motion.button>
-            );
-          })()}
-        </AnimatePresence>
+          return (
+            <button
+              key={activeRentAlert.id}
+              type="button"
+              disabled={!canCollectRent}
+              onClick={() => {
+                if (canCollectRent) onDismissRentAlert?.();
+              }}
+              style={{ left: `${inwardX}%`, top: `${inwardY}%` }}
+              className={`board-rent-popup ${activeRentAlert.isExpiring ? 'is-expiring' : ''} ${
+                !canCollectRent ? 'is-locked' : ''
+              }`}
+              title={
+                canCollectRent
+                  ? 'Click to collect rent'
+                  : `Only ${activeRentAlert.ownerName} can collect this rent`
+              }
+            >
+              <span className="board-rent-popup-tag">
+                {canCollectRent ? 'COLLECT RENT' : `${activeRentAlert.ownerName.toUpperCase()}'S RENT`}
+              </span>
+              <span className="board-rent-popup-detail">
+                +{formatMoney(activeRentAlert.amount)} • {activeRentAlert.visitorName}
+              </span>
+            </button>
+          );
+        })()}
       </div>
     </div>
   );

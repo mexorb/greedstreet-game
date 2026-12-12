@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence } from 'framer-motion';
 import { ArrowLeftRight, Inbox, Send } from 'lucide-react';
 import { Button, Input, Modal } from '@monopoly/ui-components';
 import {
@@ -95,7 +94,6 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
     : [];
 
   return (
-    <AnimatePresence>
       <Modal isOpen={true} onClose={onClose} size="lg" title="Trade Center">
         <div className="space-y-4">
           {/* Universal Tabs: Propose Trade vs Active Trades */}
@@ -426,6 +424,5 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
           )}
         </div>
       </Modal>
-    </AnimatePresence>
   );
 };

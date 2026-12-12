@@ -68,6 +68,11 @@ import {
   playAuctionBidSound,
   playAuctionWonSound,
   playTurnStartSound,
+  playGoToJailSound,
+  playBuildHouseSound,
+  playMortgageSound,
+  playTradeOfferSound,
+  playBankruptcySound,
 } from '../services/sound';
 
 const GROUP_BADGE_COLORS: Record<PropertyGroup, string> = {
@@ -210,7 +215,7 @@ export function Game() {
     () => localStorage.getItem('greedstreet_reduce_motion') === 'true'
   );
   const [aiSpeed, setAiSpeed] = useState<AISpeedMode>(
-    () => (localStorage.getItem('greedstreet_ai_speed') as AISpeedMode) || 'medium'
+    () => (localStorage.getItem('greedstreet_ai_speed') as AISpeedMode) || 'slowest'
   );
   const [autoEndTurn, setAutoEndTurn] = useState(
     () => localStorage.getItem('greedstreet_auto_end_turn') === 'true'
@@ -223,8 +228,8 @@ export function Game() {
   const [activeEmotes, setActiveEmotes] = useState<Record<string, { emoji: string; ts: number }>>({});
   const [rentPopPlayerId, setRentPopPlayerId] = useState<string | null>(null);
   const [showEmoteBar, setShowEmoteBar] = useState(false);
-  const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(20);
-  const [timerMaxSeconds, setTimerMaxSeconds] = useState<number>(20);
+  const [turnSecondsLeft, setTurnSecondsLeft] = useState<number>(60);
+  const [timerMaxSeconds, setTimerMaxSeconds] = useState<number>(60);
   const [floatingCashEvents, setFloatingCashEvents] = useState<{ id: string; text: string }[]>([]);
   const [animatedPositions, setAnimatedPositions] = useState<Record<string, number>>({});
   const [isPawnMoving, setIsPawnMoving] = useState<boolean>(false);
@@ -493,14 +498,14 @@ export function Game() {
     return () => clearTimeout(t);
   }, [aiTradeStatusMsg, clearTradeStatus]);
 
-  // Phase-specific decreasing timer: 20s to roll, 20s to end turn, 25s to buy/auction property
+  // Phase-specific decreasing timer: 60s (1 minute) per turn / buy / live auction
   const isAuctionPhase = Boolean(gameState?.phase === 'auction' && activeAuction && !isPawnMoving);
   const canRollNow = possibleActions.includes('rollDice');
   const canEndTurnNow = possibleActions.includes('endTurn');
 
   useEffect(() => {
     if (!gameState || gameState.phase === 'gameOver' || isPawnMoving) return;
-    const duration = isAuctionPhase ? 25 : 20;
+    const duration = 60;
     setTimerMaxSeconds(duration);
     setTurnSecondsLeft(duration);
 
@@ -562,12 +567,17 @@ export function Game() {
     if (!gameState) return;
     const prevMap = prevMoneyMapRef.current;
     const newEvents: { id: string; text: string }[] = [];
+    const localOwnerId =
+      gameState.players.find((p) => p.clientId === TAB_CLIENT_ID)?.id ??
+      gameState.players.find((p) => !p.isAI)?.id;
     for (const p of gameState.players) {
       const prev = prevMap[p.id];
       if (prev !== undefined && p.money > prev) {
         const diff = p.money - prev;
         newEvents.push({ id: `${p.id}-${Date.now()}`, text: `+${formatMoney(diff)}` });
-        playCashChimeSound(muted);
+        if (p.id === localOwnerId) {
+          playCashChimeSound(muted);
+        }
       }
       prevMap[p.id] = p.money;
     }
@@ -627,18 +637,18 @@ export function Game() {
         const isIncomeTax = landedLower.includes('income tax');
         const isLuxuryTax = landedLower.includes('luxury tax');
 
-        // If sent directly to jail, announce clearly (no $200 GO salary) & settle pawn
+        // If sent directly to jail, play Jail SFX, announce clearly (no $200 GO salary) & settle pawn
         if (p.inJail && !prevInJail && targetPos === 10) {
           setIsPawnMoving(true);
-          moveFinishAtRef.current = Date.now() + 360;
+          moveFinishAtRef.current = Date.now() + 260;
           setAnimatedPositions((curr) => ({ ...curr, [p.id]: targetPos }));
-          playTaxSound(muted);
+          playGoToJailSound(muted);
           setBoardNotification({
             id: `jail-${Date.now()}-${p.id}`,
             tone: 'tax',
             text: `${p.name} was sent directly to JAIL! (Turn ends, no $200 GO salary)`,
           });
-          pawnMoveTimersRef.current.push(setTimeout(() => setIsPawnMoving(false), 360));
+          pawnMoveTimersRef.current.push(setTimeout(() => setIsPawnMoving(false), 260));
           pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
         } else if (!animationsEnabled || reduceMotion) {
           moveFinishAtRef.current = Date.now();
@@ -668,18 +678,25 @@ export function Game() {
             pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
           }
         } else {
+          // Buttery smooth CSS corner-waypoint glide (1-2 clean transitions instead of 12 React re-render spikes!)
+          const crossedCorner = [10, 20, 30, 0].find((corner) => {
+            if (prevPos < targetPos) return corner > prevPos && corner < targetPos;
+            return corner > prevPos || corner < targetPos;
+          });
+          const waypoints = crossedCorner !== undefined && crossedCorner !== targetPos
+            ? [crossedCorner, targetPos]
+            : [targetPos];
+          const stepMs = 190;
+          const finishMs = waypoints.length * stepMs + 60;
           setIsPawnMoving(true);
-          const finishMs = steps * 85 + 120;
           moveFinishAtRef.current = Date.now() + finishMs;
 
-          for (let s = 1; s <= steps; s++) {
-            const hopPos = (prevPos + s) % 40;
+          waypoints.forEach((wp, idx) => {
             const t = setTimeout(() => {
-              setAnimatedPositions((curr) => ({ ...curr, [p.id]: hopPos }));
-              playMarbleStepSound(s - 1, muted);
+              setAnimatedPositions((curr) => ({ ...curr, [p.id]: wp }));
+              playMarbleStepSound(idx, muted);
 
-              // Auto-flip Tax card inside the board & notify all players once pawn lands
-              if (s === steps && (isIncomeTax || isLuxuryTax)) {
+              if (idx === waypoints.length - 1 && (isIncomeTax || isLuxuryTax)) {
                 const deckType: FlippedBoardCardType = isIncomeTax ? 'incomeTax' : 'luxuryTax';
                 if (autoFlipCards) {
                   deckOpenModeRef.current = 'auto';
@@ -698,9 +715,9 @@ export function Game() {
                 });
                 pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
               }
-            }, s * 85);
+            }, idx * stepMs + 10);
             pawnMoveTimersRef.current.push(t);
-          }
+          });
 
           pawnMoveTimersRef.current.push(setTimeout(() => setIsPawnMoving(false), finishMs));
         }
@@ -774,7 +791,7 @@ export function Game() {
     prevChestCountRef.current = chestLen;
   }, [gameState?.chanceDiscard.length, gameState?.communityChestDiscard.length, muted]);
 
-  // Generic soft turn-notification chime whenever active turn changes
+  // Play Turn Start chime ONLY for the player whose turn it actually is (never for AI or other devices)
   const prevTurnSpeakerRef = useRef<string | null>(null);
   useEffect(() => {
     if (!gameState || gameState.phase === 'gameOver') return;
@@ -785,9 +802,42 @@ export function Game() {
     }
     if (prevTurnSpeakerRef.current !== key) {
       prevTurnSpeakerRef.current = key;
-      playTurnStartSound(muted);
+      const activeP = gameState.players[gameState.currentPlayerIndex];
+      const isActiveLocalHuman = Boolean(
+        activeP &&
+          !activeP.isAI &&
+          (!roomCode || !activeP.clientId || activeP.clientId === TAB_CLIENT_ID)
+      );
+      if (isActiveLocalHuman) {
+        playTurnStartSound(muted);
+      }
     }
-  }, [gameState?.turn, gameState?.currentPlayerIndex, gameState?.phase, muted]);
+  }, [gameState?.turn, gameState?.currentPlayerIndex, gameState?.phase, roomCode, muted]);
+
+  // Trade offer arrival chime (targeted player only) & Bankruptcy sound
+  const prevTradeIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const tr = gameState?.activeTrade;
+    if (tr && tr.id !== prevTradeIdRef.current) {
+      prevTradeIdRef.current = tr.id;
+      const targetP = gameState?.players.find((p) => p.id === tr.toPlayerId);
+      if (targetP && !targetP.isAI && (!roomCode || !targetP.clientId || targetP.clientId === TAB_CLIENT_ID)) {
+        playTradeOfferSound(muted);
+      }
+    } else if (!tr) {
+      prevTradeIdRef.current = null;
+    }
+  }, [gameState?.activeTrade, gameState?.players, roomCode, muted]);
+
+  const prevBankruptCountRef = useRef<number>(0);
+  useEffect(() => {
+    if (!gameState) return;
+    const count = gameState.players.filter((p) => p.isBankrupt).length;
+    if (count > prevBankruptCountRef.current) {
+      playBankruptcySound(muted);
+    }
+    prevBankruptCountRef.current = count;
+  }, [gameState?.players, muted]);
 
   // Announce who won an auction & took the property deed
   const lastSeenAuctionResultIdRef = useRef<string | null>(null);
@@ -1142,21 +1192,26 @@ export function Game() {
       }
       case 'buildHouse':
         if (!isMyTurn || !ownedProp || ownedProp.ownerId !== currentPlayer.id) return;
+        playBuildHouseSound(muted);
         buildHouse(data.propertyId);
         break;
       case 'sellHouse':
         if (!isMyTurn || !ownedProp || ownedProp.ownerId !== currentPlayer.id) return;
+        playMortgageSound(muted);
         sellHouse(data.propertyId);
         break;
       case 'mortgageProperty':
         if (!isMyTurn || !ownedProp || ownedProp.ownerId !== currentPlayer.id) return;
+        playMortgageSound(muted);
         mortgageProperty(data.propertyId);
         break;
       case 'unmortgageProperty':
         if (!isMyTurn || !ownedProp || ownedProp.ownerId !== currentPlayer.id) return;
+        playMortgageSound(muted);
         unmortgageProperty(data.propertyId);
         break;
       case 'acceptTrade':
+        playTradeOfferSound(muted);
         acceptTrade(activeTrade!.id);
         break;
       case 'rejectTrade':
@@ -1775,6 +1830,27 @@ export function Game() {
 
           {/* CENTER: Straight-On 2.5D Square Board (Right below mobile header for instant playability!) */}
           <div className="order-2 lg:order-2 min-w-0 flex justify-center relative">
+            {/* Rulebook Debt Resolution Banner when active player has negative balance */}
+            {isMyTurn && currentPlayer.money < 0 && gameState.phase !== 'gameOver' && (
+              <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-950/95 border border-rose-400 shadow-xl text-[11px] font-bold text-rose-100 max-w-[92%]">
+                <span>In Debt ({formatMoney(currentPlayer.money)})! Sell/Mortgage or</span>
+                <button
+                  type="button"
+                  onClick={() => setShowBuildModal(true)}
+                  className="px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 font-extrabold text-[10px]"
+                >
+                  Raise Cash
+                </button>
+                <button
+                  type="button"
+                  onClick={() => declareBankruptcy(currentPlayer.id)}
+                  className="px-2.5 py-0.5 rounded-full bg-rose-500 text-white font-extrabold text-[10px]"
+                >
+                  Bankrupt
+                </button>
+              </div>
+            )}
+
             {/* Spectating AI Match Banner when all humans are bankrupt */}
             {!gameState.players.some((p) => !p.isAI && !p.isBankrupt) &&
               gameState.phase !== 'gameOver' && (
@@ -2355,7 +2431,10 @@ export function Game() {
                                   ? 'Build House / Hotel'
                                   : `Need all ${total} cards in this color set (${owned}/${total} owned)`
                               }
-                              onClick={() => buildHouse(prop.id)}
+                              onClick={() => {
+                                playBuildHouseSound(muted);
+                                buildHouse(prop.id);
+                              }}
                               className={`px-3 py-1.5 rounded-full border border-white/40 text-white text-xs font-extrabold flex items-center gap-1 shadow ${fullSet
                                 ? 'bg-gradient-to-b from-emerald-400 to-emerald-600'
                                 : 'bg-slate-600/70 opacity-45 grayscale cursor-not-allowed'
@@ -2368,7 +2447,10 @@ export function Game() {
                           {isStreet && prop.houses > 0 && (
                             <button
                               type="button"
-                              onClick={() => sellHouse(prop.id)}
+                              onClick={() => {
+                                playMortgageSound(muted);
+                                sellHouse(prop.id);
+                              }}
                               className="px-3 py-1.5 rounded-full bg-white/15 border border-white/30 text-white text-xs font-bold flex items-center gap-1"
                             >
                               <Minus className="w-3.5 h-3.5" />
@@ -2378,11 +2460,14 @@ export function Game() {
                           {prop.houses === 0 && (
                             <button
                               type="button"
-                              onClick={() =>
-                                prop.isMortgaged
-                                  ? unmortgageProperty(prop.id)
-                                  : mortgageProperty(prop.id)
-                              }
+                              onClick={() => {
+                                playMortgageSound(muted);
+                                if (prop.isMortgaged) {
+                                  unmortgageProperty(prop.id);
+                                } else {
+                                  mortgageProperty(prop.id);
+                                }
+                              }}
                               className={`px-3 py-1.5 rounded-full border border-white/35 text-xs font-extrabold ${prop.isMortgaged
                                 ? 'bg-sky-500/80 text-white'
                                 : 'bg-rose-500/80 text-white'
@@ -2729,6 +2814,13 @@ export function Game() {
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   <button
                     type="button"
+                    onClick={() => playTurnStartSound(muted)}
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-lime-200"
+                  >
+                    Turn SFX
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => playPropertyNoteSound(muted)}
                     className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-amber-200"
                   >
@@ -2736,22 +2828,29 @@ export function Game() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => playChanceCardSound(muted)}
-                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-sky-200"
+                    onClick={() => playBuildHouseSound(muted)}
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-emerald-200"
                   >
-                    Card SFX
+                    Build SFX
                   </button>
                   <button
                     type="button"
                     onClick={() => playAuctionBidSound(muted)}
-                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-emerald-200"
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-orange-200"
                   >
                     Auction SFX
                   </button>
                   <button
                     type="button"
-                    onClick={() => playTaxSound(muted)}
+                    onClick={() => playGoToJailSound(muted)}
                     className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-rose-200"
+                  >
+                    Jail SFX
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => playTaxSound(muted)}
+                    className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-bold text-pink-200"
                   >
                     Tax SFX
                   </button>
@@ -2763,9 +2862,10 @@ export function Game() {
                 <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300 uppercase tracking-wider">
                   AI Bot Speed
                 </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-4 gap-1.5">
                   {(
                     [
+                      { id: 'slowest', label: 'Slowest' },
                       { id: 'slow', label: 'Slow' },
                       { id: 'medium', label: 'Medium' },
                       { id: 'fast', label: 'Fast' },

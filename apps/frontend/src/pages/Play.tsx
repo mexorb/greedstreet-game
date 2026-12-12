@@ -1064,11 +1064,26 @@ export function Play() {
         </motion.div>
 
         <div className="grid lg:grid-cols-12 gap-4 items-start">
-          {/* Left: Online Multiplayer + Friend Rooms + Players */}
+          {/* Left Flow: Step 1 Mode & Rooms -> Step 2 Players */}
           <div className="lg:col-span-7 space-y-4">
-          {/* Separate Worldwide Online Multiplayer Queue (Admin-less Quick Match) */}
           {!roomCode && (
-            <section className="backdrop-blur-sm bg-[#162738]/85 border-2 border-emerald-400/40 rounded-3xl p-4 space-y-3 shadow-2xl">
+            <div className="flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-2xl bg-[#141c33]/95 border border-white/15 text-[11px] font-bold text-slate-200">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/35">
+                1. Mode / Room
+              </span>
+              <span className="text-slate-400">→</span>
+              <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35">
+                2. Players &amp; Colors
+              </span>
+              <span className="text-slate-400">→</span>
+              <span className="px-2 py-0.5 rounded-full bg-sky-400/20 text-sky-300 border border-sky-400/35">
+                3. Board &amp; Start
+              </span>
+            </div>
+          )}
+          {/* Worldwide Online Multiplayer Queue (Admin-less Quick Match) */}
+          {!roomCode && (
+            <section className="bg-[#162738]/95 border-2 border-emerald-400/40 rounded-3xl p-4 space-y-3 shadow-xl">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Globe2 className="w-4 h-4 text-emerald-300" />
@@ -1077,7 +1092,7 @@ export function Play() {
                       Online Multiplayer (Worldwide)
                     </h2>
                     <p className="text-[11px] text-slate-300">
-                      Join the global matchmaking queue — no admin, auto-starts when everyone is ready!
+                      Quick Match queue with live players — auto-starts once everyone clicks Ready!
                     </p>
                   </div>
                 </div>
@@ -1183,8 +1198,8 @@ export function Play() {
             </section>
           )}
 
-          {/* Play With Friends (Private / Custom Rooms & Share Link) */}
-          <section className="backdrop-blur-sm bg-[#1b223d]/85 border-2 border-sky-400/35 rounded-3xl p-4 space-y-3 shadow-2xl">
+          {/* Play With Friends (Private / Public Custom Rooms & Share Link) */}
+          <section className="bg-[#1b223d]/95 border-2 border-sky-400/35 rounded-3xl p-4 space-y-3 shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-sky-300" />
@@ -1634,10 +1649,10 @@ export function Play() {
             ) : null}
           </section>
 
-          <section className="backdrop-blur-sm bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-2xl">
+          <section className="bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="font-['Fredoka',sans-serif] text-base font-bold uppercase tracking-wider text-amber-300">
-                Players ({players.length}/6)
+                Step 2 • Players ({players.length}/6)
               </h2>
               <button
                 type="button"
@@ -1893,13 +1908,13 @@ export function Play() {
           </section>
           </div>
 
-          {/* Right: Board Edition Theme + Compact House Rules */}
+          {/* Right Flow: Step 3 Board Edition Theme + Compact House Rules */}
           <div className="lg:col-span-5 space-y-4">
-            <section className="backdrop-blur-sm bg-[#1b223d]/80 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-2xl">
+            <section className="bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-xl">
               <div className="flex items-center gap-2">
                 <Globe2 className="w-4 h-4 text-sky-300" />
                 <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300">
-                  Board Theme / Edition
+                  Step 3 • Board Theme / Edition
                 </h2>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

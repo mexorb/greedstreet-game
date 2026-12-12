@@ -168,14 +168,18 @@ function toExtendedState(state: GameState): GameStateExtended {
 
 function getAISpeedConfig(): { turnMult: number; auctionMs: number; tradeMs: number } {
   const speed =
-    typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_ai_speed') : 'medium';
+    typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_ai_speed') || 'slowest' : 'slowest';
   if (speed === 'fast') {
     return { turnMult: 0.45, auctionMs: 320, tradeMs: 420 };
   }
-  if (speed === 'slow') {
-    return { turnMult: 2.2, auctionMs: 1250, tradeMs: 1450 };
+  if (speed === 'medium') {
+    return { turnMult: 1.15, auctionMs: 750, tradeMs: 950 };
   }
-  return { turnMult: 1.15, auctionMs: 720, tradeMs: 950 };
+  if (speed === 'slow') {
+    return { turnMult: 2.0, auctionMs: 1250, tradeMs: 1450 };
+  }
+  // Default: 'slowest' — comfortable relaxed pace so every AI move & bid is easy to follow
+  return { turnMult: 2.9, auctionMs: 1850, tradeMs: 2100 };
 }
 
 function getPossibleActions(state: GameState, player: Player): string[] {
@@ -695,7 +699,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       await makeMove(move);
       setTimeout(() => {
         set({ diceRolling: false });
-      }, 640);
+      }, 380);
     },
 
     buyProperty: async (propertyId: UUID) => {

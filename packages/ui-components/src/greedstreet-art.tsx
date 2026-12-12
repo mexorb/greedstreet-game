@@ -60,9 +60,16 @@ export const CubeDice3D: React.FC<{
   size?: number;
   rollKey?: string | number;
   scatterX?: number;
-}> = ({ value, rolling = false, size = 46, rollKey, scatterX = 0 }) => {
+}> = React.memo(({ value, rolling = false, size = 46, rollKey, scatterX = 0 }) => {
   const half = size / 2;
   const target = FACE_ROTATIONS[value] || FACE_ROTATIONS[1];
+  const spinCyclesRef = React.useRef(0);
+  const lastRollKeyRef = React.useRef(rollKey);
+  if (rollKey !== lastRollKeyRef.current) {
+    lastRollKeyRef.current = rollKey;
+    spinCyclesRef.current += 1;
+  }
+  const spinDeg = spinCyclesRef.current * 720;
 
   const renderFace = (faceVal: number, transform: string) => {
     const activePips = CUBE_PIPS[faceVal];
@@ -74,12 +81,10 @@ export const CubeDice3D: React.FC<{
           inset: 0,
           transform,
           backfaceVisibility: 'hidden',
-          background:
-            'radial-gradient(circle at 26% 22%, #ffffff 0%, #f8fafc 46%, #e2e8f0 82%, #cbd5e1 100%)',
-          border: '1.5px solid rgba(255,255,255,0.92)',
-          borderRadius: Math.round(size * 0.34),
-          boxShadow:
-            'inset 0 3px 7px rgba(255,255,255,1), inset 0 -5px 9px rgba(15,23,42,0.18), 0 6px 14px rgba(15,23,42,0.28), 0 0 10px rgba(255,255,255,0.45)',
+          background: 'linear-gradient(145deg, #ffffff 0%, #f1f5f9 65%, #cbd5e1 100%)',
+          border: '1.5px solid rgba(255,255,255,0.9)',
+          borderRadius: Math.round(size * 0.3),
+          boxShadow: 'inset 0 2px 4px rgba(255,255,255,0.95), 0 3px 8px rgba(15,23,42,0.22)',
           display: 'grid',
           gridTemplateColumns: 'repeat(3, 1fr)',
           gridTemplateRows: 'repeat(3, 1fr)',
@@ -89,27 +94,15 @@ export const CubeDice3D: React.FC<{
           overflow: 'hidden',
         }}
       >
-        {/* Curvy Glass Pill Specular Highlight */}
         <div
           style={{
             position: 'absolute',
             top: '5%',
-            left: '9%',
-            right: '9%',
-            height: '42%',
+            left: '10%',
+            right: '10%',
+            height: '38%',
             borderRadius: '999px',
-            background:
-              'linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(255,255,255,0.12) 100%)',
-            pointerEvents: 'none',
-          }}
-        />
-        {/* Diagonal Glossy Sheen */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: '-25%',
-            background:
-              'linear-gradient(125deg, transparent 36%, rgba(255,255,255,0.58) 49%, transparent 62%)',
+            background: 'linear-gradient(180deg, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0) 100%)',
             pointerEvents: 'none',
           }}
         />
@@ -124,12 +117,9 @@ export const CubeDice3D: React.FC<{
               borderRadius: '999px',
               background: activePips.includes(i)
                 ? faceVal === 1
-                  ? 'radial-gradient(circle at 35% 35%, #f87171, #dc2626 60%, #7f1d1d)'
-                  : 'radial-gradient(circle at 35% 35%, #334155, #0f172a 70%)'
+                  ? '#dc2626'
+                  : '#0f172a'
                 : 'transparent',
-              boxShadow: activePips.includes(i)
-                ? 'inset 0 1px 2px rgba(0,0,0,0.6), 0 1px 0 rgba(255,255,255,0.8)'
-                : 'none',
             }}
           />
         ))}
@@ -143,68 +133,35 @@ export const CubeDice3D: React.FC<{
         position: 'relative',
         width: size,
         height: size,
-        perspective: 360,
+        perspective: 320,
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      {/* Dynamic Drop Shadow */}
-      <motion.div
-        key={`shadow-${rollKey ?? 'static'}`}
+      <div
         style={{
           position: 'absolute',
-          bottom: -8,
-          width: size * 0.85,
-          height: 10,
+          bottom: -7,
+          width: size * 0.82,
+          height: 8,
           borderRadius: '999px',
-          background: 'radial-gradient(ellipse, rgba(15,23,42,0.48) 0%, transparent 72%)',
+          background: 'rgba(15,23,42,0.34)',
+          transform: rolling ? 'scale(0.8)' : 'scale(1)',
+          transition: 'transform 260ms ease-out',
           pointerEvents: 'none',
         }}
-        animate={
-          rolling
-            ? { scale: [0.4, 1.15, 0.75, 1.05, 0.92, 1], opacity: [0.25, 0.7, 0.45, 0.65, 0.55] }
-            : { scale: 1, opacity: 0.55 }
-        }
-        transition={{ duration: 0.65, ease: 'easeOut' }}
       />
 
-      <motion.div
-        key={`cube-${rollKey ?? 'static'}`}
+      <div
         style={{
           width: '100%',
           height: '100%',
           position: 'relative',
           transformStyle: 'preserve-3d',
-        }}
-        initial={
-          rolling
-            ? { x: scatterX * -2.2, y: -105, scale: 1.38, rotateX: 0, rotateY: 0, rotateZ: -120 }
-            : undefined
-        }
-        animate={
-          rolling
-            ? {
-                x: [scatterX * -2.2, scatterX * 0.85, scatterX * -0.35, 0],
-                y: [-105, 4, -26, 2, -8, 0],
-                rotateX: [0, 1080, 1800, 2520 + target.x - 14],
-                rotateY: [0, 900, 1620, 2340 + target.y + 18],
-                rotateZ: [-120, 220, -140, 50, 0],
-                scale: [1.38, 0.92, 1.1, 1],
-              }
-            : {
-                x: 0,
-                y: 0,
-                rotateX: target.x - 14,
-                rotateY: target.y + 18,
-                rotateZ: 0,
-                scale: 1,
-              }
-        }
-        transition={{
-          duration: rolling ? 0.62 : 0.28,
-          times: rolling ? [0, 0.4, 0.62, 0.78, 0.9, 1] : undefined,
-          ease: 'easeOut',
+          willChange: 'transform',
+          transform: `translate3d(${rolling ? scatterX * 0.6 : 0}px, ${rolling ? -14 : 0}px, 0) scale(${rolling ? 1.12 : 1}) rotateX(${spinDeg + target.x - 14}deg) rotateY(${spinDeg + target.y + 18}deg)`,
+          transition: 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
         {renderFace(1, `translateZ(${half}px)`)}
@@ -213,20 +170,17 @@ export const CubeDice3D: React.FC<{
         {renderFace(4, `rotateY(-90deg) translateZ(${half}px)`)}
         {renderFace(2, `rotateX(90deg) translateZ(${half}px)`)}
         {renderFace(5, `rotateX(-90deg) translateZ(${half}px)`)}
-      </motion.div>
+      </div>
     </div>
   );
-};
+});
 
 export const MiniHouse3D: React.FC<{ size?: number }> = ({ size = 14 }) => (
   <svg
     width={size}
     height={size}
     viewBox="0 0 24 22"
-    style={{
-      overflow: 'visible',
-      filter: 'drop-shadow(0 0 1px #ffffff) drop-shadow(0 1px 1.5px rgba(15,23,42,0.75))',
-    }}
+    style={{ overflow: 'visible' }}
   >
     {/* Chimney */}
     <rect x="15.5" y="3" width="3" height="5" rx="0.6" fill="#15803d" stroke="#0f172a" strokeWidth="1.4" />
@@ -261,10 +215,7 @@ export const MiniHotel3D: React.FC<{ size?: number }> = ({ size = 16 }) => (
     width={size}
     height={size}
     viewBox="0 0 26 22"
-    style={{
-      overflow: 'visible',
-      filter: 'drop-shadow(0 0 1px #ffffff) drop-shadow(0 1px 1.5px rgba(15,23,42,0.8))',
-    }}
+    style={{ overflow: 'visible' }}
   >
     {/* Outer white halo */}
     <polygon

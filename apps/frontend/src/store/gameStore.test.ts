@@ -697,4 +697,86 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(afterWin.lastAuctionResult?.amount).toBe(95);
     expect(afterWin.players[1].money).toBe(1405);
   });
+
+  it('enforces Rulebook §10 (no trading groups with buildings) and §15 (no ending turn with negative cash)', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Alice', isAI: false },
+      { name: 'Bob', isAI: false },
+    ]);
+    // Direct engine validation using fresh state
+    const brown1Pos = 1;
+    const brown2Pos = 3;
+    const p1Id = 'p-1';
+    const p2Id = 'p-2';
+    const dummyEngineState = {
+      ...useGameStore.getState().gameState!,
+      phase: GamePhase.PLAYING,
+      turn: 5,
+      currentPlayerIndex: 0,
+      players: [
+        {
+          id: p1Id,
+          name: 'Alice',
+          color: '#10B981',
+          money: -50,
+          netWorth: 100,
+          properties: [] as string[],
+          position: 0,
+          inJail: false,
+          jailTurns: 0,
+          getOutOfJailFreeCards: 0,
+          isAI: false,
+          isBankrupt: false,
+          isConnected: true,
+          playerIndex: 0,
+        },
+        {
+          id: p2Id,
+          name: 'Bob',
+          color: '#F59E0B',
+          money: 500,
+          netWorth: 500,
+          properties: [] as string[],
+          position: 0,
+          inJail: false,
+          jailTurns: 0,
+          getOutOfJailFreeCards: 0,
+          isAI: false,
+          isBankrupt: false,
+          isConnected: true,
+          playerIndex: 1,
+        },
+      ],
+    };
+    const b1 = dummyEngineState.board.find((p) => p.boardPosition === brown1Pos)!;
+    const b2 = dummyEngineState.board.find((p) => p.boardPosition === brown2Pos)!;
+    dummyEngineState.board = dummyEngineState.board.map((p) =>
+      p.id === b1.id ? { ...p, ownerId: p1Id, houses: 1 } : p.id === b2.id ? { ...p, ownerId: p1Id, houses: 0 } : p
+    );
+    dummyEngineState.players[0].properties = [b1.id, b2.id];
+
+    const engine = new GameEngine(dummyEngineState);
+    // 1. Trading b2 while b1 in same group has a house must throw InvalidTradeError
+    expect(() =>
+      engine.applyMove({
+        playerId: p1Id,
+        turn: 5,
+        phase: GamePhase.PLAYING,
+        action: PlayerAction.PROPOSE_TRADE,
+        data: {
+          fromPlayerId: p1Id,
+          toPlayerId: p2Id,
+          offeredMoney: 0,
+          requestedMoney: 50,
+          offeredProperties: [b2.id],
+          requestedProperties: [],
+          offeredGetOutOfJailFree: 0,
+          requestedGetOutOfJailFree: 0,
+        },
+      })
+    ).toThrow(/buildings/i);
+
+    // 2. Ending turn while money < 0 must throw InsufficientFundsError
+    expect(() => engine.applyMove(createEndTurnMove(p1Id))).toThrow();
+  });
 });

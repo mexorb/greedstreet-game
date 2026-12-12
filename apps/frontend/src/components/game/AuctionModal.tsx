@@ -201,13 +201,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-bold uppercase tracking-wider text-slate-300">Live Bid Status</span>
                 {highBidder ? (
-                  <motion.div
-                    key={`${highBidder.id}-${activeAuction.currentBid}`}
-                    initial={{ scale: 0.86, y: -3 }}
-                    animate={{ scale: 1, y: 0 }}
-                    transition={{ duration: 0.2 }}
-                    className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.35)]"
-                  >
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.3)]">
                     <span
                       className="inline-block w-3 h-3 rounded-full border-2 border-white"
                       style={{ backgroundColor: highBidder.color }}
@@ -217,7 +211,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                     <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-300 text-slate-950">
                       LEADING
                     </span>
-                  </motion.div>
+                  </div>
                 ) : (
                   <span className="font-black text-amber-300">No bids yet ($10 min)</span>
                 )}
