@@ -570,7 +570,7 @@ export function Game() {
 
   // Phase-specific decreasing timer: 60s (1 minute) per turn / buy / live auction
   // Timer badges & bars run locally in isolated components so <Game /> stays at 0 re-renders/sec!
-  const isAuctionPhase = Boolean(gameState?.phase === 'auction' && activeAuction && !isPawnMoving);
+  const isAuctionPhase = Boolean(gameState?.phase === 'auction' && activeAuction && !isPawnMoving && !diceRolling);
   const canRollNow = possibleActions.includes('rollDice');
   const canEndTurnNow = possibleActions.includes('endTurn');
   const turnTimerKey = `${gameState?.turn ?? 0}-${gameState?.currentPlayerIndex ?? 0}-${gameState?.phase ?? 'init'}-${isAuctionPhase ? 'auc' : 'turn'}-${canRollNow ? 'r' : 'n'}-${canEndTurnNow ? 'e' : 'w'}`;
@@ -741,16 +741,29 @@ export function Game() {
             pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
           }
         } else {
-          // Buttery smooth CSS corner-waypoint glide (1-2 clean transitions instead of 12 React re-render spikes!)
-          const crossedCorner = [10, 20, 30, 0].find((corner) => {
-            if (prevPos < targetPos) return corner > prevPos && corner < targetPos;
-            return corner > prevPos || corner < targetPos;
-          });
-          const waypoints = crossedCorner !== undefined && crossedCorner !== targetPos
-            ? [crossedCorner, targetPos]
-            : [targetPos];
-          const stepMs = 190;
-          const finishMs = waypoints.length * stepMs + 60;
+          // Sequence dice spin (~320ms) -> smooth step-by-step pawn travel -> brief settle on landed tile -> show popup
+          const diceWaitMs = 320;
+          const waypoints: number[] = [];
+          if (steps <= 12) {
+            for (let s = 1; s <= steps; s++) {
+              waypoints.push((prevPos + s) % 40);
+            }
+          } else {
+            const corners = [10, 20, 30, 0].filter((corner) =>
+              prevPos < targetPos
+                ? corner > prevPos && corner < targetPos
+                : corner > prevPos || corner < targetPos
+            );
+            for (const c of corners) {
+              if (!waypoints.includes(c)) waypoints.push(c);
+            }
+            if (waypoints[waypoints.length - 1] !== targetPos) {
+              waypoints.push(targetPos);
+            }
+          }
+          const stepMs = steps <= 12 ? 78 : 180;
+          const settleMs = 240;
+          const finishMs = diceWaitMs + waypoints.length * stepMs + settleMs;
           setIsPawnMoving(true);
           moveFinishAtRef.current = Date.now() + finishMs;
 
@@ -778,7 +791,7 @@ export function Game() {
                 });
                 pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
               }
-            }, idx * stepMs + 10);
+            }, diceWaitMs + idx * stepMs);
             pawnMoveTimersRef.current.push(t);
           });
 
@@ -1211,6 +1224,12 @@ export function Game() {
       </div>
     );
   }
+
+  const hasPendingPawnMove = gameState.players.some((p) => {
+    const anim = animatedPositions[p.id];
+    return anim !== undefined && anim !== p.position;
+  });
+  const blockPopupsForMove = diceRolling || isPawnMoving || hasPendingPawnMove;
 
   const handleActionClick = (action: string, data?: any) => {
     const ownedProp =
@@ -1775,7 +1794,7 @@ export function Game() {
                             case 'unmortgageProperty':
                               return relatedProp ? `Unmortgaged ${relatedProp.name}` : 'Unmortgaged property';
                             case 'payJailBail':
-                              return 'Paid $50 Jail bail';
+                              return `Paid ${formatMoney(gameState.rulesConfig.bailAmount)} Jail bail`;
                             case 'useGetOutOfJailFree':
                               return 'Used Jail Free card';
                             case 'declareBankruptcy':
@@ -1926,10 +1945,13 @@ export function Game() {
               externalFlippedDeck={flippedDeck}
               onFlippedDeckChange={stableOnFlippedDeckChange}
               animatedPositions={animatedPositions}
-              canRollDice={possibleActions.includes('rollDice') && !isPawnMoving}
-              canEndTurn={possibleActions.includes('endTurn') && !isPawnMoving}
+              canRollDice={possibleActions.includes('rollDice') && !blockPopupsForMove}
+              canEndTurn={possibleActions.includes('endTurn') && !blockPopupsForMove}
+              canPayBail={possibleActions.includes('payBail') && !blockPopupsForMove}
+              bailAmount={gameState.rulesConfig.bailAmount}
+              canUseJailCard={possibleActions.includes('useGOOJF') && !blockPopupsForMove}
               canInspectProperty={
-                !isPawnMoving &&
+                !blockPopupsForMove &&
                 !showPropertyDetail &&
                 !showAuctionModal &&
                 ((auctionOpenBidding && (Boolean(activeAuction) || Boolean(gameState.activeAuction))) ||
@@ -2646,7 +2668,7 @@ export function Game() {
 
       {/* Buy Property & Live AI/Human Auction Modal */}
       <AuctionModal
-        open={Boolean(showAuctionModal && !isPawnMoving)}
+        open={Boolean(showAuctionModal && !blockPopupsForMove)}
         gameState={gameState}
         currentPlayer={currentPlayer}
         localPlayerId={viewerPlayer.id}

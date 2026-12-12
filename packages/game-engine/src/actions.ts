@@ -293,7 +293,7 @@ export function getActionDescription(action: PlayerAction): string {
     [PlayerActionEnum.ROLL_DICE]: 'Roll two dice and move your token',
     [PlayerActionEnum.BUY_PROPERTY]: 'Purchase the landed-on property',
     [PlayerActionEnum.AUCTION_BID]: 'Place a bid in the current auction',
-    [PlayerActionEnum.PAY_JAIL_BAIL]: 'Pay $50 to get out of jail',
+    [PlayerActionEnum.PAY_JAIL_BAIL]: 'Pay $100 bail to get out of jail',
     [PlayerActionEnum.USE_GET_OUT_OF_JAIL_FREE]: 'Use a Get Out of Jail Free card',
     [PlayerActionEnum.BUILD_HOUSE]: 'Build a house or hotel on a property',
     [PlayerActionEnum.SELL_HOUSE]: 'Sell a house or hotel back to the bank',

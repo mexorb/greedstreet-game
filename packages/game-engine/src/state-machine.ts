@@ -142,6 +142,10 @@ export class GameEngine {
         }
         break;
       case PlayerActionEnum.BUY_PROPERTY:
+        if (phase !== GamePhaseEnum.AUCTION && phase !== GamePhaseEnum.PLAYING) {
+          throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.AUCTION);
+        }
+        break;
       case PlayerActionEnum.AUCTION_BID:
         if (phase !== GamePhaseEnum.AUCTION) {
           throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.AUCTION);
@@ -399,6 +403,7 @@ export class GameEngine {
           currentBidderId: null,
           isOpenBidding: false,
           bidders: state.players.filter(p => !p.isBankrupt).map(p => p.id),
+          passedPlayerIds: [],
           startedAt: Date.now(),
           endsAt: Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS,
           status: 'active',
@@ -631,6 +636,7 @@ export class GameEngine {
       currentBidderId: null,
       isOpenBidding: true,
       bidders: state.players.filter(p => !p.isBankrupt).map(p => p.id),
+      passedPlayerIds: [],
       startedAt: Date.now(),
       endsAt: Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS,
       status: 'active',
@@ -644,6 +650,12 @@ export class GameEngine {
     if (property.ownerId !== null) throw new PropertyAlreadyOwnedError(propertyId, property.ownerId);
 
     const player = state.players[state.currentPlayerIndex];
+    if (
+      state.phase !== GamePhaseEnum.AUCTION &&
+      (!state.diceRoll || property.boardPosition !== player.position)
+    ) {
+      throw new InvalidGamePhaseError(state.id, state.phase, GamePhaseEnum.AUCTION);
+    }
     if (player.money < property.price) throw new InsufficientFundsError(player.id, property.price, player.money);
 
     // Buy property
@@ -667,7 +679,9 @@ export class GameEngine {
     const player = state.players.find(p => p.id === move.playerId);
     if (!player) throw new PlayerNotInGameError(state.id, move.playerId);
     if (player.isBankrupt) throw new PlayerBankruptError(player.id);
-    if (!auction.bidders.includes(player.id)) throw new InvalidBidError('Player not in auction');
+    if (!auction.bidders.includes(player.id) || auction.passedPlayerIds?.includes(player.id)) {
+      throw new InvalidBidError('Player has already passed or is not in auction');
+    }
     if (!Number.isFinite(amount) || amount < 10) throw new InvalidBidError('Minimum bid is $10');
     if (amount <= auction.currentBid) throw new InvalidBidError('Bid must be higher than current bid');
     if (player.money < amount) throw new InsufficientFundsError(player.id, amount, player.money);
@@ -1105,14 +1119,17 @@ export class GameEngine {
       `Declared bankruptcy${creditor ? ` — assets claimed by ${creditor.name}` : ' — returned deeds to Bank'}`
     );
 
-    // Check game over
+    // Check game over or advance to next solvent player
+    this.advanceAfterBankruptcy(state);
+  }
+
+  private advanceAfterBankruptcy(state: GameState): void {
     const winnerId = checkGameOver(state);
     if (winnerId) {
       state.phase = GamePhaseEnum.GAME_OVER;
       state.winnerId = winnerId;
       state.endedAt = Date.now();
-    } else {
-      // Advance immediately to next solvent player (AI or Human) so match continues seamlessly
+    } else if (state.players[state.currentPlayerIndex]?.isBankrupt) {
       state.currentPlayerIndex = getNextPlayerIndex(state);
       state.turn++;
       state.diceRoll = undefined;
@@ -1144,6 +1161,7 @@ export class GameEngine {
 
     if (fromPlayer.money < 0 && fromPlayer.properties.length === 0 && fromPlayer.getOutOfJailFreeCards === 0) {
       fromPlayer.isBankrupt = true;
+      this.advanceAfterBankruptcy(state);
     }
   }
 

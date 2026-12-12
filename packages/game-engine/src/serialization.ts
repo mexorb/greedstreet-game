@@ -139,6 +139,8 @@ export interface SerializedAuction {
   currentBid: number;
   currentBidderId: string | null;
   bidders: string[];
+  passedPlayerIds?: string[];
+  isOpenBidding?: boolean;
   startedAt: number;
   endsAt: number;
   status: string;
@@ -446,6 +448,8 @@ function serializeAuction(auction: Auction): SerializedAuction {
     currentBid: auction.currentBid,
     currentBidderId: auction.currentBidderId,
     bidders: auction.bidders,
+    passedPlayerIds: auction.passedPlayerIds ?? [],
+    isOpenBidding: auction.isOpenBidding,
     startedAt: auction.startedAt,
     endsAt: auction.endsAt,
     status: auction.status,
@@ -459,6 +463,8 @@ function deserializeAuction(data: SerializedAuction): Auction {
     currentBid: data.currentBid,
     currentBidderId: data.currentBidderId,
     bidders: data.bidders,
+    passedPlayerIds: data.passedPlayerIds ?? [],
+    isOpenBidding: data.isOpenBidding,
     startedAt: data.startedAt,
     endsAt: data.endsAt,
     status: data.status as Auction['status'],

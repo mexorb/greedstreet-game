@@ -268,8 +268,17 @@ export const useGameStore = create<GameStore>((set, get) => {
       (!activeRoomCode || !activePlayer.clientId || activePlayer.clientId === TAB_CLIENT_ID)
     );
     const inAuction = state.phase === GamePhase.AUCTION && Boolean(state.activeAuction);
-    const prevAuctionId = get().activeAuction?.id;
+    const prevAuctionId = get().activeAuction?.id ?? get().gameState?.activeAuction?.id;
     const isSameAuction = inAuction && prevAuctionId === state.activeAuction?.id;
+    const enginePassed = state.activeAuction?.passedPlayerIds ?? [];
+    const mergedPassed = inAuction
+      ? Array.from(
+          new Set([
+            ...enginePassed,
+            ...(isSameAuction ? get().auctionPassedPlayerIds : []),
+          ])
+        )
+      : [];
     const auctionProp = inAuction
       ? state.board.find((p) => p.id === state.activeAuction!.propertyId)
       : undefined;
@@ -300,7 +309,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       activeAuction: state.activeAuction ?? null,
       minimizedAuctionKey: inAuction ? get().minimizedAuctionKey : null,
       auctionOpenBidding: openBidding,
-      auctionPassedPlayerIds: inAuction && isSameAuction ? get().auctionPassedPlayerIds : [],
+      auctionPassedPlayerIds: mergedPassed,
       showTradeModal: state.phase === GamePhase.TRADING && Boolean(state.activeTrade),
       activeTrade: state.activeTrade ?? null,
       connectionError: null,
@@ -722,6 +731,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const nextState: GameState = structuredClone(state);
       // Include all non-bankrupt players (even the player who declined to buy at printed price!)
       nextState.activeAuction!.isOpenBidding = true;
+      nextState.activeAuction!.passedPlayerIds = [];
       nextState.activeAuction!.bidders = nextState.players
         .filter((p) => !p.isBankrupt)
         .map((p) => p.id);
@@ -736,22 +746,29 @@ export const useGameStore = create<GameStore>((set, get) => {
       const currentState = engine.getState() as GameState;
       if (currentState.phase !== GamePhase.AUCTION || !currentState.activeAuction) return;
 
-      // If in the middle of open bidding and one bidder passes -> remove them from remaining bidders unless none left
-      if (!forceFinalize && auctionOpenBidding) {
+      // If in the middle of open bidding and one bidder passes -> persist pass on activeAuction so reopening cannot re-bid
+      if (!forceFinalize && (auctionOpenBidding || currentState.activeAuction.isOpenBidding)) {
         const pid = passerId || currentPlayerId;
-        const nextPassed = pid && !auctionPassedPlayerIds.includes(pid)
-          ? [...auctionPassedPlayerIds, pid]
-          : auctionPassedPlayerIds;
+        if (pid && currentState.activeAuction.currentBidderId === pid) {
+          return;
+        }
+        const existingPassed = currentState.activeAuction.passedPlayerIds ?? [];
+        const nextPassed = pid
+          ? Array.from(new Set([...auctionPassedPlayerIds, ...existingPassed, pid]))
+          : Array.from(new Set([...auctionPassedPlayerIds, ...existingPassed]));
+        const nextState: GameState = structuredClone(currentState);
+        nextState.activeAuction!.passedPlayerIds = nextPassed;
         set({ auctionPassedPlayerIds: nextPassed });
-        const remaining = currentState.players.filter(
+        const remaining = nextState.players.filter(
           (p) =>
             !p.isBankrupt &&
-            p.id !== currentState.activeAuction!.currentBidderId &&
+            p.id !== nextState.activeAuction!.currentBidderId &&
             !nextPassed.includes(p.id) &&
-            currentState.activeAuction!.bidders.includes(p.id)
+            nextState.activeAuction!.bidders.includes(p.id)
         );
         if (remaining.length > 0) {
-          scheduleAIIfNeeded();
+          const updatedEngine = new GameEngine(nextState);
+          syncFromEngine(updatedEngine);
           return;
         }
       }
@@ -801,9 +818,19 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
 
     auctionBid: async (auctionId: UUID, amount: number, bidderId?: UUID) => {
-      const { currentPlayerId, gameState, makeMove } = get();
+      const { currentPlayerId, gameState, auctionPassedPlayerIds, makeMove } = get();
       const actorId = bidderId || currentPlayerId;
       if (!actorId || !gameState) return;
+      const auc = gameState.activeAuction;
+      if (
+        auc &&
+        auc.id === auctionId &&
+        (auctionPassedPlayerIds.includes(actorId) ||
+          auc.passedPlayerIds?.includes(actorId) ||
+          auc.currentBidderId === actorId)
+      ) {
+        return;
+      }
       set({ auctionOpenBidding: true });
       await makeMove({
         playerId: actorId,
@@ -1032,19 +1059,19 @@ export const useGameStore = create<GameStore>((set, get) => {
     setShowAuctionModal: (show, auction = null) =>
       set((state) => {
         if (!show) {
-          const curAuction = state.activeAuction ?? state.gameState?.activeAuction;
+          const curAuction = state.activeAuction ?? state.gameState?.activeAuction ?? null;
           const isOpen = Boolean(
             state.auctionOpenBidding || curAuction?.isOpenBidding || (curAuction?.currentBid ?? 0) > 0
           );
           return {
             showAuctionModal: false,
-            activeAuction: auction,
+            activeAuction: curAuction,
             minimizedAuctionKey: curAuction ? `${curAuction.id}:${isOpen ? 'open' : 'buy'}` : state.minimizedAuctionKey,
           };
         }
         return {
           showAuctionModal: true,
-          activeAuction: auction,
+          activeAuction: auction ?? state.activeAuction ?? state.gameState?.activeAuction ?? null,
           minimizedAuctionKey: null,
         };
       }),

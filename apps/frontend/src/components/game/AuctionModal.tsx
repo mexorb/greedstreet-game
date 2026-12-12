@@ -113,7 +113,10 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
   const highBidder = activeAuction.currentBidderId
     ? gameState.players.find((p) => p.id === activeAuction.currentBidderId)
     : undefined;
-  const humanPassed = humanBidder ? auctionPassedPlayerIds.includes(humanBidder.id) : true;
+  const humanPassed = humanBidder
+    ? auctionPassedPlayerIds.includes(humanBidder.id) ||
+      Boolean(activeAuction.passedPlayerIds?.includes(humanBidder.id))
+    : true;
   const canBuyOutright =
     !auctionOpenBidding &&
     isMyTurn &&
@@ -264,11 +267,11 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                   })}
               </div>
 
-              {humanBidder && !humanPassed && (
-                <div className="space-y-1.5">
+              {humanBidder && !humanPassed ? (
+                <div className="space-y-2.5">
                   {humanBidder.id === activeAuction.currentBidderId && (
                     <p className="text-[11px] font-bold text-emerald-300 text-center">
-                      You hold the top bid! Wait for opponents or raise your bid:
+                      You hold the top bid! Wait for opponents or hold your lead:
                     </p>
                   )}
                   <div className="grid grid-cols-4 gap-2">
@@ -293,49 +296,66 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                       );
                     })}
                   </div>
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      placeholder={`Min ${formatMoney(minNextBid)}`}
+                      value={bidAmount}
+                      onChange={(e) => setBidAmount(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const parsed = Math.floor(Number(bidAmount));
+                          if (
+                            humanBidder.id !== activeAuction.currentBidderId &&
+                            parsed >= minNextBid &&
+                            humanBidder.money >= parsed
+                          ) {
+                            onAuctionBid(activeAuction.id, parsed, humanBidder.id);
+                            setBidAmount('');
+                          }
+                        }
+                      }}
+                      min={minNextBid}
+                    />
+                    <button
+                      type="button"
+                      disabled={!canSubmitCustomBid || humanBidder.id === activeAuction.currentBidderId}
+                      onClick={() => {
+                        const parsed = Math.floor(Number(bidAmount));
+                        if (
+                          humanBidder.id !== activeAuction.currentBidderId &&
+                          parsed >= minNextBid &&
+                          humanBidder.money >= parsed
+                        ) {
+                          onAuctionBid(activeAuction.id, parsed, humanBidder.id);
+                          setBidAmount('');
+                        }
+                      }}
+                      className="px-4 py-2 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 disabled:opacity-45 border border-white/40 text-white text-xs font-extrabold"
+                    >
+                      Bid
+                    </button>
+                    <button
+                      type="button"
+                      disabled={humanBidder.id === activeAuction.currentBidderId}
+                      onClick={() => onPassAuction(false, humanBidder.id)}
+                      className={`px-4 py-2 rounded-full text-white text-xs font-bold disabled:opacity-40 ${glassButtonClass}`}
+                      title={
+                        humanBidder.id === activeAuction.currentBidderId
+                          ? 'Leading bidder cannot pass'
+                          : 'Fold from this auction'
+                      }
+                    >
+                      Pass
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl bg-rose-500/15 border border-rose-300/40 px-3 py-2 text-center text-xs font-bold text-rose-200">
+                  You passed on this auction — spectators cannot re-enter bidding.
                 </div>
               )}
-
-              <div className="flex gap-2">
-                <Input
-                  type="number"
-                  placeholder={`Min ${formatMoney(minNextBid)}`}
-                  value={bidAmount}
-                  onChange={(e) => setBidAmount(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      const parsed = Math.floor(Number(bidAmount));
-                      if (humanBidder && !humanPassed && parsed >= minNextBid && humanBidder.money >= parsed) {
-                        onAuctionBid(activeAuction.id, parsed, humanBidder.id);
-                        setBidAmount('');
-                      }
-                    }
-                  }}
-                  min={minNextBid}
-                />
-                <button
-                  type="button"
-                  disabled={!canSubmitCustomBid}
-                  onClick={() => {
-                    const parsed = Math.floor(Number(bidAmount));
-                    if (humanBidder && parsed >= minNextBid && humanBidder.money >= parsed) {
-                      onAuctionBid(activeAuction.id, parsed, humanBidder.id);
-                      setBidAmount('');
-                    }
-                  }}
-                  className="px-4 py-2 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 disabled:opacity-45 border border-white/40 text-white text-xs font-extrabold"
-                >
-                  Bid
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onPassAuction(false, humanBidder?.id)}
-                  className={`px-4 py-2 rounded-full text-white text-xs font-bold ${glassButtonClass}`}
-                >
-                  Pass
-                </button>
-              </div>
             </div>
           ) : (
             <div className="flex justify-end pt-1">

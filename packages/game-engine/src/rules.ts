@@ -94,7 +94,7 @@ export const BUILTIN_HOUSE_RULES: CustomRule[] = [
   {
     id: 'free-bail',
     name: 'Free Bail',
-    description: 'Getting out of jail is free (no $50 bail).',
+    description: 'Getting out of jail is free (no $100 bail).',
     category: 'jail',
     enabled: false,
     config: {},

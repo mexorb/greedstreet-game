@@ -710,6 +710,10 @@
   padding: 4px;
 }
 
+.monopoly-tile.is-corner.is-jail-corner {
+  padding: 0;
+}
+
 .corner-content {
   width: 100%;
   height: 100%;
@@ -740,34 +744,49 @@
 
 .corner-jail {
   position: relative;
-  justify-content: space-between;
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .jail-side-label {
   position: absolute;
-  left: 2px;
-  top: 28%;
+  left: 0;
+  top: 3%;
+  width: 27%;
+  height: 67%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
-  font-size: 0.44rem;
+  font-size: clamp(5px, 0.85cqi, 8px);
   font-weight: 900;
+  line-height: 1;
   color: #0f172a;
+  letter-spacing: 0.04em;
 }
 
 .jail-box {
-  position: relative;
-  width: 72%;
-  height: 64%;
+  position: absolute;
+  top: 3%;
+  right: 3%;
+  width: 70%;
+  height: 67%;
   background: #fb923c;
   border: 2px solid #0f172a;
   border-radius: 4px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   color: #0f172a;
-  align-self: flex-end;
+  box-sizing: border-box;
+}
+
+.has-jail-prisoners .corner-jail-svg {
+  opacity: 0.24;
+  transition: opacity 0.2s ease;
 }
 
 .jail-bars-overlay {
@@ -781,9 +800,19 @@
 }
 
 .jail-visiting {
-  font-size: 0.44rem;
-  font-weight: 800;
+  position: absolute;
+  bottom: 0;
+  right: 3%;
+  width: 70%;
+  height: 30%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(5px, 0.85cqi, 8px);
+  font-weight: 900;
+  line-height: 1;
   color: #334155;
+  letter-spacing: 0.04em;
 }
 
 @keyframes jailCartoonBob {
@@ -854,7 +883,7 @@
 .board-pawn-marker {
   position: absolute;
   translate: -50% -50%;
-  transition: left 115ms linear, top 115ms linear, transform 160ms ease-out;
+  transition: left 92ms linear, top 92ms linear, transform 160ms ease-out;
   width: clamp(20px, 2.7vw, 27px);
   height: clamp(20px, 2.7vw, 27px);
   border-radius: 999px;
@@ -899,25 +928,30 @@
 
 .board-pawn-marker.is-in-jail {
   z-index: 2;
+  width: clamp(15px, 2.05vw, 21px);
+  height: clamp(15px, 2.05vw, 21px);
+  font-size: clamp(0.54rem, 0.8vw, 0.68rem);
 }
 
 .board-jail-bars-front {
   position: absolute;
-  left: 3.6%;
-  top: 87.5%;
-  width: 8.8%;
-  height: 7.9%;
+  left: 3.46%;
+  top: 87.57%;
+  width: 8.97%;
+  height: 8.58%;
   z-index: 6;
   pointer-events: none;
   border-radius: 3px;
   background: repeating-linear-gradient(90deg,
       transparent 0,
-      transparent 6px,
-      rgba(15, 23, 42, 0.86) 6px,
-      rgba(15, 23, 42, 0.86) 9px);
+      transparent 5.5px,
+      rgba(15, 23, 42, 0.88) 5.5px,
+      rgba(15, 23, 42, 0.88) 8.5px);
   box-shadow:
-    inset 0 2px 0 rgba(15, 23, 42, 0.85),
-    inset 0 -2px 0 rgba(15, 23, 42, 0.85);
+    inset 0 2px 0 rgba(15, 23, 42, 0.9),
+    inset 0 -2px 0 rgba(15, 23, 42, 0.9),
+    inset 2px 0 0 rgba(15, 23, 42, 0.9),
+    inset -2px 0 0 rgba(15, 23, 42, 0.9);
 }
 
 /* 15s Yellow "COLLECT RENT" Floating Popup Beside Visited Property */
@@ -1131,6 +1165,11 @@
 
 .center-turn-btn.is-check {
   background: linear-gradient(180deg, rgba(56, 189, 248, 0.92) 0%, rgba(37, 99, 235, 0.88) 100%);
+  color: #ffffff;
+}
+
+.center-turn-btn.is-bail {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.95) 0%, rgba(5, 150, 105, 0.92) 100%);
   color: #ffffff;
 }
 
@@ -1600,9 +1639,9 @@
     -webkit-text-stroke: 1.3px #1e293b;
   }
 
-  .center-dice-action-btn {
-    padding: 5px 12px;
-    font-size: 0.72rem;
+  .center-turn-btn {
+    padding: 4px 10px;
+    font-size: 0.66rem;
   }
 
   .tile-name {
@@ -1622,6 +1661,12 @@
   .board-pawn-marker {
     width: clamp(14px, 3.6vw, 20px);
     height: clamp(14px, 3.6vw, 20px);
+  }
+
+  .board-pawn-marker.is-in-jail {
+    width: clamp(11px, 2.8vw, 15px);
+    height: clamp(11px, 2.8vw, 15px);
+    font-size: 0.5rem;
   }
 
   .board-rent-popup {

@@ -130,6 +130,9 @@ interface BoardProps {
   animatedPositions?: Record<string, number>;
   canRollDice?: boolean;
   canEndTurn?: boolean;
+  canPayBail?: boolean;
+  bailAmount?: number;
+  canUseJailCard?: boolean;
   canInspectProperty?: boolean;
   inspectPropertyLabel?: string;
   isMyTurn?: boolean;
@@ -211,8 +214,10 @@ function getTokenBoardPercent(
     xPct = slotPct(10 - pos);
     yPct = cornerHigh;
   } else if (pos === 10) {
-    xPct = inJail ? cornerLow + 1.65 : cornerLow - 1.7;
-    yPct = inJail ? cornerHigh - 2.0 : cornerHigh + 1.85;
+    // Keep prisoners centered inside the orange .jail-box (left:3.46%, top:87.57%, w:8.97%, h:8.58%)
+    // and keep Just Visiting pawns strictly inside the outer L-lane
+    xPct = inJail ? 7.94 : 1.9;
+    yPct = inJail ? 91.86 : 97.6;
   } else if (pos > 10 && pos < 20) {
     xPct = cornerLow;
     yPct = slotPct(20 - pos);
@@ -232,7 +237,16 @@ function getTokenBoardPercent(
 
   if (stackTotal > 1) {
     const angle = (stackIndex / stackTotal) * Math.PI * 2 - Math.PI / 4;
-    const radius = stackTotal > 3 ? 1.55 : 1.2;
+    const radius =
+      pos === 10 && inJail
+        ? stackTotal > 2
+          ? 1.1
+          : 0.85
+        : pos === 10
+          ? 0.9
+          : stackTotal > 3
+            ? 1.55
+            : 1.2;
     xPct += Math.cos(angle) * radius;
     yPct += Math.sin(angle) * radius;
   }
@@ -441,8 +455,9 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
       <button
         type="button"
         onClick={() => onSelect(property)}
-        className={`monopoly-tile is-corner corner-${pos} ${highlighted ? 'is-highlighted' : ''} ${isStanding ? 'is-standing' : ''
-          }`}
+        className={`monopoly-tile is-corner corner-${pos} ${pos === 10 ? 'is-jail-corner' : ''} ${
+          highlighted ? 'is-highlighted' : ''
+        } ${isStanding ? 'is-standing' : ''}`}
       >
         {pos === 0 && (
           <div className="corner-content corner-go">
@@ -561,6 +576,9 @@ export const Board: React.FC<BoardProps> = React.memo(({
   animatedPositions,
   canRollDice = false,
   canEndTurn = false,
+  canPayBail = false,
+  bailAmount = 100,
+  canUseJailCard = false,
   canInspectProperty = false,
   inspectPropertyLabel = 'VIEW DEED',
   isMyTurn = true,
@@ -630,9 +648,14 @@ export const Board: React.FC<BoardProps> = React.memo(({
   const die1 = gameState.diceRoll?.die1 ?? 5;
   const die2 = gameState.diceRoll?.die2 ?? 4;
 
+  const hasAnyPrisoner = gameState.players.some((p) => !p.isBankrupt && p.inJail);
+  const jailBarsElement = hasAnyPrisoner ? (
+    <div className="board-jail-bars-front" aria-hidden="true" />
+  ) : null;
+
   return (
     <div className={`monopoly-board-frame theme-${boardTheme}`}>
-      <div className="monopoly-board-grid">
+      <div className={`monopoly-board-grid ${hasAnyPrisoner ? 'has-jail-prisoners' : ''}`}>
         {/* Center Mint-Cream Felt matching Reference Screenshot */}
         <div className="monopoly-center">
           {/* Top-Left Tilted Blue Community Chest Card (Logo + Name) */}
@@ -698,9 +721,9 @@ export const Board: React.FC<BoardProps> = React.memo(({
               />
             </div>
 
-            {/* Center Board Turn Button: ROLL DICE -> CHECK / CHECK BID / END TURN */}
-            {(isMyTurn && (canRollDice || canEndTurn)) || canInspectProperty ? (
-              <div className="flex items-center justify-center gap-2 flex-wrap">
+            {/* Center Board Turn Button: ROLL DICE / PAY BAIL / LIVE AUCTION / END TURN */}
+            {(isMyTurn && (canRollDice || canEndTurn || canPayBail || canUseJailCard)) || canInspectProperty ? (
+              <div className="flex items-center justify-center gap-1.5 flex-wrap">
                 {(!isMyTurn || !canRollDice) && canInspectProperty && (
                   <button
                     type="button"
@@ -729,6 +752,32 @@ export const Board: React.FC<BoardProps> = React.memo(({
                           ? 'ROLL DOUBLES (JAIL)'
                           : 'ROLL DICE'
                         : 'END TURN'}
+                  </button>
+                )}
+                {isMyTurn && currentPlayer.inJail && (canPayBail || (canRollDice && currentPlayer.money < bailAmount)) && (
+                  <button
+                    type="button"
+                    disabled={diceRolling || !canPayBail}
+                    onClick={() => onActionClick?.('payBail')}
+                    className="center-turn-btn is-bail disabled:opacity-50"
+                    title={
+                      canPayBail
+                        ? `Pay ${formatMoney(bailAmount)} bail to leave Jail immediately`
+                        : `Need ${formatMoney(bailAmount)} cash for instant bail (sell/mortgage to raise funds)`
+                    }
+                  >
+                    BAIL {formatMoney(bailAmount)}
+                  </button>
+                )}
+                {isMyTurn && canUseJailCard && (
+                  <button
+                    type="button"
+                    disabled={diceRolling}
+                    onClick={() => onActionClick?.('useGOOJF')}
+                    className="center-turn-btn is-check disabled:opacity-55"
+                    title="Use Get Out of Jail Free card to leave Jail immediately"
+                  >
+                    FREE CARD
                   </button>
                 )}
               </div>
@@ -916,9 +965,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
                 </div>
               );
             })}
-          {gameState.players.some((p) => !p.isBankrupt && p.inJail) && (
-            <div className="board-jail-bars-front" aria-hidden="true" />
-          )}
+          {jailBarsElement}
         </div>
 
         {/* 15s Yellow "COLLECT RENT" Popup Beside the Visited Property */}

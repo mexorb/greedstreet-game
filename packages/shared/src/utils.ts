@@ -293,6 +293,9 @@ export function cloneGameState(state: GameState): GameState {
       ? {
           ...state.activeAuction,
           bidders: [...state.activeAuction.bidders],
+          passedPlayerIds: state.activeAuction.passedPlayerIds
+            ? [...state.activeAuction.passedPlayerIds]
+            : [],
         }
       : undefined,
     activeTrade: state.activeTrade

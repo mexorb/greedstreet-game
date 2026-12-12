@@ -13,7 +13,7 @@ export const GAME_CONSTANTS = {
   GO_SALARY: 200,
   INCOME_TAX: 200,
   LUXURY_TAX: 100,
-  JAIL_BAIL: 50,
+  JAIL_BAIL: 100,
 
   // Jail
   MAX_JAIL_TURNS: 3,

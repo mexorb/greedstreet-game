@@ -127,6 +127,7 @@ export interface Auction {
   currentBid: number;
   currentBidderId: UUID | null;
   bidders: UUID[]; // Players still in auction
+  passedPlayerIds?: UUID[]; // Players who explicitly folded in this auction
   isOpenBidding?: boolean;
   startedAt: number;
   endsAt: number;
@@ -274,7 +275,7 @@ export const DEFAULT_RULES_CONFIG: RulesConfig = {
   mortgageInterestRate: 0.1,
   maxJailTurns: 3,
   doubleRollGetsOutOfJail: true,
-  bailAmount: 50,
+  bailAmount: 100,
   housesPerHotel: 4,
   maxHouses: 32,
   maxHotels: 12,

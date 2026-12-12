@@ -158,6 +158,7 @@ export function Play() {
   );
   const [freeParkingCollectsTaxes, setFreeParkingCollectsTaxes] = useState(false);
   const [incomeTaxMode, setIncomeTaxMode] = useState<'flat' | 'classic10Percent'>('flat');
+  const [bailAmount, setBailAmount] = useState<number>(DEFAULT_RULES_CONFIG.bailAmount);
   const [showRulebook, setShowRulebook] = useState(false);
 
   const addPlayer = () => {
@@ -943,6 +944,7 @@ export function Play() {
       auctionOnDecline,
       freeParkingCollectsTaxes,
       incomeTaxMode,
+      bailAmount,
       boardEdition,
     });
 
@@ -992,11 +994,11 @@ export function Play() {
   }, [roomCode, roomMembers, isHost]);
 
   return (
-    <div className="relative min-h-[calc(100vh-64px)] py-6 px-4 overflow-hidden">
+    <div className="relative min-h-[calc(100vh-64px)] py-4 px-3 sm:px-4 overflow-hidden">
       <GreedStreetBackdrop />
       <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
 
-      <div className="relative z-10 max-w-5xl mx-auto space-y-5">
+      <div className="relative z-10 max-w-6xl mx-auto space-y-3.5">
         <motion.div
           className="flex flex-wrap items-center justify-between gap-3"
           initial={{ opacity: 0, y: 8 }}
@@ -1063,43 +1065,43 @@ export function Play() {
           </div>
         </motion.div>
 
-        <div className="grid lg:grid-cols-12 gap-4 items-start">
-          {/* Left Flow: Step 1 Mode & Rooms -> Step 2 Players */}
-          <div className="lg:col-span-7 space-y-4">
+        <div className="grid lg:grid-cols-12 gap-3.5 items-start">
+          {/* Left Flow: Compact Online Multiplayer + Play With Friends + House Rules */}
+          <div className="lg:col-span-5 space-y-3">
           {!roomCode && (
-            <div className="flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-2xl bg-[#141c33]/95 border border-white/15 text-[11px] font-bold text-slate-200">
+            <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#141c33]/95 border border-white/15 text-[10px] font-bold text-slate-200">
               <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/35">
                 1. Mode / Room
               </span>
               <span className="text-slate-400">→</span>
-              <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35">
-                2. Players &amp; Colors
+              <span className="px-2 py-0.5 rounded-full bg-sky-400/20 text-sky-300 border border-sky-400/35">
+                2. Board Theme
               </span>
               <span className="text-slate-400">→</span>
-              <span className="px-2 py-0.5 rounded-full bg-sky-400/20 text-sky-300 border border-sky-400/35">
-                3. Board &amp; Start
+              <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35">
+                3. Players &amp; Start
               </span>
             </div>
           )}
           {/* Worldwide Online Multiplayer Queue (Admin-less Quick Match) */}
           {!roomCode && (
-            <section className="bg-[#162738]/95 border-2 border-emerald-400/40 rounded-3xl p-4 space-y-3 shadow-xl">
+            <section className="bg-[#162738]/95 border-2 border-emerald-400/40 rounded-3xl p-3 space-y-2 shadow-xl">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Globe2 className="w-4 h-4 text-emerald-300" />
-                  <div>
-                    <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-emerald-300 leading-tight">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Globe2 className="w-4 h-4 text-emerald-300 shrink-0" />
+                  <div className="min-w-0">
+                    <h2 className="font-['Fredoka',sans-serif] text-xs sm:text-sm font-bold uppercase tracking-wider text-emerald-300 leading-tight">
                       Online Multiplayer (Worldwide)
                     </h2>
-                    <p className="text-[11px] text-slate-300">
-                      Quick Match queue with live players — auto-starts once everyone clicks Ready!
+                    <p className="text-[10px] text-slate-300 truncate">
+                      Quick Match queue — auto-starts once everyone is Ready
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={handleQuickOnlineMatch}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border-b-2 shadow hover:brightness-105 whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border-b-2 shadow hover:brightness-105 whitespace-nowrap ${
                     inOnlineQueue
                       ? 'bg-rose-500/25 border-rose-400 text-rose-200 border'
                       : 'bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 border-green-700'
@@ -1199,16 +1201,16 @@ export function Play() {
           )}
 
           {/* Play With Friends (Private / Public Custom Rooms & Share Link) */}
-          <section className="bg-[#1b223d]/95 border-2 border-sky-400/35 rounded-3xl p-4 space-y-3 shadow-xl">
+          <section className="bg-[#1b223d]/95 border-2 border-sky-400/35 rounded-3xl p-3 space-y-2.5 shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-sky-300" />
-                <div>
-                  <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300 leading-tight">
+              <div className="flex items-center gap-2 min-w-0">
+                <Users className="w-4 h-4 text-sky-300 shrink-0" />
+                <div className="min-w-0">
+                  <h2 className="font-['Fredoka',sans-serif] text-xs sm:text-sm font-bold uppercase tracking-wider text-sky-300 leading-tight">
                     Play With Friends (Public &amp; Private Rooms)
                   </h2>
-                  <p className="text-[11px] text-slate-300">
-                    Create an open Public lobby or a password-protected Private table &amp; share your invite link!
+                  <p className="text-[10px] text-slate-300 truncate">
+                    Public table or password Private room with invite link
                   </p>
                 </div>
               </div>
@@ -1649,7 +1651,177 @@ export function Play() {
             ) : null}
           </section>
 
-          <section className="bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-xl">
+            <section className="gs-surface bg-[#1b223d]/90 border-2 border-white/20 rounded-3xl p-3 space-y-2 shadow-xl">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-300" />
+                <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-300">
+                  House Rules
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5">
+                  <span className="text-[11px] font-semibold text-slate-200">Starting Cash</span>
+                  <div className="w-20">
+                    <Input
+                      type="number"
+                      value={startingMoney}
+                      min={500}
+                      max={5000}
+                      step={100}
+                      onChange={(e) => setStartingMoney(Number(e.target.value) || 1500)}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5">
+                  <span className="text-[11px] font-semibold text-slate-200">Jail Bail</span>
+                  <div className="flex gap-1">
+                    {[100, 50].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setBailAmount(amt)}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all ${
+                          bailAmount === amt
+                            ? 'bg-emerald-400 text-slate-950 border-emerald-200'
+                            : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
+                        }`}
+                      >
+                        ${amt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5 cursor-pointer">
+                  <span className="font-['Fredoka',sans-serif] text-[11px] font-semibold text-slate-200">Free Parking Jackpot</span>
+                  <input
+                    type="checkbox"
+                    checked={freeParkingJackpot}
+                    onChange={(e) => setFreeParkingJackpot(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5 cursor-pointer">
+                  <span className="text-[11px] font-semibold text-slate-200">Taxes to Free Parking</span>
+                  <input
+                    type="checkbox"
+                    checked={freeParkingCollectsTaxes}
+                    onChange={(e) => setFreeParkingCollectsTaxes(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500"
+                  />
+                </label>
+              </div>
+
+              {freeParkingJackpot && (
+                <div className="bg-black/30 border border-amber-300/30 rounded-xl px-2.5 py-2 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-['Fredoka',sans-serif] text-[11px] font-semibold text-amber-200">
+                      Starting Jackpot Pot
+                    </span>
+                    <span className="text-[11px] font-extrabold text-amber-300">
+                      ${freeParkingJackpotAmount}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[0, 250, 500, 1000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setFreeParkingJackpotAmount(amt)}
+                        className={`py-1 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${
+                          freeParkingJackpotAmount === amt
+                            ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                            : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
+                        }`}
+                      >
+                        {amt === 0 ? '$0' : `$${amt}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <label className="flex items-center justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5 cursor-pointer">
+                <span className="text-[11px] font-semibold text-slate-200">
+                  Live Auction on Decline (Official $10+ bidding)
+                </span>
+                <input
+                  type="checkbox"
+                  checked={auctionOnDecline}
+                  onChange={(e) => setAuctionOnDecline(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-500 shrink-0"
+                />
+              </label>
+
+              <div className="flex items-center justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5">
+                <span className="font-['Fredoka',sans-serif] text-[11px] font-semibold text-slate-200">
+                  Income Tax Rule
+                </span>
+                <div className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setIncomeTaxMode('flat')}
+                    className={`py-1 px-2.5 rounded-full font-['Fredoka',sans-serif] text-[10px] font-bold border transition-all ${
+                      incomeTaxMode === 'flat'
+                        ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
+                        : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
+                    }`}
+                  >
+                    Flat $200
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIncomeTaxMode('classic10Percent')}
+                    className={`py-1 px-2.5 rounded-full font-['Fredoka',sans-serif] text-[10px] font-bold border transition-all ${
+                      incomeTaxMode === 'classic10Percent'
+                        ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
+                        : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
+                    }`}
+                  >
+                    10% Worth
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          {/* Right Flow: Step 3 Board Theme / Edition on top -> Step 2 Players below */}
+          <div className="lg:col-span-7 space-y-3">
+            <section className="bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-3.5 space-y-2.5 shadow-xl">
+              <div className="flex items-center gap-2">
+                <Globe2 className="w-4 h-4 text-sky-300" />
+                <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300">
+                  Step 3 • Board Theme / Edition
+                </h2>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {WORLD_EDITIONS.map((ed) => (
+                  <button
+                    key={ed.id}
+                    type="button"
+                    onClick={() => setBoardEdition(ed.id)}
+                    className={`p-2 rounded-2xl border-2 text-left transition-all ${
+                      boardEdition === ed.id
+                        ? 'bg-gradient-to-br from-sky-500/40 to-amber-500/35 border-amber-300 ring-2 ring-amber-300/40'
+                        : 'bg-black/25 border-white/15 hover:bg-white/10'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 mb-0.5">
+                      <span className="text-sm leading-none">{ed.flag}</span>
+                      <p className="font-['Fredoka',sans-serif] text-xs font-bold text-white truncate">{ed.label}</p>
+                    </div>
+                    <p className="text-[10px] text-slate-300 truncate">{ed.subtitle}</p>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+          <section className="bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-3.5 space-y-2.5 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="font-['Fredoka',sans-serif] text-base font-bold uppercase tracking-wider text-amber-300">
                 Step 2 • Players ({players.length}/6)
@@ -1906,157 +2078,6 @@ export function Play() {
               })}
             </div>
           </section>
-          </div>
-
-          {/* Right Flow: Step 3 Board Edition Theme + Compact House Rules */}
-          <div className="lg:col-span-5 space-y-4">
-            <section className="bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-4 space-y-3 shadow-xl">
-              <div className="flex items-center gap-2">
-                <Globe2 className="w-4 h-4 text-sky-300" />
-                <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300">
-                  Step 3 • Board Theme / Edition
-                </h2>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {WORLD_EDITIONS.map((ed) => (
-                  <button
-                    key={ed.id}
-                    type="button"
-                    onClick={() => setBoardEdition(ed.id)}
-                    className={`p-2.5 rounded-2xl border-2 text-left transition-all ${
-                      boardEdition === ed.id
-                        ? 'bg-gradient-to-br from-sky-500/40 to-amber-500/35 border-amber-300 ring-2 ring-amber-300/40'
-                        : 'bg-black/25 border-white/15 hover:bg-white/10'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 mb-0.5">
-                      <span className="text-sm leading-none">{ed.flag}</span>
-                      <p className="font-['Fredoka',sans-serif] text-xs font-bold text-white truncate">{ed.label}</p>
-                    </div>
-                    <p className="text-[10px] text-slate-300 truncate">{ed.subtitle}</p>
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            <section className="gs-surface bg-[#1b223d]/90 border-2 border-white/20 rounded-3xl p-4 space-y-2.5 shadow-2xl">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-300" />
-                <h2 className="text-sm font-extrabold uppercase tracking-wider text-amber-300">
-                  House Rules
-                </h2>
-              </div>
-
-              <div className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-3 py-2">
-                <span className="text-xs font-semibold text-slate-200">Starting Cash</span>
-                <div className="w-24">
-                  <Input
-                    type="number"
-                    value={startingMoney}
-                    min={500}
-                    max={5000}
-                    step={100}
-                    onChange={(e) => setStartingMoney(Number(e.target.value) || 1500)}
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-2xl px-3.5 py-2.5 cursor-pointer">
-                <span className="font-['Fredoka',sans-serif] text-xs font-semibold text-slate-200">Free Parking Jackpot</span>
-                <input
-                  type="checkbox"
-                  checked={freeParkingJackpot}
-                  onChange={(e) => setFreeParkingJackpot(e.target.checked)}
-                  className="w-4 h-4 accent-emerald-500"
-                />
-              </label>
-
-              {freeParkingJackpot && (
-                <div className="bg-black/30 border border-amber-300/30 rounded-2xl px-3.5 py-2.5 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-['Fredoka',sans-serif] text-xs font-semibold text-amber-200">
-                      Starting Jackpot Pot
-                    </span>
-                    <span className="text-xs font-extrabold text-amber-300">
-                      ${freeParkingJackpotAmount}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {[0, 250, 500, 1000].map((amt) => (
-                      <button
-                        key={amt}
-                        type="button"
-                        onClick={() => setFreeParkingJackpotAmount(amt)}
-                        className={`py-1.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${
-                          freeParkingJackpotAmount === amt
-                            ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
-                            : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
-                        }`}
-                      >
-                        {amt === 0 ? '$0' : `$${amt}`}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <label className="flex items-start justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
-                <div>
-                  <span className="block text-xs font-semibold text-slate-200">
-                    Live Auction on Decline
-                  </span>
-                  <span className="block text-[10px] text-slate-300/85 leading-snug mt-0.5">
-                    Official rule: skipping a landed property opens immediate $10+ bidding for everyone.
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={auctionOnDecline}
-                  onChange={(e) => setAuctionOnDecline(e.target.checked)}
-                  className="w-4 h-4 accent-emerald-500 mt-0.5 shrink-0"
-                />
-              </label>
-
-              <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-3 py-2 cursor-pointer">
-                <span className="text-xs font-semibold text-slate-200">Taxes to Free Parking</span>
-                <input
-                  type="checkbox"
-                  checked={freeParkingCollectsTaxes}
-                  onChange={(e) => setFreeParkingCollectsTaxes(e.target.checked)}
-                  className="w-4 h-4 accent-emerald-500"
-                />
-              </label>
-
-              <div className="bg-black/25 border border-white/15 rounded-2xl px-3.5 py-2.5 space-y-1.5">
-                <span className="block font-['Fredoka',sans-serif] text-xs font-semibold text-slate-200">
-                  Income Tax Rule (Paid to Bank)
-                </span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setIncomeTaxMode('flat')}
-                    className={`py-1.5 px-2 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${
-                      incomeTaxMode === 'flat'
-                        ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
-                        : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
-                    }`}
-                  >
-                    Official Flat $200
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIncomeTaxMode('classic10Percent')}
-                    className={`py-1.5 px-2 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${
-                      incomeTaxMode === 'classic10Percent'
-                        ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
-                        : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
-                    }`}
-                  >
-                    Classic 10% Worth
-                  </button>
-                </div>
-              </div>
-            </section>
           </div>
         </div>
       </div>

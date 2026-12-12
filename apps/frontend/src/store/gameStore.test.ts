@@ -1,9 +1,10 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { AIDifficulty, GamePhase, PlayerAction, PropertyGroup, WORLD_EDITIONS, calculateRent } from '@monopoly/shared';
 import { GameEngine, createRollDiceMove, createEndTurnMove } from '@monopoly/game-engine';
 import { Board, PropertyDetail } from '@monopoly/ui-components';
+import { AuctionModal } from '../components/game/AuctionModal';
 import { useGameStore } from './gameStore';
 import { useAuthStore } from './authStore';
 import { saveRoomMeta, loadRoomMeta, verifyRoomPassword } from '../services/friendLobby';
@@ -292,7 +293,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const afterEnd = engineJailDouble.applyMove(endMove);
     expect(afterEnd.currentPlayerIndex).toBe(1); // Advances to Player 2 — no extra roll!
 
-    // C. 3rd failed roll in Jail automatically pays $50 bail and moves by that roll
+    // C. 3rd failed roll in Jail automatically pays $100 default bail and moves by that roll
     rngSpy.mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3 (non-double)
     const engineJail3 = new GameEngine({
       ...baseState,
@@ -304,10 +305,10 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     j3Move.turn = baseState.turn;
     const j3State = engineJail3.applyMove(j3Move);
     expect(j3State.players[0].inJail).toBe(false);
-    expect(j3State.players[0].money).toBe(1450); // $50 bail paid
+    expect(j3State.players[0].money).toBe(1400); // $100 default bail paid
     expect(j3State.players[0].position).toBe(13); // Moved forward by 3
 
-    // D. Paying $50 bail while inJail during PLAYING phase works cleanly
+    // D. Paying $100 bail while inJail during PLAYING phase works cleanly
     const enginePayBail = new GameEngine({
       ...baseState,
       players: baseState.players.map((p, idx) =>
@@ -322,7 +323,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
       data: {},
     });
     expect(bailState.players[0].inJail).toBe(false);
-    expect(bailState.players[0].money).toBe(1450);
+    expect(bailState.players[0].money).toBe(1400);
     expect(enginePayBail.getPossibleActions()).toContain(PlayerAction.ROLL_DICE);
 
     // E. Cannot build houses on a color group if another property in that set is mortgaged
@@ -986,5 +987,128 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(afterNoAuc.activeAuction).toBeUndefined();
     expect(afterNoAuc.phase).toBe(GamePhase.PLAYING);
     expect(afterNoAuc.board.find((p) => p.boardPosition === 3)?.ownerId).toBeNull();
+  });
+
+  it('locks passed bidders out of bidding even after minimizing and reopening Live Auction', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'You', isAI: false, color: '#10B981' },
+      { name: 'Bot Alpha', isAI: true, aiDifficulty: AIDifficulty.MEDIUM, color: '#F59E0B' },
+      { name: 'Bot Beta', isAI: true, aiDifficulty: AIDifficulty.MEDIUM, color: '#3B82F6' },
+    ]);
+    const s = useGameStore.getState().gameState!;
+    const human = s.players[0];
+    const bot1 = s.players[1];
+    const bot2 = s.players[2];
+    const prop = s.board.find((p) => p.boardPosition === 6)!;
+
+    useGameStore.getState().applyRemoteGameState({
+      ...s,
+      phase: GamePhase.AUCTION,
+      activeAuction: {
+        id: 'auc-pass-lock',
+        propertyId: prop.id,
+        currentBid: 20,
+        currentBidderId: bot1.id,
+        isOpenBidding: true,
+        bidders: [human.id, bot1.id, bot2.id],
+        passedPlayerIds: [],
+        startedAt: Date.now(),
+        endsAt: Date.now() + 60000,
+        status: 'active',
+      },
+    });
+
+    // Human passes, closes modal, Bot 2 raises bid, then human reopens Live Auction
+    await useGameStore.getState().passAuction(false, human.id);
+    expect(useGameStore.getState().auctionPassedPlayerIds).toContain(human.id);
+
+    useGameStore.getState().setShowAuctionModal(false);
+    expect(useGameStore.getState().activeAuction?.id).toBe('auc-pass-lock');
+
+    await useGameStore.getState().auctionBid('auc-pass-lock', 30, bot2.id);
+    expect(useGameStore.getState().auctionPassedPlayerIds).toContain(human.id);
+    expect(useGameStore.getState().gameState?.activeAuction?.passedPlayerIds).toContain(human.id);
+
+    useGameStore.getState().setShowAuctionModal(true);
+    // Attempting a late bid as the passed human must be ignored
+    await useGameStore.getState().auctionBid('auc-pass-lock', 40, human.id);
+    expect(useGameStore.getState().activeAuction?.currentBid).toBe(30);
+    expect(useGameStore.getState().activeAuction?.currentBidderId).toBe(bot2.id);
+
+    // AuctionModal must hide Bid & Pass inputs and show spectator lock message
+    const latest = useGameStore.getState();
+    render(
+      React.createElement(AuctionModal, {
+        open: true,
+        gameState: latest.gameState!,
+        currentPlayer: latest.gameState!.players[0],
+        localPlayerId: human.id,
+        activeAuction: latest.activeAuction,
+        auctionOpenBidding: true,
+        auctionPassedPlayerIds: latest.auctionPassedPlayerIds,
+        isMyTurn: true,
+        glassButtonClass: 'bg-white/10',
+        onMinimize: vi.fn(),
+        onBuyProperty: vi.fn(),
+        onStartOpenAuction: vi.fn(),
+        onAuctionBid: vi.fn(),
+        onPassAuction: vi.fn(),
+      })
+    );
+    expect(screen.getByText(/You passed on this auction/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Bid$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Pass$/i })).not.toBeInTheDocument();
+  });
+
+  it('shows BAIL $100 beside ROLL DOUBLES (JAIL) and cleanly ends game if transferMoney bankrupts active zero-asset player', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Jailbird', isAI: false, color: '#10B981' },
+      { name: 'Warden', isAI: true, aiDifficulty: AIDifficulty.MEDIUM, color: '#F59E0B' },
+    ]);
+    const state = useGameStore.getState().gameState!;
+    const jailState = {
+      ...state,
+      players: state.players.map((p, i) =>
+        i === 0 ? { ...p, inJail: true, position: 10, jailTurns: 1 } : p
+      ),
+    };
+    const onAction = vi.fn();
+    render(
+      React.createElement(Board, {
+        gameState: jailState,
+        currentPlayer: jailState.players[0],
+        isMyTurn: true,
+        canRollDice: true,
+        canPayBail: true,
+        bailAmount: jailState.rulesConfig.bailAmount,
+        onActionClick: onAction,
+      })
+    );
+    expect(screen.getByRole('button', { name: /ROLL DOUBLES \(JAIL\)/i })).toBeInTheDocument();
+    const bailBtn = screen.getByRole('button', { name: /BAIL \$100/i });
+    fireEvent.click(bailBtn);
+    expect(onAction).toHaveBeenCalledWith('payBail');
+
+    // Active zero-asset player goes broke paying rent -> full GAME_OVER instead of soft-lock
+    const p1 = state.players[0];
+    const p2 = state.players[1];
+    const mahal = state.board.find((p) => p.boardPosition === 3)!; // Rent $4
+    const brokeState = {
+      ...state,
+      currentPlayerIndex: 0,
+      board: state.board.map((p) => (p.id === mahal.id ? { ...p, ownerId: p2.id } : p)),
+      players: [
+        { ...p1, position: 0, money: 1, properties: [] },
+        { ...p2, properties: [mahal.id], money: 1500 },
+      ],
+    };
+    const rngBroke = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3
+    const roll = createRollDiceMove(p1.id);
+    roll.turn = brokeState.turn;
+    const afterBroke = new GameEngine(brokeState).applyMove(roll);
+    rngBroke.mockRestore();
+    expect(afterBroke.players[0].isBankrupt).toBe(true);
+    expect(afterBroke.phase).toBe(GamePhase.GAME_OVER);
+    expect(afterBroke.winnerId).toBe(p2.id);
   });
 });
