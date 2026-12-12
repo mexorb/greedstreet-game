@@ -1,6 +1,6 @@
 // GREEDSTREET Main Menu — Google Material 3 Surface Layout
 import { Link, useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Users, Bot, Sparkles, ArrowRight, Play, BookOpen, Globe2, SlidersHorizontal } from 'lucide-react';
 import { AIDifficulty, WORLD_EDITIONS, getBoardForEdition, formatMoney, type BoardEdition } from '@monopoly/shared';
@@ -34,7 +34,7 @@ const GAME_MODES = [
 
 export function Landing() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, guestLogin } = useAuth();
   const startLocalGame = useGameStore((s) => s.startLocalGame);
   const [edition, setEdition] = useState<BoardEdition>(
     () => (typeof localStorage !== 'undefined' && (localStorage.getItem('greedstreet_edition') as BoardEdition)) || 'classic'
@@ -42,8 +42,15 @@ export function Landing() {
   const [quickDifficulty, setQuickDifficulty] = useState<AIDifficulty>(AIDifficulty.MEDIUM);
   const [showRulebook, setShowRulebook] = useState(false);
   const [playerNameInput, setPlayerNameInput] = useState<string>(() =>
-    typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_player_name') || '' : ''
+    user?.username ||
+    (typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_player_name') || '' : '')
   );
+
+  useEffect(() => {
+    if (user?.username) {
+      setPlayerNameInput(user.username);
+    }
+  }, [user?.username]);
 
   const selectedEditionMeta =
     WORLD_EDITIONS.find((e) => e.id === edition) ?? WORLD_EDITIONS[0];
@@ -59,6 +66,9 @@ export function Landing() {
       localStorage.setItem('greedstreet_player_name', humanName);
     } catch {
       // ignore
+    }
+    if (!user && humanName) {
+      void guestLogin(humanName).catch(() => {});
     }
     const [ai1, ai2, ai3] = pickRandomAINames(3, [humanName]);
     const gameId = await startLocalGame(

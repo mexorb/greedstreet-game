@@ -124,7 +124,7 @@ interface BoardProps {
   highlightedProperties?: UUID[];
   showAnimations?: boolean;
   diceRolling?: boolean;
-  floatingCashEvents?: { id: string; text: string }[];
+  floatingCashEvents?: { id: string; text: string; tone?: 'gain' | 'loss' }[];
   externalFlippedDeck?: FlippedBoardCardType | null;
   onFlippedDeckChange?: (deck: FlippedBoardCardType | null) => void;
   animatedPositions?: Record<string, number>;
@@ -455,9 +455,8 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
       <button
         type="button"
         onClick={() => onSelect(property)}
-        className={`monopoly-tile is-corner corner-${pos} ${pos === 10 ? 'is-jail-corner' : ''} ${
-          highlighted ? 'is-highlighted' : ''
-        } ${isStanding ? 'is-standing' : ''}`}
+        className={`monopoly-tile is-corner corner-${pos} ${pos === 10 ? 'is-jail-corner' : ''} ${highlighted ? 'is-highlighted' : ''
+          } ${isStanding ? 'is-standing' : ''}`}
       >
         {pos === 0 && (
           <div className="corner-content corner-go">
@@ -612,7 +611,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
     [gameState.board]
   );
 
-  const tileClickRef = React.useRef<(property: Property) => void>(() => {});
+  const tileClickRef = React.useRef<(property: Property) => void>(() => { });
   tileClickRef.current = (property: Property) => {
     const lower = property.name.toLowerCase();
     if (lower.includes('community chest')) {
@@ -735,25 +734,37 @@ export const Board: React.FC<BoardProps> = React.memo(({
                     {inspectPropertyLabel}
                   </button>
                 )}
-                {(canRollDice || canEndTurn) && (
-                  <button
-                    type="button"
-                    disabled={diceRolling}
-                    onClick={() =>
-                      onActionClick?.(canRollDice ? 'rollDice' : 'endTurn')
-                    }
-                    className={`center-turn-btn ${canRollDice ? 'is-roll' : 'is-end'
+                {(canRollDice || canEndTurn) && (() => {
+                  const isBonusDoublesRoll =
+                    !canRollDice &&
+                    Boolean(
+                      gameState.diceRoll?.isDouble &&
+                      !currentPlayer.inJail &&
+                      !gameState.gotOutOfJailWithDoubles
+                    );
+                  return (
+                    <button
+                      type="button"
+                      disabled={diceRolling}
+                      onClick={() =>
+                        onActionClick?.(canRollDice ? 'rollDice' : 'endTurn')
+                      }
+                      className={`center-turn-btn ${
+                        canRollDice || isBonusDoublesRoll ? 'is-roll' : 'is-end'
                       } disabled:opacity-60`}
-                  >
-                    {diceRolling
-                      ? 'ROLLING...'
-                      : canRollDice
-                        ? currentPlayer.inJail
-                          ? 'ROLL DOUBLES (JAIL)'
-                          : 'ROLL DICE'
-                        : 'END TURN'}
-                  </button>
-                )}
+                    >
+                      {diceRolling
+                        ? 'ROLLING...'
+                        : canRollDice
+                          ? currentPlayer.inJail
+                            ? 'ROLL DOUBLES (JAIL)'
+                            : 'ROLL DICE'
+                          : isBonusDoublesRoll
+                            ? 'ROLL AGAIN (DOUBLES!)'
+                            : 'END TURN'}
+                    </button>
+                  );
+                })()}
                 {isMyTurn && currentPlayer.inJail && (canPayBail || (canRollDice && currentPlayer.money < bailAmount)) && (
                   <button
                     type="button"
@@ -789,13 +800,20 @@ export const Board: React.FC<BoardProps> = React.memo(({
               </div>
             )}
 
-            {/* Floating Cash Effects (lightweight CSS pill) */}
-            {floatingCashEvents.map((ev) => (
-              <div key={ev.id} className="floating-cash-burst">
-                <Sparkles size={13} />
-                <span>{ev.text}</span>
+            {/* Floating Cash Effects (green +gain, rose -loss stacked cleanly without hiding each other) */}
+            {floatingCashEvents.length > 0 && (
+              <div className="floating-cash-stack">
+                {floatingCashEvents.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className={`floating-cash-burst ${ev.tone === 'loss' ? 'is-loss' : 'is-gain'}`}
+                  >
+                    <Sparkles size={12} />
+                    <span>{ev.text}</span>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
 
           {/* Bottom-Right Tilted Orange Chance Card (Logo + Name) */}
@@ -930,9 +948,8 @@ export const Board: React.FC<BoardProps> = React.memo(({
               return (
                 <div
                   key={player.id}
-                  className={`board-pawn-marker ${isActive ? 'is-active' : ''} ${
-                    player.inJail ? 'is-in-jail' : ''
-                  }`}
+                  className={`board-pawn-marker ${isActive ? 'is-active' : ''} ${player.inJail ? 'is-in-jail' : ''
+                    }`}
                   style={{
                     left: `${xPct}%`,
                     top: `${yPct}%`,
@@ -1003,9 +1020,8 @@ export const Board: React.FC<BoardProps> = React.memo(({
                 if (canCollectRent) onDismissRentAlert?.();
               }}
               style={{ left: `${inwardX}%`, top: `${inwardY}%` }}
-              className={`board-rent-popup is-dir-${pointerDir} ${
-                activeRentAlert.isExpiring ? 'is-expiring' : ''
-              } ${!canCollectRent ? 'is-locked' : ''}`}
+              className={`board-rent-popup is-dir-${pointerDir} ${activeRentAlert.isExpiring ? 'is-expiring' : ''
+                } ${!canCollectRent ? 'is-locked' : ''}`}
               title={
                 canCollectRent
                   ? 'Click to collect rent'
@@ -1280,9 +1296,8 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
                   ? 'Build house/hotel'
                   : `Need full color set (${ownedInGroup}/${groupProps.length}) to build`
               }
-              className={`deed-btn deed-btn-success ${
-                !ownsFullGroup ? 'opacity-40 grayscale cursor-not-allowed' : ''
-              }`}
+              className={`deed-btn deed-btn-success ${!ownsFullGroup ? 'opacity-40 grayscale cursor-not-allowed' : ''
+                }`}
               onClick={() => onAction('buildHouse', { propertyId: property.id })}
             >
               {ownsFullGroup ? 'BUILD' : `BUILD (${ownedInGroup}/${groupProps.length})`}

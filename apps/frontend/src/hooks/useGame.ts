@@ -42,6 +42,8 @@ export function useGame() {
     rejectTrade,
     clearTradeStatus,
     endTurn,
+    collectRent,
+    expireRent,
     declareBankruptcy,
     selectProperty,
     setShowPropertyDetail,
@@ -138,6 +140,20 @@ export function useGame() {
     await endTurn();
   }, [endTurn]);
 
+  const handleCollectRent = useCallback(
+    async (rentId?: string) => {
+      await collectRent(rentId);
+    },
+    [collectRent]
+  );
+
+  const handleExpireRent = useCallback(
+    async (rentId?: string) => {
+      await expireRent(rentId);
+    },
+    [expireRent]
+  );
+
   const handleDeclareBankruptcy = useCallback(
     async (targetPlayerId?: string, allowRemoteAFKKick?: boolean) => {
       await declareBankruptcy(targetPlayerId, allowRemoteAFKKick);
@@ -187,6 +203,8 @@ export function useGame() {
     rejectTrade: handleRejectTrade,
     clearTradeStatus,
     endTurn: handleEndTurn,
+    collectRent: handleCollectRent,
+    expireRent: handleExpireRent,
     declareBankruptcy: handleDeclareBankruptcy,
     selectProperty,
     setShowPropertyDetail,

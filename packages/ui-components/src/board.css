@@ -250,24 +250,41 @@
   font-weight: 800;
 }
 
-/* Floating +$200 Cash Burst */
-.floating-cash-burst {
+/* Floating +Gain / -Loss Cash Bursts */
+.floating-cash-stack {
   position: absolute;
-  top: -18px;
+  top: -26px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.floating-cash-burst {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   background: linear-gradient(135deg, #16a34a, #22c55e);
   color: #ffffff;
   border: 2px solid #fef08a;
-  padding: 3px 10px;
+  padding: 2px 10px;
   border-radius: 999px;
   font-family: 'Fredoka', sans-serif;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
+  white-space: nowrap;
   box-shadow: 0 8px 20px rgba(22, 163, 74, 0.55);
   pointer-events: none;
-  z-index: 20;
+}
+
+.floating-cash-burst.is-loss {
+  background: linear-gradient(135deg, #dc2626, #f43f5e);
+  border-color: #fecdd3;
+  box-shadow: 0 8px 20px rgba(225, 29, 72, 0.55);
 }
 
 /* In-Place Overturning Card (Chest top-left, Chance bottom-right, Tax top-right) */
@@ -1087,7 +1104,28 @@
 
 .board-rent-popup.is-locked {
   cursor: default;
-  opacity: 0.88;
+  background: linear-gradient(180deg, #fecdd3 0%, #fb7185 100%);
+  color: #4c0519;
+  border-color: #881337;
+  box-shadow:
+    0 4px 0 #9f1239,
+    0 10px 20px rgba(0, 0, 0, 0.35);
+}
+
+.board-rent-popup.is-locked.is-dir-bottom::after {
+  border-top-color: #fb7185;
+}
+
+.board-rent-popup.is-locked.is-dir-top::after {
+  border-bottom-color: #fecdd3;
+}
+
+.board-rent-popup.is-locked.is-dir-left::after {
+  border-right-color: #fda4af;
+}
+
+.board-rent-popup.is-locked.is-dir-right::after {
+  border-left-color: #fda4af;
 }
 
 .board-rent-popup-tag {

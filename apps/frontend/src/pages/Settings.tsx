@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Volume2, VolumeX, Sparkles, Globe2, Trash2, Save, RotateCcw, Check, Palette, Camera, Gauge, Zap } from 'lucide-react';
 import { WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
+import { useAuth } from '../hooks/useAuth';
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
 import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
 import { pickFunnyPlayerName } from '../services/localAI';
@@ -21,12 +22,18 @@ import {
 export type AISpeedMode = 'slowest' | 'slow' | 'medium' | 'fast';
 
 export function Settings() {
+  const { user, isGuest, guestLogin, updateProfile } = useAuth();
   const [muted, setMuted] = useState(
     () => localStorage.getItem('greedstreet_muted') === 'true'
   );
   const [playerName, setPlayerName] = useState(
-    () => localStorage.getItem('greedstreet_player_name') || pickFunnyPlayerName()
+    () => user?.username || localStorage.getItem('greedstreet_player_name') || pickFunnyPlayerName()
   );
+  useEffect(() => {
+    if (user?.username) {
+      setPlayerName(user.username);
+    }
+  }, [user?.username]);
   const [defaultEdition, setDefaultEdition] = useState<BoardEdition>(
     () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'classic'
   );
@@ -56,8 +63,14 @@ export function Settings() {
   };
 
   const handleSave = () => {
+    const cleanName = playerName.trim() || pickFunnyPlayerName();
     localStorage.setItem('greedstreet_muted', String(muted));
-    localStorage.setItem('greedstreet_player_name', playerName.trim() || pickFunnyPlayerName());
+    localStorage.setItem('greedstreet_player_name', cleanName);
+    if (isGuest) {
+      void updateProfile({ username: cleanName }).catch(() => {});
+    } else if (!user) {
+      void guestLogin(cleanName).catch(() => {});
+    }
     localStorage.setItem('greedstreet_edition', defaultEdition);
     localStorage.setItem('greedstreet_ai_speed', aiSpeed);
     localStorage.setItem('greedstreet_animations', String(animationsEnabled));

@@ -1,10 +1,11 @@
-import React, { Component } from 'react';
+import React, { Component, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Layout } from './components/shared/Layout';
 import { Landing as LandingPage } from './pages/Landing';
 import { Play as PlayPage } from './pages/Play';
 import { Game as GamePage } from './pages/Game';
 import { Settings as SettingsPage } from './pages/Settings';
+import { useAuth } from './hooks/useAuth';
 
 class RouteErrorBoundary extends Component<
   { children: React.ReactNode; resetKey?: string },
@@ -68,6 +69,11 @@ const PageWrapper = ({ children }: { children: React.ReactNode }) => {
 };
 
 export default function App() {
+  const { initializeAuth } = useAuth();
+  useEffect(() => {
+    void initializeAuth();
+  }, [initializeAuth]);
+
   return (
     <Layout>
       <Routes>

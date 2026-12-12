@@ -176,6 +176,9 @@ export interface GameState {
     visitorName: string;
     ownerId: UUID;
     amount: number;
+    pendingCredit?: number;
+    collected?: boolean;
+    expired?: boolean;
     timestamp: number;
   };
   lastAuctionResult?: {

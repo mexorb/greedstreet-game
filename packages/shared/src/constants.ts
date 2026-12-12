@@ -127,6 +127,8 @@ export enum PlayerAction {
   REJECT_TRADE = 'rejectTrade',
   END_TURN = 'endTurn',
   DECLARE_BANKRUPTCY = 'declareBankruptcy',
+  COLLECT_RENT = 'collectRent',
+  EXPIRE_RENT = 'expireRent',
 }
 
 // Dice

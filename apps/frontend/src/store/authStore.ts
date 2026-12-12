@@ -192,9 +192,23 @@ export const useAuthStore = create<AuthState>()(
       },
 
       updateProfile: async (data: Partial<User>) => {
-        set({ isLoading: true });
+        set({ isLoading: true, error: null });
+        const currentUser = get().user;
+        if (get().isGuest || !get().tokens?.accessToken || get().tokens?.accessToken?.startsWith('guest-') || get().tokens?.accessToken?.startsWith('google-')) {
+          const updatedUser = currentUser
+            ? { ...currentUser, ...data, updatedAt: Date.now() }
+            : null;
+          if (updatedUser?.username && typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+            localStorage.setItem('greedstreet_player_name', updatedUser.username);
+          }
+          set({ user: updatedUser, isLoading: false });
+          return;
+        }
         try {
           const user = await api.patch<User>('/users/me', data);
+          if (user.username && typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+            localStorage.setItem('greedstreet_player_name', user.username);
+          }
           set({ user, isLoading: false });
         } catch (error: any) {
           set({ error: error.message || 'Update failed', isLoading: false });

@@ -281,6 +281,8 @@ export function getActionDisplayName(action: PlayerAction): string {
     [PlayerActionEnum.REJECT_TRADE]: 'Reject Trade',
     [PlayerActionEnum.END_TURN]: 'End Turn',
     [PlayerActionEnum.DECLARE_BANKRUPTCY]: 'Declare Bankruptcy',
+    [PlayerActionEnum.COLLECT_RENT]: 'Collect Rent',
+    [PlayerActionEnum.EXPIRE_RENT]: 'Expire Unclaimed Rent',
   };
   return names[action] || action;
 }
@@ -304,6 +306,8 @@ export function getActionDescription(action: PlayerAction): string {
     [PlayerActionEnum.REJECT_TRADE]: 'Reject a proposed trade',
     [PlayerActionEnum.END_TURN]: 'End your turn',
     [PlayerActionEnum.DECLARE_BANKRUPTCY]: 'Declare bankruptcy and exit the game',
+    [PlayerActionEnum.COLLECT_RENT]: 'Collect pending rent from a visitor',
+    [PlayerActionEnum.EXPIRE_RENT]: 'Forfeit unclaimed rent after claim window expires',
   };
   return descriptions[action] || '';
 }

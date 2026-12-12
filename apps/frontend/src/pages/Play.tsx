@@ -49,7 +49,7 @@ import {
 export function Play() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, isGuest, guestLogin, updateProfile } = useAuth();
   const startLocalGame = useGameStore((s) => s.startLocalGame);
   const setActiveRoomCode = useGameStore((s) => s.setActiveRoomCode);
 
@@ -161,6 +161,21 @@ export function Play() {
   const [bailAmount, setBailAmount] = useState<number>(DEFAULT_RULES_CONFIG.bailAmount);
   const [showRulebook, setShowRulebook] = useState(false);
 
+  // Sync Guest Sign-In username changes from header or settings into Match Setup & Room inputs
+  useEffect(() => {
+    const guestName = user?.username?.trim();
+    if (!guestName) return;
+    setOnlineNameInput(guestName);
+    setFriendNameInput(guestName);
+    setPlayers((prev) =>
+      prev.map((p, idx) =>
+        (!p.isAI && (p.clientId === TAB_CLIENT_ID || idx === 0))
+          ? { ...p, name: guestName }
+          : p
+      )
+    );
+  }, [user?.username]);
+
   const addPlayer = () => {
     if (players.length >= 6) return;
     setPlayers([
@@ -216,6 +231,14 @@ export function Play() {
         localStorage.setItem('greedstreet_player_name', patch.name);
       } catch {
         // ignore
+      }
+      const trimmed = patch.name.trim();
+      if (trimmed) {
+        if (isGuest) {
+          void updateProfile({ username: trimmed }).catch(() => {});
+        } else if (!user) {
+          void guestLogin(trimmed).catch(() => {});
+        }
       }
     }
 

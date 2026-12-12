@@ -18,6 +18,7 @@ import {
 } from '@monopoly/shared';
 import { GameEngine, createRollDiceMove } from '@monopoly/game-engine';
 import { saveGameOffline, getGameOffline } from '../services/storage';
+import { useAuthStore } from './authStore';
 import {
   TAB_CLIENT_ID,
   broadcastRoomMessage,
@@ -126,6 +127,8 @@ interface GameStore {
   rejectTrade: (tradeId: UUID, responderId?: UUID) => Promise<void>;
   clearTradeStatus: () => void;
   endTurn: () => Promise<void>;
+  collectRent: (rentId?: string) => Promise<void>;
+  expireRent: (rentId?: string) => Promise<void>;
   declareBankruptcy: (targetPlayerId?: UUID, allowRemoteAFKKick?: boolean) => Promise<void>;
 
   // UI Actions
@@ -142,6 +145,14 @@ interface GameStore {
 
 let aiTimer: ReturnType<typeof setTimeout> | null = null;
 let saveOfflineTimer: ReturnType<typeof setTimeout> | null = null;
+let diceRollTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearDiceRollTimer() {
+  if (diceRollTimer) {
+    clearTimeout(diceRollTimer);
+    diceRollTimer = null;
+  }
+}
 
 export function pickAvailablePlayerColor(usedColors: Array<string | undefined>): string {
   const taken = new Set(
@@ -576,6 +587,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     startLocalGame: async (playerConfigs, rulesOverrides) => {
       clearAITimer();
+      clearDiceRollTimer();
       const rulesConfig: RulesConfig = {
         ...DEFAULT_RULES_CONFIG,
         ...rulesOverrides,
@@ -587,7 +599,15 @@ export const useGameStore = create<GameStore>((set, get) => {
       initialState.turn = 1;
 
       const engine = new GameEngine(initialState);
-      set({ currentGameId: gameId });
+      set({
+        currentGameId: gameId,
+        diceRolling: false,
+        lastDiceRoll: null,
+        minimizedAuctionKey: null,
+        auctionOpenBidding: false,
+        auctionPassedPlayerIds: [],
+        aiTradeStatusMsg: null,
+      });
       syncFromEngine(engine);
       return gameId;
     },
@@ -610,6 +630,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
       // Fallback: start a quick 2-player local game (You vs AI)
       const fallbackHuman =
+        useAuthStore.getState().user?.username?.trim() ||
         (typeof localStorage !== 'undefined' && localStorage.getItem('greedstreet_player_name')?.trim()) ||
         pickFunnyPlayerName();
       const players = buildPlayers(
@@ -629,6 +650,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     leaveGame: () => {
       clearAITimer();
+      clearDiceRollTimer();
       set({
         engine: null,
         currentGameId: null,
@@ -636,11 +658,18 @@ export const useGameStore = create<GameStore>((set, get) => {
         currentPlayerId: null,
         isMyTurn: false,
         possibleActions: [],
+        selectedPropertyId: null,
         showPropertyDetail: false,
         showTradeModal: false,
         activeTrade: null,
         showAuctionModal: false,
         activeAuction: null,
+        minimizedAuctionKey: null,
+        auctionOpenBidding: false,
+        auctionPassedPlayerIds: [],
+        aiTradeStatusMsg: null,
+        diceRolling: false,
+        lastDiceRoll: null,
       });
     },
 
@@ -700,13 +729,15 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
 
     rollDice: async () => {
-      const { currentPlayerId, gameState, makeMove } = get();
-      if (!currentPlayerId || !gameState) return;
+      const { currentPlayerId, gameState, engine, diceRolling, makeMove } = get();
+      if (!currentPlayerId || !gameState || diceRolling || engine?.getState().diceRoll) return;
+      clearDiceRollTimer();
       set({ diceRolling: true });
       const move = createRollDiceMove(currentPlayerId);
       move.turn = gameState.turn;
       await makeMove(move);
-      setTimeout(() => {
+      diceRollTimer = setTimeout(() => {
+        diceRollTimer = null;
         set({ diceRolling: false });
       }, 380);
     },
@@ -965,6 +996,48 @@ export const useGameStore = create<GameStore>((set, get) => {
         phase: GamePhase.PLAYING,
         action: PlayerAction.END_TURN,
         data: {},
+      });
+    },
+
+    collectRent: async (rentId?: string) => {
+      const { engine, activeRoomCode, makeMove } = get();
+      if (!engine) return;
+      const state = engine.getState() as GameState;
+      const rentEv = state.lastRentEvent;
+      if (!rentEv || rentEv.collected || rentEv.expired) return;
+      if (rentId && rentEv.id !== rentId) return;
+      const owner = state.players.find((p) => p.id === rentEv.ownerId);
+      if (!owner || owner.isBankrupt) return;
+      if (
+        activeRoomCode &&
+        !owner.isAI &&
+        owner.clientId &&
+        owner.clientId !== TAB_CLIENT_ID
+      ) {
+        return;
+      }
+      await makeMove({
+        playerId: owner.id,
+        turn: state.turn,
+        phase: state.phase,
+        action: PlayerAction.COLLECT_RENT,
+        data: { rentId: rentEv.id },
+      });
+    },
+
+    expireRent: async (rentId?: string) => {
+      const { engine, makeMove } = get();
+      if (!engine) return;
+      const state = engine.getState() as GameState;
+      const rentEv = state.lastRentEvent;
+      if (!rentEv || rentEv.collected || rentEv.expired) return;
+      if (rentId && rentEv.id !== rentId) return;
+      await makeMove({
+        playerId: rentEv.ownerId,
+        turn: state.turn,
+        phase: state.phase,
+        action: PlayerAction.EXPIRE_RENT,
+        data: { rentId: rentEv.id },
       });
     },
 

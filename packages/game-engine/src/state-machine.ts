@@ -113,6 +113,8 @@ export class GameEngine {
       PlayerActionEnum.ACCEPT_TRADE,
       PlayerActionEnum.REJECT_TRADE,
       PlayerActionEnum.AUCTION_BID,
+      PlayerActionEnum.COLLECT_RENT,
+      PlayerActionEnum.EXPIRE_RENT,
     ];
 
     // Allow activeTrade recipient to send a counter-offer during TRADING
@@ -189,6 +191,12 @@ export class GameEngine {
           throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.PLAYING);
         }
         break;
+      case PlayerActionEnum.COLLECT_RENT:
+      case PlayerActionEnum.EXPIRE_RENT:
+        if (phase === GamePhaseEnum.GAME_OVER) {
+          throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.PLAYING);
+        }
+        break;
     }
   }
 
@@ -240,6 +248,12 @@ export class GameEngine {
         break;
       case PlayerActionEnum.DECLARE_BANKRUPTCY:
         this.executeDeclareBankruptcy(state, move);
+        break;
+      case PlayerActionEnum.COLLECT_RENT:
+        this.executeCollectRent(state, move);
+        break;
+      case PlayerActionEnum.EXPIRE_RENT:
+        this.executeExpireRent(state, move);
         break;
     }
 
@@ -429,21 +443,62 @@ export class GameEngine {
       }
       if (rent > 0) {
         const owner = state.players.find((p) => p.id === property.ownerId);
-        this.transferMoney(state, player.id, property.ownerId, rent);
-        this.moveEvents.push(
-          `Landed on ${property.name} — Paid ${formatMoney(rent)} rent to ${owner?.name ?? 'owner'}`
-        );
-        state.lastRentEvent = {
-          id: generateUUID(),
-          propertyId: property.id,
-          propertyName: property.name,
-          boardPosition: property.boardPosition,
-          visitorId: player.id,
-          visitorName: player.name,
-          ownerId: property.ownerId,
-          amount: rent,
-          timestamp: Date.now(),
-        };
+        // Always charge the visitor immediately so rent debt cannot be evaded or misread as a gain.
+        // AI owners collect right away; Human owners hold pendingCredit until clicking COLLECT RENT!
+        const available = Math.max(0, player.money);
+        const payable = Math.min(rent, available);
+        player.money -= rent;
+
+        if (owner?.isAI) {
+          owner.money += payable;
+          this.moveEvents.push(
+            `Landed on ${property.name} — Paid ${formatMoney(rent)} rent to ${owner.name}`
+          );
+          state.lastRentEvent = {
+            id: generateUUID(),
+            propertyId: property.id,
+            propertyName: property.name,
+            boardPosition: property.boardPosition,
+            visitorId: player.id,
+            visitorName: player.name,
+            ownerId: property.ownerId,
+            amount: rent,
+            pendingCredit: 0,
+            collected: true,
+            timestamp: Date.now(),
+          };
+        } else {
+          this.moveEvents.push(
+            `Landed on ${property.name} — ${formatMoney(rent)} rent ready for ${owner?.name ?? 'owner'} to collect`
+          );
+          state.lastRentEvent = {
+            id: generateUUID(),
+            propertyId: property.id,
+            propertyName: property.name,
+            boardPosition: property.boardPosition,
+            visitorId: player.id,
+            visitorName: player.name,
+            ownerId: property.ownerId,
+            amount: rent,
+            pendingCredit: payable,
+            collected: false,
+            timestamp: Date.now(),
+          };
+        }
+
+        if (
+          player.money < 0 &&
+          player.properties.length === 0 &&
+          player.getOutOfJailFreeCards === 0
+        ) {
+          if (owner && !owner.isAI && state.lastRentEvent && !state.lastRentEvent.collected) {
+            owner.money += state.lastRentEvent.pendingCredit ?? 0;
+            state.lastRentEvent.pendingCredit = 0;
+            state.lastRentEvent.collected = true;
+          }
+          player.isBankrupt = true;
+          this.advanceAfterBankruptcy(state);
+        }
       }
     } else {
       this.moveEvents.push(`Visited own property ${property.name}`);
@@ -994,18 +1049,24 @@ export class GameEngine {
       toPlayer.money -= trade.requestedMoney;
       fromPlayer.money += trade.requestedMoney;
 
-      // Transfer properties
+      // Transfer properties (apply Official §9 10% Bank fee on mortgaged deeds)
       for (const propId of trade.offeredProperties) {
         const prop = state.board.find(p => p.id === propId)!;
         prop.ownerId = toPlayer.id;
         fromPlayer.properties = fromPlayer.properties.filter(id => id !== propId);
         toPlayer.properties.push(propId);
+        if (prop.isMortgaged) {
+          toPlayer.money -= Math.ceil(prop.mortgageValue * state.rulesConfig.mortgageInterestRate);
+        }
       }
       for (const propId of trade.requestedProperties) {
         const prop = state.board.find(p => p.id === propId)!;
         prop.ownerId = fromPlayer.id;
         toPlayer.properties = toPlayer.properties.filter(id => id !== propId);
         fromPlayer.properties.push(propId);
+        if (prop.isMortgaged) {
+          fromPlayer.money -= Math.ceil(prop.mortgageValue * state.rulesConfig.mortgageInterestRate);
+        }
       }
 
       // Transfer Get Out of Jail Free cards
@@ -1074,7 +1135,17 @@ export class GameEngine {
       : undefined;
 
     if (creditor) {
-      // Owed to another player: transfer remaining cash, deeds (keeping mortgage state), and Jail Free cards
+      // Owed to another player: release any uncollected pending rent escrow + transfer remaining assets
+      if (
+        state.lastRentEvent?.visitorId === player.id &&
+        state.lastRentEvent.ownerId === creditor.id &&
+        !state.lastRentEvent.collected &&
+        (state.lastRentEvent.pendingCredit ?? 0) > 0
+      ) {
+        creditor.money += state.lastRentEvent.pendingCredit ?? 0;
+        state.lastRentEvent.pendingCredit = 0;
+        state.lastRentEvent.collected = true;
+      }
       if (player.money > 0) {
         creditor.money += player.money;
       }
@@ -1121,6 +1192,47 @@ export class GameEngine {
 
     // Check game over or advance to next solvent player
     this.advanceAfterBankruptcy(state);
+  }
+
+  private executeCollectRent(state: GameState, move: Move): void {
+    const rentEv = state.lastRentEvent;
+    const { rentId } = (move.data ?? {}) as { rentId?: string };
+    if (!rentEv || (rentId && rentEv.id !== rentId)) return;
+    if (rentEv.collected || rentEv.expired) return;
+    if (rentEv.ownerId !== move.playerId) {
+      throw new NotYourTurnError(state.id, move.playerId, rentEv.ownerId);
+    }
+
+    const owner = state.players.find((p) => p.id === rentEv.ownerId);
+    const credit = Math.max(0, rentEv.pendingCredit ?? rentEv.amount);
+    if (owner && credit > 0) {
+      owner.money += credit;
+    }
+    rentEv.collected = true;
+    rentEv.pendingCredit = 0;
+    this.moveRelatedPropertyId = rentEv.propertyId;
+    this.moveEvents.push(
+      `Collected ${formatMoney(credit)} rent on ${rentEv.propertyName} from ${rentEv.visitorName}`
+    );
+  }
+
+  private executeExpireRent(state: GameState, move: Move): void {
+    const rentEv = state.lastRentEvent;
+    const { rentId } = (move.data ?? {}) as { rentId?: string };
+    if (!rentEv || (rentId && rentEv.id !== rentId)) return;
+    if (rentEv.collected || rentEv.expired) return;
+
+    const visitor = state.players.find((p) => p.id === rentEv.visitorId);
+    const refund = Math.max(0, rentEv.pendingCredit ?? 0);
+    if (visitor && !visitor.isBankrupt && refund > 0) {
+      visitor.money += refund;
+    }
+    rentEv.expired = true;
+    rentEv.pendingCredit = 0;
+    this.moveRelatedPropertyId = rentEv.propertyId;
+    this.moveEvents.push(
+      `Rent claim window expired on ${rentEv.propertyName} — unclaimed rent forfeited`
+    );
   }
 
   private advanceAfterBankruptcy(state: GameState): void {

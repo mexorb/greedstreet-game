@@ -826,7 +826,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(screen.getByText('PAID BOT')).toBeInTheDocument();
     expect(screen.getByText(/-\$4/)).toBeInTheDocument();
 
-    // Case B: Bot lands on Human's property -> Bot loses $4, Human gains $4; Owner perspective shows COLLECT RENT / +$4
+    // Case B: Bot lands on Human's property -> Bot loses $4 immediately; Human gains $4 when COLLECT RENT is clicked!
     const humanOwnerState = {
       ...base,
       currentPlayerIndex: 1,
@@ -836,11 +836,24 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const rng2 = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3
     const rollBot = createRollDiceMove(bot.id);
     rollBot.turn = humanOwnerState.turn;
-    const afterBotPays = new GameEngine(humanOwnerState).applyMove(rollBot);
+    const engineBotPay = new GameEngine(humanOwnerState);
+    const afterBotPays = engineBotPay.applyMove(rollBot);
     rng2.mockRestore();
 
     expect(afterBotPays.players[1].money).toBe(1496);
-    expect(afterBotPays.players[0].money).toBe(1504);
+    expect(afterBotPays.players[0].money).toBe(1500);
+    expect(afterBotPays.lastRentEvent?.collected).toBe(false);
+    expect(afterBotPays.lastRentEvent?.pendingCredit).toBe(4);
+
+    const afterCollect = engineBotPay.applyMove({
+      playerId: human.id,
+      turn: afterBotPays.turn,
+      phase: afterBotPays.phase,
+      action: PlayerAction.COLLECT_RENT,
+      data: { rentId: afterBotPays.lastRentEvent!.id },
+    });
+    expect(afterCollect.players[0].money).toBe(1504);
+    expect(afterCollect.lastRentEvent?.collected).toBe(true);
 
     rerender(
       React.createElement(Board, {
@@ -1110,5 +1123,98 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(afterBroke.players[0].isBankrupt).toBe(true);
     expect(afterBroke.phase).toBe(GamePhase.GAME_OVER);
     expect(afterBroke.winnerId).toBe(p2.id);
+  });
+
+  it('enforces single Turn-1 roll on non-doubles, EXPIRE_RENT refund, 10% mortgaged trade fee, and offline Guest profile updates', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Starter', isAI: false },
+      { name: 'Bot Next', isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
+    ]);
+    // 1. Non-doubles turn 1 roll (1+2=3) must only allow one roll and advance to Bot on endTurn
+    const rng = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2);
+    await useGameStore.getState().rollDice();
+    rng.mockRestore();
+    // Second roll attempt on same turn must be a no-op
+    await useGameStore.getState().rollDice();
+    expect(useGameStore.getState().gameState!.players[0].position).toBe(3);
+
+    await useGameStore.getState().passAuction(true);
+    expect(useGameStore.getState().possibleActions).not.toContain('rollDice');
+    expect(useGameStore.getState().possibleActions).toContain('endTurn');
+    await useGameStore.getState().endTurn();
+    expect(useGameStore.getState().gameState!.currentPlayerIndex).toBe(1);
+
+    // 2. EXPIRE_RENT forfeits unclaimed pending rent and refunds visitor
+    const s2 = useGameStore.getState().gameState!;
+    const p1 = s2.players[0];
+    const p2 = s2.players[1];
+    const prop = s2.board.find((p) => p.boardPosition === 3)!;
+    const expireEngine = new GameEngine({
+      ...s2,
+      currentPlayerIndex: 1,
+      diceRoll: undefined,
+      board: s2.board.map((p) => (p.id === prop.id ? { ...p, ownerId: p1.id } : p)),
+      players: s2.players.map((p) => (p.id === p1.id ? { ...p, properties: [prop.id] } : p)),
+    });
+    const rngExp = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2);
+    const landed = expireEngine.applyMove(createRollDiceMove(p2.id));
+    rngExp.mockRestore();
+    expect(landed.players[1].money).toBe(1496);
+    expect(landed.players[0].money).toBe(1500);
+    const expired = expireEngine.applyMove({
+      playerId: p1.id,
+      turn: landed.turn,
+      phase: landed.phase,
+      action: PlayerAction.EXPIRE_RENT,
+      data: { rentId: landed.lastRentEvent!.id },
+    });
+    expect(expired.players[1].money).toBe(1500);
+    expect(expired.players[0].money).toBe(1500);
+    expect(expired.lastRentEvent?.expired).toBe(true);
+
+    // 3. Mortgaged deed trade charges 10% Bank fee to receiver
+    const mortgagedProp = s2.board.find((p) => p.boardPosition === 6)!; // price 100, mortgage 50 -> fee 5
+    const tradeEngine = new GameEngine({
+      ...s2,
+      currentPlayerIndex: 0,
+      phase: GamePhase.PLAYING,
+      board: s2.board.map((p) =>
+        p.id === mortgagedProp.id ? { ...p, ownerId: p1.id, isMortgaged: true } : p
+      ),
+      players: s2.players.map((p) =>
+        p.id === p1.id ? { ...p, properties: [mortgagedProp.id], money: 1500 } : { ...p, money: 1500 }
+      ),
+    });
+    const proposed = tradeEngine.applyMove({
+      playerId: p1.id,
+      turn: s2.turn,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.PROPOSE_TRADE,
+      data: {
+        fromPlayerId: p1.id,
+        toPlayerId: p2.id,
+        offeredMoney: 0,
+        requestedMoney: 40,
+        offeredProperties: [mortgagedProp.id],
+        requestedProperties: [],
+        offeredGetOutOfJailFree: 0,
+        requestedGetOutOfJailFree: 0,
+      },
+    });
+    const accepted = tradeEngine.applyMove({
+      playerId: p2.id,
+      turn: s2.turn,
+      phase: GamePhase.TRADING,
+      action: PlayerAction.ACCEPT_TRADE,
+      data: { tradeId: proposed.activeTrade!.id },
+    });
+    // P2 paid $40 trade cash + 10% ($5) mortgage transfer fee = $1455
+    expect(accepted.players[1].money).toBe(1455);
+
+    // 4. Guest profile updates work cleanly offline
+    await useAuthStore.getState().guestLogin('SoloGuest');
+    await useAuthStore.getState().updateProfile({ username: 'RenamedGuest' });
+    expect(useAuthStore.getState().user?.username).toBe('RenamedGuest');
+    expect(useAuthStore.getState().isGuest).toBe(true);
   });
 });

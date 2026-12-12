@@ -2,6 +2,7 @@
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useGameStore } from '../store/gameStore';
+import { useAuth } from '../hooks/useAuth';
 import {
   TAB_CLIENT_ID,
   openRoomChannel,
@@ -184,6 +185,8 @@ export function Game() {
     rejectTrade,
     clearTradeStatus,
     endTurn,
+    collectRent,
+    expireRent,
     declareBankruptcy,
     selectProperty,
     setShowPropertyDetail,
@@ -191,6 +194,7 @@ export function Game() {
     setShowAuctionModal,
   } = useGame();
 
+  const { user, isGuest, guestLogin, updateProfile } = useAuth();
   const [showSettings, setShowSettings] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [showBuildModal, setShowBuildModal] = useState(false);
@@ -280,7 +284,7 @@ export function Game() {
   );
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(() => getStoredAvatar());
   const [prefPlayerName, setPrefPlayerName] = useState<string>(
-    () => localStorage.getItem('greedstreet_player_name') || ''
+    () => user?.username || localStorage.getItem('greedstreet_player_name') || ''
   );
   const [defaultEdition, setDefaultEdition] = useState<BoardEdition>(
     () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'classic'
@@ -289,7 +293,7 @@ export function Game() {
   const [rentPopPlayerId, setRentPopPlayerId] = useState<string | null>(null);
   const [showEmoteBar, setShowEmoteBar] = useState(false);
   const [confirmBankrupt, setConfirmBankrupt] = useState(false);
-  const [floatingCashEvents, setFloatingCashEvents] = useState<{ id: string; text: string }[]>([]);
+  const [floatingCashEvents, setFloatingCashEvents] = useState<{ id: string; text: string; tone?: 'gain' | 'loss' }[]>([]);
   const [animatedPositions, setAnimatedPositions] = useState<Record<string, number>>({});
   const [isPawnMoving, setIsPawnMoving] = useState<boolean>(false);
   const [activeRentAlert, setActiveRentAlert] = useState<{
@@ -459,6 +463,8 @@ export function Game() {
     if (!gameState || !rentEv || lastSeenRentIdRef.current === rentEv.id) return;
     lastSeenRentIdRef.current = rentEv.id;
 
+    if (rentEv.collected || rentEv.expired) return;
+
     rentTimersRef.current.forEach(clearTimeout);
     rentTimersRef.current = [];
 
@@ -524,9 +530,19 @@ export function Game() {
     rentTimersRef.current.push(
       setTimeout(() => {
         setActiveRentAlert((prev) => (prev && prev.id === rentEv.id ? null : prev));
+        if (!owner?.isAI) {
+          void expireRent(rentEv.id);
+        }
       }, waitMs + 16000)
     );
-  }, [gameState?.lastRentEvent?.id]);
+  }, [gameState?.lastRentEvent?.id, expireRent]);
+
+  useEffect(() => {
+    const rentEv = gameState?.lastRentEvent;
+    if (rentEv && (rentEv.collected || rentEv.expired)) {
+      setActiveRentAlert((prev) => (prev && prev.id === rentEv.id ? null : prev));
+    }
+  }, [gameState?.lastRentEvent?.id, gameState?.lastRentEvent?.collected, gameState?.lastRentEvent?.expired]);
 
   const activeRentOwner = activeRentAlert
     ? gameState?.players.find((p) => p.id === activeRentAlert.ownerId)
@@ -543,14 +559,16 @@ export function Game() {
     if (!activeRentAlert || !canCollectActiveRent) return;
     playCashChimeSound(muted);
     const collectorId = activeRentAlert.ownerId;
+    const alertId = activeRentAlert.id;
     setRentPopPlayerId(collectorId);
     setTimeout(() => setRentPopPlayerId((curr) => (curr === collectorId ? null : curr)), 950);
     setBoardNotification({
-      id: `rent-collected-${activeRentAlert.id}`,
+      id: `rent-collected-${alertId}`,
       tone: 'chance',
-      text: `${activeRentAlert.ownerName} collected $${activeRentAlert.amount} rent from ${activeRentAlert.visitorName}!`,
+      text: `${activeRentAlert.ownerName} collected ${formatMoney(activeRentAlert.amount)} rent from ${activeRentAlert.visitorName}!`,
     });
     setActiveRentAlert(null);
+    void collectRent(alertId);
   };
 
   // Surface AI trade evaluations / counter-offer messages cleanly on the board
@@ -604,7 +622,7 @@ export function Game() {
       });
     }
 
-    if (canRollNow && !diceRolling) {
+    if (canRollNow && !diceRolling && Date.now() - lastManualRollAtRef.current >= 1500) {
       lastManualRollAtRef.current = Date.now();
       playDiceRollSound(mutedRef.current);
       rollDice();
@@ -621,36 +639,45 @@ export function Game() {
     return () => clearTimeout(timeoutId);
   }, [turnTimerKey, isPawnMoving, gameState?.phase]);
 
-  // Detect cash gain or deduction with explicit player names so rent payments never look like gains
+  // Detect cash gain or deduction cleanly: red (-loss) vs green (+gain), never masking a rent charge with AI gain
   useEffect(() => {
     if (!gameState) return;
     const prevMap = prevMoneyMapRef.current;
-    const newEvents: { id: string; text: string }[] = [];
+    const rawChanges: { player: (typeof gameState.players)[number]; diff: number }[] = [];
     const localOwnerId =
       gameState.players.find((p) => p.clientId === TAB_CLIENT_ID)?.id ??
       gameState.players.find((p) => !p.isAI)?.id;
     for (const p of gameState.players) {
       const prev = prevMap[p.id];
       if (prev !== undefined && p.money !== prev) {
-        const diff = p.money - prev;
-        const sign = diff > 0 ? '+' : '-';
-        newEvents.push({
-          id: `${p.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          text: `${p.name} ${sign}${formatMoney(Math.abs(diff))}`,
-        });
-        if (diff > 0 && p.id === localOwnerId) {
-          playCashChimeSound(mutedRef.current);
-        }
+        rawChanges.push({ player: p, diff: p.money - prev });
       }
       prevMap[p.id] = p.money;
     }
+
+    const viewerLost = rawChanges.some((c) => c.player.id === localOwnerId && c.diff < 0);
+    const newEvents: { id: string; text: string; tone: 'gain' | 'loss' }[] = [];
+    for (const { player: p, diff } of rawChanges) {
+      // When the local human just paid an AI, show the human's red deduction without overlaying a green AI +$ badge
+      if (viewerLost && p.isAI && diff > 0) continue;
+      const sign = diff > 0 ? '+' : '-';
+      const tone: 'gain' | 'loss' = diff > 0 ? 'gain' : 'loss';
+      newEvents.push({
+        id: `${p.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        text: `${p.name} ${sign}${formatMoney(Math.abs(diff))}`,
+        tone,
+      });
+      if (diff > 0 && p.id === localOwnerId) {
+        playCashChimeSound(mutedRef.current);
+      }
+    }
     if (newEvents.length > 0) {
-      setFloatingCashEvents((curr) => [...curr.slice(-3), ...newEvents]);
+      setFloatingCashEvents((curr) => [...curr.slice(-2), ...newEvents]);
       const timer = setTimeout(() => {
         setFloatingCashEvents((curr) =>
           curr.filter((e) => !newEvents.some((n) => n.id === e.id))
         );
-      }, 1300);
+      }, 1450);
       return () => clearTimeout(timer);
     }
   }, [gameState?.players]);
@@ -1206,6 +1233,7 @@ export function Game() {
   };
 
   const handleRollWithSound = () => {
+    if (diceRolling || gameState?.diceRoll) return;
     if (currentPlayer) missedTurnsRef.current[currentPlayer.id] = 0;
     lastManualRollAtRef.current = Date.now();
     playDiceRollSound(muted);
@@ -2472,7 +2500,7 @@ export function Game() {
                 Available Cash
               </span>
               <span className="text-base font-black text-emerald-400">
-                {formatMoney(currentPlayer.money)}
+                {formatMoney(viewerPlayer.money)}
               </span>
             </div>
 
@@ -3143,8 +3171,14 @@ export function Game() {
                   type="text"
                   value={prefPlayerName}
                   onChange={(e) => {
-                    setPrefPlayerName(e.target.value);
-                    localStorage.setItem('greedstreet_player_name', e.target.value);
+                    const nextVal = e.target.value;
+                    setPrefPlayerName(nextVal);
+                    localStorage.setItem('greedstreet_player_name', nextVal);
+                    if (isGuest && nextVal.trim()) {
+                      void updateProfile({ username: nextVal.trim() }).catch(() => {});
+                    } else if (!user && nextVal.trim()) {
+                      void guestLogin(nextVal.trim()).catch(() => {});
+                    }
                   }}
                   placeholder={pickFunnyPlayerName()}
                   className="w-full px-3.5 py-1.5 rounded-full bg-black/30 border border-white/20 text-white text-xs focus:outline-none focus:border-amber-300"
