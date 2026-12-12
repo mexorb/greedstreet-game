@@ -10,6 +10,7 @@ export interface SerializedGameState {
   v: number; // Version
   id: string;
   lobbyId?: string;
+  stateVersion?: number;
   phase: number; // GamePhase enum index
   rules: SerializedRulesConfig;
   board: SerializedProperty[];
@@ -18,11 +19,18 @@ export interface SerializedGameState {
   turn: number;
   diceRoll?: SerializedDiceRoll;
   doublesCount: number;
+  gotOutOfJailWithDoubles?: boolean;
   chanceDeck: string[]; // Card IDs
   communityChestDeck: string[];
   chanceDiscard: string[];
   communityChestDiscard: string[];
   freeParkingJackpot: number;
+  activeDebt?: GameState['activeDebt'];
+  pendingDebts?: GameState['pendingDebts'];
+  transactions?: GameState['transactions'];
+  lastTaxPaid?: GameState['lastTaxPaid'];
+  lastRentEvent?: GameState['lastRentEvent'];
+  lastAuctionResult?: GameState['lastAuctionResult'];
   activeTrade?: SerializedTradeOffer;
   activeAuction?: SerializedAuction;
   pendingJailDecisionPlayerId?: string;
@@ -87,6 +95,8 @@ export interface SerializedProperty {
 export interface SerializedPlayer {
   id: string;
   userId?: string;
+  clientId?: string;
+  avatarUrl?: string;
   name: string;
   color: string;
   money: number;
@@ -154,6 +164,7 @@ export function serializeGameState(state: GameState): SerializedGameState {
     v: 1,
     id: state.id,
     lobbyId: state.lobbyId,
+    stateVersion: state.stateVersion ?? 0,
     phase: Object.values(GamePhase).indexOf(state.phase),
     rules: serializeRulesConfig(state.rulesConfig),
     board: state.board.map(serializeProperty),
@@ -162,11 +173,18 @@ export function serializeGameState(state: GameState): SerializedGameState {
     turn: state.turn,
     diceRoll: state.diceRoll ? serializeDiceRoll(state.diceRoll) : undefined,
     doublesCount: state.doublesCount,
+    gotOutOfJailWithDoubles: state.gotOutOfJailWithDoubles,
     chanceDeck: state.chanceDeck.map(c => c.id),
     communityChestDeck: state.communityChestDeck.map(c => c.id),
     chanceDiscard: state.chanceDiscard.map(c => c.id),
     communityChestDiscard: state.communityChestDiscard.map(c => c.id),
     freeParkingJackpot: state.freeParkingJackpot,
+    activeDebt: state.activeDebt ? { ...state.activeDebt } : undefined,
+    pendingDebts: state.pendingDebts?.map(d => ({ ...d })),
+    transactions: state.transactions?.map(t => ({ ...t })),
+    lastTaxPaid: state.lastTaxPaid ? { ...state.lastTaxPaid } : undefined,
+    lastRentEvent: state.lastRentEvent ? { ...state.lastRentEvent } : undefined,
+    lastAuctionResult: state.lastAuctionResult ? { ...state.lastAuctionResult } : undefined,
     activeTrade: state.activeTrade ? serializeTradeOffer(state.activeTrade) : undefined,
     activeAuction: state.activeAuction ? serializeAuction(state.activeAuction) : undefined,
     pendingJailDecisionPlayerId: state.pendingJailDecisionPlayerId,
@@ -185,6 +203,7 @@ export function deserializeGameState(data: SerializedGameState): GameState {
   return {
     id: data.id,
     lobbyId: data.lobbyId,
+    stateVersion: data.stateVersion ?? 0,
     phase: Object.values(GamePhase)[data.phase],
     rulesConfig: deserializeRulesConfig(data.rules),
     board: data.board.map(deserializeProperty),
@@ -193,11 +212,18 @@ export function deserializeGameState(data: SerializedGameState): GameState {
     turn: data.turn,
     diceRoll: data.diceRoll ? deserializeDiceRoll(data.diceRoll) : undefined,
     doublesCount: data.doublesCount,
+    gotOutOfJailWithDoubles: data.gotOutOfJailWithDoubles,
     chanceDeck: data.chanceDeck.map(id => ({ id, type: 'chance' as const, text: '', action: { type: 'advanceTo' as const, target: 0 } })),
     communityChestDeck: data.communityChestDeck.map(id => ({ id, type: 'communityChest' as const, text: '', action: { type: 'advanceTo' as const, target: 0 } })),
     chanceDiscard: data.chanceDiscard.map(id => ({ id, type: 'chance' as const, text: '', action: { type: 'advanceTo' as const, target: 0 } })),
     communityChestDiscard: data.communityChestDiscard.map(id => ({ id, type: 'communityChest' as const, text: '', action: { type: 'advanceTo' as const, target: 0 } })),
     freeParkingJackpot: data.freeParkingJackpot,
+    activeDebt: data.activeDebt ? { ...data.activeDebt } : undefined,
+    pendingDebts: data.pendingDebts?.map(d => ({ ...d })) ?? [],
+    transactions: data.transactions?.map(t => ({ ...t })) ?? [],
+    lastTaxPaid: data.lastTaxPaid ? { ...data.lastTaxPaid } : undefined,
+    lastRentEvent: data.lastRentEvent ? { ...data.lastRentEvent } : undefined,
+    lastAuctionResult: data.lastAuctionResult ? { ...data.lastAuctionResult } : undefined,
     activeTrade: data.activeTrade ? deserializeTradeOffer(data.activeTrade) : undefined,
     activeAuction: data.activeAuction ? deserializeAuction(data.activeAuction) : undefined,
     pendingJailDecisionPlayerId: data.pendingJailDecisionPlayerId,
@@ -331,6 +357,8 @@ function serializePlayer(player: Player): SerializedPlayer {
   return {
     id: player.id,
     userId: player.userId,
+    clientId: player.clientId,
+    avatarUrl: player.avatarUrl,
     name: player.name,
     color: player.color,
     money: player.money,
@@ -350,6 +378,8 @@ function deserializePlayer(data: SerializedPlayer): Player {
   return {
     id: data.id,
     userId: data.userId,
+    clientId: data.clientId,
+    avatarUrl: data.avatarUrl,
     name: data.name,
     color: data.color,
     money: data.money,

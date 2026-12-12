@@ -167,6 +167,7 @@ export function Game() {
     auctionPassedPlayerIds,
     aiTradeStatusMsg,
     diceRolling,
+    isMovePending,
     joinGame,
     leaveGame,
     rollDice,
@@ -320,6 +321,36 @@ export function Game() {
   const missedTurnsRef = useRef<Record<string, number>>({});
   const pawnMoveTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const chanceTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const boardNotificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const floatingCashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chatTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const clearBoardNotificationTimer = useCallback(() => {
+    if (boardNotificationTimerRef.current) {
+      clearTimeout(boardNotificationTimerRef.current);
+      boardNotificationTimerRef.current = null;
+    }
+  }, []);
+
+  const showBoardNotification = useCallback(
+    (
+      notification: { id: string; text: string; tone: 'chance' | 'chest' | 'tax' },
+      durationMs = 4200
+    ) => {
+      clearBoardNotificationTimer();
+      setBoardNotification(notification);
+      boardNotificationTimerRef.current = setTimeout(() => {
+        boardNotificationTimerRef.current = null;
+        setBoardNotification((curr) => (curr?.id === notification.id ? null : curr));
+      }, durationMs);
+    },
+    [clearBoardNotificationTimer]
+  );
+
+  const dismissBoardNotification = useCallback(() => {
+    clearBoardNotificationTimer();
+    setBoardNotification(null);
+  }, [clearBoardNotificationTimer]);
   const deckOpenModeRef = useRef<'manual' | 'auto' | null>(null);
   const autoDeckRollsLeftRef = useRef<number>(0);
   const prevDiceRollRef = useRef<unknown>(null);
@@ -457,13 +488,13 @@ export function Game() {
     return () => clearInterval(timer);
   }, [roomCode, gameState?.id, gameState?.phase, navigate]);
 
-  // 16-second yellow "COLLECT RENT" alert beside the visited property (persists across turn end, turns grey while closing)
+  // 16-second yellow rent notification beside the visited property (immediate settlement confirmed on landing; button dismisses/acknowledges cleanly)
   useEffect(() => {
     const rentEv = gameState?.lastRentEvent;
     if (!gameState || !rentEv || lastSeenRentIdRef.current === rentEv.id) return;
     lastSeenRentIdRef.current = rentEv.id;
 
-    if (rentEv.collected || rentEv.expired) return;
+    if (rentEv.acknowledged || rentEv.expired) return;
 
     rentTimersRef.current.forEach(clearTimeout);
     rentTimersRef.current = [];
@@ -484,12 +515,14 @@ export function Game() {
           amount: rentEv.amount,
           isExpiring: false,
         });
-        setBoardNotification({
+        setRentPopPlayerId(rentEv.ownerId);
+        rentTimersRef.current.push(
+          setTimeout(() => setRentPopPlayerId((curr) => (curr === rentEv.ownerId ? null : curr)), 950)
+        );
+        showBoardNotification({
           id: `rent-${rentEv.id}`,
           tone: owner?.isAI ? 'tax' : 'chance',
-          text: owner?.isAI
-            ? `${rentEv.visitorName} paid ${formatMoney(rentEv.amount)} rent on ${rentEv.propertyName} to ${owner.name}`
-            : `${rentEv.visitorName} visited ${rentEv.propertyName} — ${owner?.name ?? 'Owner'} collects ${formatMoney(rentEv.amount)} rent!`,
+          text: `${rentEv.visitorName} paid ${formatMoney(rentEv.amount)} rent on ${rentEv.propertyName} to ${owner?.name ?? 'Owner'}`,
         });
         if (owner?.isAI) {
           playTaxSound(mutedRef.current);
@@ -502,23 +535,12 @@ export function Game() {
     if (owner?.isAI) {
       rentTimersRef.current.push(
         setTimeout(() => {
-          setRentPopPlayerId(owner.id);
-          setTimeout(() => setRentPopPlayerId((curr) => (curr === owner.id ? null : curr)), 950);
-          setBoardNotification({
-            id: `rent-collected-${rentEv.id}`,
-            tone: 'tax',
-            text: `${owner.name} collected ${formatMoney(rentEv.amount)} rent from ${rentEv.visitorName}!`,
-          });
           setActiveRentAlert((prev) => (prev && prev.id === rentEv.id ? null : prev));
-        }, waitMs + 2200)
+        }, waitMs + 2400)
       );
     }
 
-    rentTimersRef.current.push(
-      setTimeout(() => setBoardNotification(null), waitMs + 4200)
-    );
-
-    // Turn popup grey during its final 3 seconds before closing at 16s
+    // Turn badge muted during final 3 seconds before auto-hiding at 16s
     rentTimersRef.current.push(
       setTimeout(() => {
         setActiveRentAlert((prev) =>
@@ -535,14 +557,14 @@ export function Game() {
         }
       }, waitMs + 16000)
     );
-  }, [gameState?.lastRentEvent?.id, expireRent]);
+  }, [gameState?.lastRentEvent?.id, expireRent, showBoardNotification]);
 
   useEffect(() => {
     const rentEv = gameState?.lastRentEvent;
-    if (rentEv && (rentEv.collected || rentEv.expired)) {
+    if (rentEv && (rentEv.acknowledged || rentEv.expired)) {
       setActiveRentAlert((prev) => (prev && prev.id === rentEv.id ? null : prev));
     }
-  }, [gameState?.lastRentEvent?.id, gameState?.lastRentEvent?.collected, gameState?.lastRentEvent?.expired]);
+  }, [gameState?.lastRentEvent?.id, gameState?.lastRentEvent?.acknowledged, gameState?.lastRentEvent?.expired]);
 
   const activeRentOwner = activeRentAlert
     ? gameState?.players.find((p) => p.id === activeRentAlert.ownerId)
@@ -561,11 +583,13 @@ export function Game() {
     const collectorId = activeRentAlert.ownerId;
     const alertId = activeRentAlert.id;
     setRentPopPlayerId(collectorId);
-    setTimeout(() => setRentPopPlayerId((curr) => (curr === collectorId ? null : curr)), 950);
-    setBoardNotification({
+    rentTimersRef.current.push(
+      setTimeout(() => setRentPopPlayerId((curr) => (curr === collectorId ? null : curr)), 950)
+    );
+    showBoardNotification({
       id: `rent-collected-${alertId}`,
       tone: 'chance',
-      text: `${activeRentAlert.ownerName} collected ${formatMoney(activeRentAlert.amount)} rent from ${activeRentAlert.visitorName}!`,
+      text: `${activeRentAlert.ownerName} received ${formatMoney(activeRentAlert.amount)} rent from ${activeRentAlert.visitorName}!`,
     });
     setActiveRentAlert(null);
     void collectRent(alertId);
@@ -574,17 +598,19 @@ export function Game() {
   // Surface AI trade evaluations / counter-offer messages cleanly on the board
   useEffect(() => {
     if (!aiTradeStatusMsg) return;
-    setBoardNotification({
-      id: `trade-${Date.now()}`,
-      tone: 'chance',
-      text: aiTradeStatusMsg,
-    });
+    showBoardNotification(
+      {
+        id: `trade-${Date.now()}`,
+        tone: 'chance',
+        text: aiTradeStatusMsg,
+      },
+      3600
+    );
     const t = setTimeout(() => {
-      setBoardNotification(null);
       clearTradeStatus();
     }, 3600);
     return () => clearTimeout(t);
-  }, [aiTradeStatusMsg, clearTradeStatus]);
+  }, [aiTradeStatusMsg, clearTradeStatus, showBoardNotification]);
 
   // Phase-specific decreasing timer: 60s (1 minute) per turn / buy / live auction
   // Timer badges & bars run locally in isolated components so <Game /> stays at 0 re-renders/sec!
@@ -607,7 +633,7 @@ export function Game() {
       const nextMissed = (missedTurnsRef.current[currentPlayer.id] ?? 0) + 1;
       missedTurnsRef.current[currentPlayer.id] = nextMissed;
       if (nextMissed >= 3) {
-        setBoardNotification({
+        showBoardNotification({
           id: `afk-${Date.now()}`,
           tone: 'tax',
           text: `${currentPlayer.name} missed 3 rounds and was disconnected from the match.`,
@@ -615,7 +641,7 @@ export function Game() {
         declareBankruptcy(currentPlayer.id, true);
         return;
       }
-      setBoardNotification({
+      showBoardNotification({
         id: `wait-${Date.now()}`,
         tone: 'tax',
         text: `Waiting for ${currentPlayer.name} (${nextMissed}/3 missed rounds)...`,
@@ -673,21 +699,25 @@ export function Game() {
     }
     if (newEvents.length > 0) {
       setFloatingCashEvents((curr) => [...curr.slice(-2), ...newEvents]);
-      const timer = setTimeout(() => {
+      if (floatingCashTimerRef.current) clearTimeout(floatingCashTimerRef.current);
+      floatingCashTimerRef.current = setTimeout(() => {
+        floatingCashTimerRef.current = null;
         setFloatingCashEvents((curr) =>
           curr.filter((e) => !newEvents.some((n) => n.id === e.id))
         );
       }, 1450);
-      return () => clearTimeout(timer);
     }
   }, [gameState?.players]);
 
-  // Clean up pawn, chance, and rent timers only on unmount so mid-turn state updates never cancel them
+  // Clean up pawn, chance, rent, chat, and board notification timers cleanly on unmount
   useEffect(() => {
     return () => {
       pawnMoveTimersRef.current.forEach(clearTimeout);
       chanceTimersRef.current.forEach(clearTimeout);
       rentTimersRef.current.forEach(clearTimeout);
+      chatTimersRef.current.forEach(clearTimeout);
+      if (boardNotificationTimerRef.current) clearTimeout(boardNotificationTimerRef.current);
+      if (floatingCashTimerRef.current) clearTimeout(floatingCashTimerRef.current);
     };
   }, []);
 
@@ -733,13 +763,12 @@ export function Game() {
           moveFinishAtRef.current = Date.now() + 260;
           setAnimatedPositions((curr) => ({ ...curr, [p.id]: targetPos }));
           playGoToJailSound(muted);
-          setBoardNotification({
+          showBoardNotification({
             id: `jail-${Date.now()}-${p.id}`,
             tone: 'tax',
             text: `${p.name} was sent directly to JAIL! (Turn ends, no $200 GO salary)`,
           });
           pawnMoveTimersRef.current.push(setTimeout(() => setIsPawnMoving(false), 260));
-          pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
         } else if (!animationsEnabled || reduceMotion) {
           moveFinishAtRef.current = Date.now();
           setAnimatedPositions((curr) => ({ ...curr, [p.id]: targetPos }));
@@ -760,12 +789,11 @@ export function Game() {
                 ? gameState.rulesConfig.incomeTaxAmount
                 : gameState.rulesConfig.luxuryTaxAmount);
             const taxLabel = isIncomeTax ? 'Income Tax' : 'Luxury Tax';
-            setBoardNotification({
+            showBoardNotification({
               id: `${Date.now()}-${p.id}`,
               tone: 'tax',
               text: `${p.name} paid $${paidAmt} ${taxLabel} to ${recipient}!`,
             });
-            pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
           }
         } else {
           // Sequence dice spin (~320ms) -> smooth step-by-step pawn travel -> brief settle on landed tile -> show popup
@@ -811,12 +839,11 @@ export function Game() {
                 const recipient = taxInfo?.toFreeParking ? 'Free Parking Pot' : 'Bank';
                 const paidAmt = taxInfo?.amount ?? (isIncomeTax ? gameState.rulesConfig.incomeTaxAmount : gameState.rulesConfig.luxuryTaxAmount);
                 const taxLabel = isIncomeTax ? 'Income Tax' : 'Luxury Tax';
-                setBoardNotification({
+                showBoardNotification({
                   id: `${Date.now()}-${p.id}`,
                   tone: 'tax',
                   text: `${p.name} paid $${paidAmt} ${taxLabel} to ${recipient}!`,
                 });
-                pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
               }
             }, diceWaitMs + idx * stepMs);
             pawnMoveTimersRef.current.push(t);
@@ -856,16 +883,15 @@ export function Game() {
             setFlippedDeck('chance');
           }
           playChanceCardSound(muted);
-          setBoardNotification({
+          showBoardNotification({
             id: `chance-${Date.now()}`,
             tone: 'chance',
             text: drawn
               ? `${actor?.name ?? 'Player'} drew Chance: ${drawn.text}`
               : `${actor?.name ?? 'Player'} drew a Chance card!`,
-          });
+          }, 4500);
         }, waitMs)
       );
-      chanceTimersRef.current.push(setTimeout(() => setBoardNotification(null), waitMs + 4500));
     } else if (chestLen > prevChestCountRef.current) {
       chanceTimersRef.current.forEach(clearTimeout);
       chanceTimersRef.current = [];
@@ -878,21 +904,20 @@ export function Game() {
             setFlippedDeck('communityChest');
           }
           playChanceCardSound(muted);
-          setBoardNotification({
+          showBoardNotification({
             id: `chest-${Date.now()}`,
             tone: 'chest',
             text: drawn
               ? `${actor?.name ?? 'Player'} drew Community Chest: ${drawn.text}`
               : `${actor?.name ?? 'Player'} drew a Community Chest card!`,
-          });
+          }, 4500);
         }, waitMs)
       );
-      chanceTimersRef.current.push(setTimeout(() => setBoardNotification(null), waitMs + 4500));
     }
 
     prevChanceCountRef.current = chanceLen;
     prevChestCountRef.current = chestLen;
-  }, [gameState?.chanceDiscard.length, gameState?.communityChestDiscard.length, muted]);
+  }, [gameState?.chanceDiscard.length, gameState?.communityChestDiscard.length, muted, showBoardNotification]);
 
   // Play Turn Start chime ONLY for the player whose turn it actually is (never for AI or other devices)
   const prevTurnSpeakerRef = useRef<string | null>(null);
@@ -948,16 +973,27 @@ export function Game() {
     const res = gameState?.lastAuctionResult;
     if (!res || res.id === lastSeenAuctionResultIdRef.current) return;
     lastSeenAuctionResultIdRef.current = res.id;
-    setBoardNotification({
-      id: `auc-res-${res.id}`,
-      tone: 'chance',
-      text: res.winnerName
-        ? `🔨 SOLD! ${res.winnerName} won ${res.propertyName} for ${formatMoney(res.amount)}!`
-        : `🔨 Auction closed — ${res.propertyName} remains with the Bank.`,
-    });
-    const t = setTimeout(() => setBoardNotification(null), 4400);
-    return () => clearTimeout(t);
-  }, [gameState?.lastAuctionResult]);
+    showBoardNotification(
+      {
+        id: `auc-res-${res.id}`,
+        tone: 'chance',
+        text: res.winnerName
+          ? `🔨 SOLD! ${res.winnerName} won ${res.propertyName} for ${formatMoney(res.amount)}!`
+          : `🔨 Auction closed — ${res.propertyName} remains with the Bank.`,
+      },
+      4400
+    );
+  }, [gameState?.lastAuctionResult, showBoardNotification]);
+
+  // Allow Escape key to dismiss non-Modal PropertyDetail overlay cleanly
+  useEffect(() => {
+    if (!showPropertyDetail || typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPropertyDetail(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showPropertyDetail, setShowPropertyDetail]);
 
   // Optional Auto-End Turn setting once human finishes actions
   useEffect(() => {
@@ -971,7 +1007,7 @@ export function Game() {
       showTradeModal ||
       showProposeTrade ||
       showBuildModal ||
-      (currentPlayer?.money ?? 0) < 0
+      Boolean(gameState?.activeDebt && gameState.activeDebt.remainingAmount > 0)
     ) {
       return;
     }
@@ -1202,8 +1238,8 @@ export function Game() {
         latestSummary
       );
       for (const reply of replies) {
-        setTimeout(() => {
-          playChatMessageSound(muted);
+        const ct = setTimeout(() => {
+          playChatMessageSound(mutedRef.current);
           const replyTs = Date.now();
           setChatMessages((prev) => [
             ...prev.slice(-49),
@@ -1228,6 +1264,7 @@ export function Game() {
             });
           }
         }, reply.delayMs);
+        chatTimersRef.current.push(ct);
       }
     }
   };
@@ -1997,12 +2034,75 @@ export function Game() {
               inspectPropertyLabel={auctionOpenBidding && (activeAuction || gameState.activeAuction) ? 'LIVE AUCTION' : 'BUY / PASS'}
               isMyTurn={isMyTurn}
               boardNotification={boardNotification}
+              onDismissNotification={dismissBoardNotification}
               activeRentAlert={activeRentAlert}
               canCollectRent={canCollectActiveRent}
               onDismissRentAlert={stableOnCollectRent}
               boardTheme={boardTheme}
               activeEmotes={activeEmotes}
             />
+
+            {gameState.activeDebt &&
+              gameState.activeDebt.status === 'active' &&
+              gameState.activeDebt.remainingAmount > 0 && (() => {
+                const debt = gameState.activeDebt;
+                const debtor = gameState.players.find((p) => p.id === debt.debtorId);
+                const creditor = debt.creditorId
+                  ? gameState.players.find((p) => p.id === debt.creditorId)
+                  : null;
+                const canResolve =
+                  Boolean(debtor && !debtor.isAI) &&
+                  (!roomCode || !debtor?.clientId || debtor.clientId === TAB_CLIENT_ID);
+                return (
+                  <div className="mt-2 rounded-2xl bg-rose-950/90 border-2 border-rose-400/80 px-3.5 py-2.5 shadow-xl text-xs text-rose-50 flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-0.5 min-w-0">
+                      <p className="font-['Fredoka',sans-serif] font-bold text-rose-200 uppercase tracking-wider">
+                        Debt Resolution: {debtor?.name ?? 'Player'} owes {formatMoney(debt.remainingAmount)} to{' '}
+                        {creditor?.name ?? (debt.toFreeParking ? 'Free Parking' : 'Bank')}
+                      </p>
+                      <p className="text-[11px] text-rose-100/85">
+                        Original {formatMoney(debt.originalAmount)} • Paid {formatMoney(debt.paidAmount)} • Remaining{' '}
+                        <strong className="text-amber-300">{formatMoney(debt.remainingAmount)}</strong> • Cash{' '}
+                        {formatMoney(debtor?.money ?? 0)}
+                      </p>
+                    </div>
+                    {canResolve && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowBuildModal(true)}
+                          className="px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[11px] shadow"
+                        >
+                          Sell / Mortgage
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const firstOpp = gameState.players.find(
+                              (p) => p.id !== debtor?.id && !p.isBankrupt
+                            );
+                            if (firstOpp) setTradeTargetId(firstOpp.id);
+                            setOfferCash('0');
+                            setTradeModalTab('propose');
+                            setShowProposeTrade(true);
+                          }}
+                          className="px-3 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-[11px] shadow"
+                        >
+                          Trade for Cash
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isMovePending}
+                          onClick={() => declareBankruptcy(debt.debtorId)}
+                          className="px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-extrabold text-[11px] shadow"
+                        >
+                          Bankrupt
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
             {/* Table Popup for Unbought / Inspected Property (Lightweight CSS Entrance, always closable) */}
             {showPropertyDetail && selectedPropertyId && (
@@ -2484,7 +2584,11 @@ export function Game() {
       </div>
 
       {/* Unified GreedStreet Rule Book */}
-      <RulebookModal open={showRules} onClose={() => setShowRules(false)} />
+      <RulebookModal
+        open={showRules}
+        onClose={() => setShowRules(false)}
+        rulesConfig={gameState.rulesConfig}
+      />
 
       {/* Modern Build & Portfolio Manager Modal */}
       {showBuildModal && (
@@ -2495,13 +2599,23 @@ export function Game() {
           title="Build & Manage Properties"
         >
           <div className="space-y-3">
-            <div className="flex items-center justify-between px-3 py-2 rounded-2xl bg-white/5 border border-white/15">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-white/5 border border-white/15">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
                 Available Cash
               </span>
-              <span className="text-base font-black text-emerald-400">
-                {formatMoney(viewerPlayer.money)}
-              </span>
+              <div className="flex items-center gap-3">
+                {gameState.activeDebt &&
+                  gameState.activeDebt.debtorId === viewerPlayer.id &&
+                  gameState.activeDebt.status === 'active' &&
+                  gameState.activeDebt.remainingAmount > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-rose-500/25 border border-rose-400/60 text-rose-200 text-xs font-black">
+                      Debt Owed: {formatMoney(gameState.activeDebt.remainingAmount)}
+                    </span>
+                  )}
+                <span className="text-base font-black text-emerald-400">
+                  {formatMoney(viewerPlayer.money)}
+                </span>
+              </div>
             </div>
 
             {myPurchasedProps.length === 0 ? (
@@ -2706,6 +2820,7 @@ export function Game() {
         isMyTurn={isMyTurn}
         timerResetKey={turnTimerKey}
         durationSeconds={60}
+        isActionPending={isMovePending}
         glassButtonClass={iphoneGlassBtn}
         onMinimize={() => setShowAuctionModal(false)}
         onBuyProperty={(propertyId) => buyProperty(propertyId)}

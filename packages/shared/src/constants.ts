@@ -115,6 +115,8 @@ export enum GamePhase {
 export enum PlayerAction {
   ROLL_DICE = 'rollDice',
   BUY_PROPERTY = 'buyProperty',
+  START_AUCTION = 'startAuction',
+  PASS_AUCTION = 'passAuction',
   AUCTION_BID = 'auctionBid',
   PAY_JAIL_BAIL = 'payJailBail',
   USE_GET_OUT_OF_JAIL_FREE = 'useGetOutOfJailFree',

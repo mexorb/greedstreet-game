@@ -35,6 +35,7 @@ interface AuctionModalProps {
   durationSeconds?: number;
   turnSecondsLeft?: number;
   timerMaxSeconds?: number;
+  isActionPending?: boolean;
   glassButtonClass: string;
   onMinimize: () => void;
   onBuyProperty: (propertyId: UUID) => void;
@@ -92,6 +93,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
   isMyTurn,
   timerResetKey,
   durationSeconds = 60,
+  isActionPending = false,
   glassButtonClass,
   onMinimize,
   onBuyProperty,
@@ -206,16 +208,18 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
             <div className="flex flex-col gap-2">
               <button
                 type="button"
+                disabled={isActionPending}
                 onClick={() => onBuyProperty(auctionProperty.id)}
-                className="w-full py-3 rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 hover:brightness-110 border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_22px_rgba(16,185,129,0.4)] text-white font-['Fredoka',sans-serif] text-base font-bold tracking-wide transition-all"
+                className="w-full py-3 rounded-full bg-gradient-to-b from-emerald-400 to-emerald-600 hover:brightness-110 disabled:opacity-50 border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_22px_rgba(16,185,129,0.4)] text-white font-['Fredoka',sans-serif] text-base font-bold tracking-wide transition-all"
               >
                 BUY NOW FOR {formatMoney(auctionProperty.price)}
               </button>
               {gameState.rulesConfig.auctionOnDecline && (
                 <button
                   type="button"
+                  disabled={isActionPending}
                   onClick={onStartOpenAuction}
-                  className="w-full py-2 rounded-full bg-gradient-to-b from-amber-400/90 to-orange-500/90 hover:brightness-110 border border-white/40 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold tracking-wide transition-all"
+                  className="w-full py-2 rounded-full bg-gradient-to-b from-amber-400/90 to-orange-500/90 hover:brightness-110 disabled:opacity-50 border border-white/40 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold tracking-wide transition-all"
                 >
                   DECLINE &amp; PUT TO LIVE AUCTION (AI &amp; PLAYERS BID!)
                 </button>
@@ -282,7 +286,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                         <button
                           key={inc}
                           type="button"
-                          disabled={isAlreadyLeading || humanBidder.money < targetAmt}
+                          disabled={isActionPending || isAlreadyLeading || humanBidder.money < targetAmt}
                           onClick={() => onAuctionBid(activeAuction.id, targetAmt, humanBidder.id)}
                           className="py-2 px-1.5 rounded-2xl bg-gradient-to-b from-sky-400/35 to-blue-600/35 hover:from-sky-400/55 hover:to-blue-600/55 active:scale-95 disabled:opacity-40 border border-sky-300/60 text-white shadow-md transition-all"
                         >
@@ -320,7 +324,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                     />
                     <button
                       type="button"
-                      disabled={!canSubmitCustomBid || humanBidder.id === activeAuction.currentBidderId}
+                      disabled={isActionPending || !canSubmitCustomBid || humanBidder.id === activeAuction.currentBidderId}
                       onClick={() => {
                         const parsed = Math.floor(Number(bidAmount));
                         if (
@@ -338,7 +342,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
                     </button>
                     <button
                       type="button"
-                      disabled={humanBidder.id === activeAuction.currentBidderId}
+                      disabled={isActionPending || humanBidder.id === activeAuction.currentBidderId}
                       onClick={() => onPassAuction(false, humanBidder.id)}
                       className={`px-4 py-2 rounded-full text-white text-xs font-bold disabled:opacity-40 ${glassButtonClass}`}
                       title={

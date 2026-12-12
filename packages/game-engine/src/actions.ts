@@ -43,6 +43,36 @@ export function createAuctionBidMove(playerId: UUID, auctionId: UUID, amount: nu
 }
 
 /**
+ * Create a start open auction move
+ */
+export function createStartAuctionMove(playerId: UUID, auctionId?: UUID): Omit<Move, 'id' | 'timestamp'> {
+  return {
+    playerId,
+    turn: 0,
+    phase: GamePhaseEnum.AUCTION,
+    action: PlayerActionEnum.START_AUCTION,
+    data: auctionId ? { auctionId } : {},
+  };
+}
+
+/**
+ * Create a pass/finalize auction move
+ */
+export function createPassAuctionMove(
+  playerId: UUID,
+  forceFinalize = false,
+  auctionId?: UUID
+): Omit<Move, 'id' | 'timestamp'> {
+  return {
+    playerId,
+    turn: 0,
+    phase: GamePhaseEnum.AUCTION,
+    action: PlayerActionEnum.PASS_AUCTION,
+    data: { forceFinalize, ...(auctionId ? { auctionId } : {}) },
+  };
+}
+
+/**
  * Create a pay jail bail move
  */
 export function createPayJailBailMove(playerId: UUID): Omit<Move, 'id' | 'timestamp'> {
@@ -269,6 +299,8 @@ export function getActionDisplayName(action: PlayerAction): string {
   const names: Record<PlayerAction, string> = {
     [PlayerActionEnum.ROLL_DICE]: 'Roll Dice',
     [PlayerActionEnum.BUY_PROPERTY]: 'Buy Property',
+    [PlayerActionEnum.START_AUCTION]: 'Start Live Auction',
+    [PlayerActionEnum.PASS_AUCTION]: 'Pass Auction',
     [PlayerActionEnum.AUCTION_BID]: 'Bid in Auction',
     [PlayerActionEnum.PAY_JAIL_BAIL]: 'Pay Jail Bail',
     [PlayerActionEnum.USE_GET_OUT_OF_JAIL_FREE]: 'Use Get Out of Jail Free',
@@ -281,8 +313,8 @@ export function getActionDisplayName(action: PlayerAction): string {
     [PlayerActionEnum.REJECT_TRADE]: 'Reject Trade',
     [PlayerActionEnum.END_TURN]: 'End Turn',
     [PlayerActionEnum.DECLARE_BANKRUPTCY]: 'Declare Bankruptcy',
-    [PlayerActionEnum.COLLECT_RENT]: 'Collect Rent',
-    [PlayerActionEnum.EXPIRE_RENT]: 'Expire Unclaimed Rent',
+    [PlayerActionEnum.COLLECT_RENT]: 'Acknowledge Rent',
+    [PlayerActionEnum.EXPIRE_RENT]: 'Dismiss Rent Notice',
   };
   return names[action] || action;
 }
@@ -294,8 +326,10 @@ export function getActionDescription(action: PlayerAction): string {
   const descriptions: Record<PlayerAction, string> = {
     [PlayerActionEnum.ROLL_DICE]: 'Roll two dice and move your token',
     [PlayerActionEnum.BUY_PROPERTY]: 'Purchase the landed-on property',
+    [PlayerActionEnum.START_AUCTION]: 'Decline printed price and open bidding to all players',
+    [PlayerActionEnum.PASS_AUCTION]: 'Fold from the current live auction',
     [PlayerActionEnum.AUCTION_BID]: 'Place a bid in the current auction',
-    [PlayerActionEnum.PAY_JAIL_BAIL]: 'Pay $100 bail to get out of jail',
+    [PlayerActionEnum.PAY_JAIL_BAIL]: 'Pay bail to get out of jail',
     [PlayerActionEnum.USE_GET_OUT_OF_JAIL_FREE]: 'Use a Get Out of Jail Free card',
     [PlayerActionEnum.BUILD_HOUSE]: 'Build a house or hotel on a property',
     [PlayerActionEnum.SELL_HOUSE]: 'Sell a house or hotel back to the bank',
@@ -306,8 +340,8 @@ export function getActionDescription(action: PlayerAction): string {
     [PlayerActionEnum.REJECT_TRADE]: 'Reject a proposed trade',
     [PlayerActionEnum.END_TURN]: 'End your turn',
     [PlayerActionEnum.DECLARE_BANKRUPTCY]: 'Declare bankruptcy and exit the game',
-    [PlayerActionEnum.COLLECT_RENT]: 'Collect pending rent from a visitor',
-    [PlayerActionEnum.EXPIRE_RENT]: 'Forfeit unclaimed rent after claim window expires',
+    [PlayerActionEnum.COLLECT_RENT]: 'Acknowledge immediate rent settlement notification',
+    [PlayerActionEnum.EXPIRE_RENT]: 'Dismiss expired rent alert notification',
   };
   return descriptions[action] || '';
 }

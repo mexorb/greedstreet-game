@@ -56,7 +56,7 @@ export const PlayerSchema = z.object({
   isBankrupt: z.boolean(),
   isAI: z.boolean(),
   aiDifficulty: z.nativeEnum(AIDifficultyEnum).optional(),
-  netWorth: z.number().int().min(0),
+  netWorth: z.number().int(),
 });
 
 export const PropertySchema = z.object({

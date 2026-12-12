@@ -2,8 +2,8 @@ import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { AIDifficulty, GamePhase, PlayerAction, PropertyGroup, WORLD_EDITIONS, calculateRent } from '@monopoly/shared';
-import { GameEngine, createRollDiceMove, createEndTurnMove } from '@monopoly/game-engine';
-import { Board, PropertyDetail } from '@monopoly/ui-components';
+import { GameEngine, createRollDiceMove, createEndTurnMove, serializeGameState, deserializeGameState } from '@monopoly/game-engine';
+import { Board, Modal, PropertyDetail } from '@monopoly/ui-components';
 import { AuctionModal } from '../components/game/AuctionModal';
 import { useGameStore } from './gameStore';
 import { useAuthStore } from './authStore';
@@ -583,11 +583,22 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const sunset = state.board.find((p) => p.boardPosition === 1)!;
     const oldHarbor = state.board.find((p) => p.boardPosition === 3)!;
 
-    // 1. AI in debt (-$30) with houses on Brown monopoly -> sells house evenly (not mortgage!)
+    // 1. AI in active debt ($30 remaining, $0 cash) with houses on Brown monopoly -> sells house evenly (not mortgage!)
     const debtWithHousesState = {
       ...state,
       phase: GamePhase.TURN_END,
       currentPlayerIndex: 1,
+      activeDebt: {
+        id: 'debt-bot-houses',
+        debtorId: bot.id,
+        creditorId: state.players[0].id,
+        originalAmount: 30,
+        paidAmount: 0,
+        remainingAmount: 30,
+        reason: 'Rent on Sunset Ave',
+        createdAt: Date.now(),
+        status: 'active' as const,
+      },
       board: state.board.map((p) =>
         p.id === sunset.id || p.id === oldHarbor.id
           ? { ...p, ownerId: bot.id, houses: 3 }
@@ -595,17 +606,24 @@ describe('Local Browser Monopoly GameStore & Board', () => {
       ),
       players: state.players.map((p) =>
         p.id === bot.id
-          ? { ...p, money: -30, properties: [sunset.id, oldHarbor.id] }
+          ? { ...p, money: 0, properties: [sunset.id, oldHarbor.id] }
           : p
       ),
     };
     const liqDecision = decideAIMove(debtWithHousesState, debtWithHousesState.players[1]);
     expect(liqDecision?.type).toBe('sellHouse');
 
-    // 2. AI with unrecoverable debt (-$900 > recoverable) -> declares bankruptcy immediately
+    // 2. AI with unrecoverable debt ($900 owed > recoverable equity) -> declares bankruptcy immediately
     const unrecoverable = findBestLiquidationMove(
-      debtWithHousesState,
-      { ...debtWithHousesState.players[1], money: -900 },
+      {
+        ...debtWithHousesState,
+        activeDebt: {
+          ...debtWithHousesState.activeDebt,
+          originalAmount: 900,
+          remainingAmount: 900,
+        },
+      },
+      { ...debtWithHousesState.players[1], money: 0 },
       0
     );
     expect(unrecoverable.type).toBe('declareBankruptcy');
@@ -714,12 +732,23 @@ describe('Local Browser Monopoly GameStore & Board', () => {
       phase: GamePhase.PLAYING,
       turn: 5,
       currentPlayerIndex: 0,
+      activeDebt: {
+        id: 'debt-end-turn-block',
+        debtorId: p1Id,
+        creditorId: p2Id,
+        originalAmount: 50,
+        paidAmount: 0,
+        remainingAmount: 50,
+        reason: 'Rent owed',
+        createdAt: Date.now(),
+        status: 'active' as const,
+      },
       players: [
         {
           id: p1Id,
           name: 'Alice',
           color: '#10B981',
-          money: -50,
+          money: 0,
           netWorth: 100,
           properties: [] as string[],
           position: 0,
@@ -826,7 +855,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(screen.getByText('PAID BOT')).toBeInTheDocument();
     expect(screen.getByText(/-\$4/)).toBeInTheDocument();
 
-    // Case B: Bot lands on Human's property -> Bot loses $4 immediately; Human gains $4 when COLLECT RENT is clicked!
+    // Case B: Bot lands on Human's property -> rent is settled IMMEDIATELY for both sides (no pending escrow!)
     const humanOwnerState = {
       ...base,
       currentPlayerIndex: 1,
@@ -841,10 +870,12 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     rng2.mockRestore();
 
     expect(afterBotPays.players[1].money).toBe(1496);
-    expect(afterBotPays.players[0].money).toBe(1500);
-    expect(afterBotPays.lastRentEvent?.collected).toBe(false);
-    expect(afterBotPays.lastRentEvent?.pendingCredit).toBe(4);
+    expect(afterBotPays.players[0].money).toBe(1504);
+    expect(afterBotPays.lastRentEvent?.collected).toBe(true);
+    expect(afterBotPays.lastRentEvent?.acknowledged).toBe(false);
+    expect(afterBotPays.lastRentEvent?.pendingCredit).toBe(0);
 
+    // COLLECT_RENT strictly acknowledges/dismisses the alert without duplicating credit
     const afterCollect = engineBotPay.applyMove({
       playerId: human.id,
       turn: afterBotPays.turn,
@@ -854,6 +885,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     });
     expect(afterCollect.players[0].money).toBe(1504);
     expect(afterCollect.lastRentEvent?.collected).toBe(true);
+    expect(afterCollect.lastRentEvent?.acknowledged).toBe(true);
 
     rerender(
       React.createElement(Board, {
@@ -952,9 +984,10 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     rollRecv.turn = receiveState.turn;
     const afterRecv = new GameEngine(receiveState).applyMove(rollRecv);
     rngRecv.mockRestore();
-    // P2 only had $10, P3 paid $50 -> P1 receives 10 + 50 = 60 (160 total, NOT 200)
+    // P2 only had $10 and no properties (clamped to $0 and bankrupted), P3 paid $50 -> P1 receives 10 + 50 = 60
     expect(afterRecv.players[0].money).toBe(160);
-    expect(afterRecv.players[1].money).toBe(-40);
+    expect(afterRecv.players[1].money).toBe(0);
+    expect(afterRecv.players[1].isBankrupt).toBe(true);
     expect(afterRecv.players[2].money).toBe(50);
 
     // 3. payEachPlayer clamps to insolvent payer (no fake cash given to recipients)
@@ -1144,7 +1177,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     await useGameStore.getState().endTurn();
     expect(useGameStore.getState().gameState!.currentPlayerIndex).toBe(1);
 
-    // 2. EXPIRE_RENT forfeits unclaimed pending rent and refunds visitor
+    // 2. EXPIRE_RENT dismisses the alert cleanly without reversing immediate rent settlement
     const s2 = useGameStore.getState().gameState!;
     const p1 = s2.players[0];
     const p2 = s2.players[1];
@@ -1160,7 +1193,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const landed = expireEngine.applyMove(createRollDiceMove(p2.id));
     rngExp.mockRestore();
     expect(landed.players[1].money).toBe(1496);
-    expect(landed.players[0].money).toBe(1500);
+    expect(landed.players[0].money).toBe(1504);
     const expired = expireEngine.applyMove({
       playerId: p1.id,
       turn: landed.turn,
@@ -1168,8 +1201,8 @@ describe('Local Browser Monopoly GameStore & Board', () => {
       action: PlayerAction.EXPIRE_RENT,
       data: { rentId: landed.lastRentEvent!.id },
     });
-    expect(expired.players[1].money).toBe(1500);
-    expect(expired.players[0].money).toBe(1500);
+    expect(expired.players[1].money).toBe(1496);
+    expect(expired.players[0].money).toBe(1504);
     expect(expired.lastRentEvent?.expired).toBe(true);
 
     // 3. Mortgaged deed trade charges 10% Bank fee to receiver
@@ -1216,5 +1249,218 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     await useAuthStore.getState().updateProfile({ username: 'RenamedGuest' });
     expect(useAuthStore.getState().user?.username).toBe('RenamedGuest');
     expect(useAuthStore.getState().isGuest).toBe(true);
+  });
+
+  it('settles debt via mortgage/sell/debt-trade atomically with non-negative cash & ledger reconciliation', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Debtor Human', isAI: false, color: '#10B981' },
+      { name: 'Creditor AI', isAI: true, aiDifficulty: AIDifficulty.MEDIUM, color: '#F59E0B' },
+      { name: 'Buyer Friend', isAI: false, color: '#2563EB' },
+    ]);
+    const base = useGameStore.getState().gameState!;
+    const debtor = base.players[0];
+    const creditor = base.players[1];
+    const buyer = base.players[2];
+
+    const sunset = base.board.find((p) => p.boardPosition === 1)!; // price 60
+    const hotelRow = base.board.find((p) => p.boardPosition === 39)!; // price 400, base rent $50 (with monopoly $100)
+    const diamondRow = base.board.find((p) => p.boardPosition === 37)!; // Dark blue pair
+
+    // Setup: Debtor starts at pos 37 with $40 cash + owns Sunset ($60); Creditor owns Dark Blue monopoly ($100 rent!)
+    const debtScenarioState = {
+      ...base,
+      currentPlayerIndex: 0,
+      turn: 4,
+      board: base.board.map((p) => {
+        if (p.id === sunset.id) return { ...p, ownerId: debtor.id };
+        if (p.id === hotelRow.id || p.id === diamondRow.id) return { ...p, ownerId: creditor.id };
+        return p;
+      }),
+      players: [
+        { ...debtor, position: 37, money: 40, properties: [sunset.id] },
+        { ...creditor, money: 1500, properties: [hotelRow.id, diamondRow.id] },
+        { ...buyer, money: 1500, properties: [] },
+      ],
+    };
+
+    const engine = new GameEngine(debtScenarioState);
+    const rng = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0); // 1+1=2 -> lands on 39 ($100 rent!)
+    const afterRent = engine.applyMove(createRollDiceMove(debtor.id));
+    rng.mockRestore();
+
+    // Debtor paid all $40 cash (now $0, NEVER negative), Creditor got $40 immediately, $60 tracked in activeDebt
+    expect(afterRent.players[0].money).toBe(0);
+    expect(afterRent.players[1].money).toBe(1540);
+    expect(afterRent.activeDebt?.debtorId).toBe(debtor.id);
+    expect(afterRent.activeDebt?.creditorId).toBe(creditor.id);
+    expect(afterRent.activeDebt?.originalAmount).toBe(100);
+    expect(afterRent.activeDebt?.paidAmount).toBe(40);
+    expect(afterRent.activeDebt?.remainingAmount).toBe(60);
+
+    // Debtor cannot end turn while activeDebt remains
+    expect(() => engine.applyMove(createEndTurnMove(debtor.id))).toThrow();
+
+    // Debtor proposes asset-for-cash trade while in debt ($0 cash + Sunset for $150 from Buyer)
+    const proposed = engine.applyMove({
+      playerId: debtor.id,
+      turn: afterRent.turn,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.PROPOSE_TRADE,
+      data: {
+        fromPlayerId: debtor.id,
+        toPlayerId: buyer.id,
+        offeredMoney: 0,
+        requestedMoney: 150,
+        offeredProperties: [sunset.id],
+        requestedProperties: [],
+        offeredGetOutOfJailFree: 0,
+        requestedGetOutOfJailFree: 0,
+      },
+    });
+    expect(proposed.activeTrade).toBeDefined();
+
+    // Buyer accepts -> $150 paid to Debtor -> auto-settles remaining $60 debt to Creditor -> Debtor keeps $90!
+    const settled = engine.applyMove({
+      playerId: buyer.id,
+      turn: proposed.turn,
+      phase: GamePhase.TRADING,
+      action: PlayerAction.ACCEPT_TRADE,
+      data: { tradeId: proposed.activeTrade!.id },
+    });
+
+    expect(settled.activeDebt).toBeUndefined();
+    expect(settled.players[0].money).toBe(90);
+    expect(settled.players[1].money).toBe(1600); // Full $100 rent received ($40 + $60)!
+    expect(settled.players[2].money).toBe(1350);
+    expect(settled.players[2].properties).toContain(sunset.id);
+    expect(settled.transactions?.some((t) => t.reason === 'debt_settlement' && t.actualAmount === 60)).toBe(true);
+  });
+
+  it('enforces idempotent move execution, monotonic P2P stateVersion sync, serialization fidelity, and UI dismissal guards', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Peer One', isAI: false, color: '#10B981' },
+      { name: 'Peer Two', isAI: false, color: '#EF4444' },
+    ]);
+    const initial = useGameStore.getState().gameState!;
+    const p1 = initial.players[0];
+    const engine = new GameEngine(initial);
+
+    // 1. Idempotency key prevents double debit / double roll execution
+    const rng = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3
+    const m1 = engine.applyMove({
+      playerId: p1.id,
+      turn: initial.turn,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.ROLL_DICE,
+      data: { idempotencyKey: 'dup-roll-1' },
+    });
+    rng.mockRestore();
+    const versionAfterFirst = m1.stateVersion;
+    const mDup = engine.applyMove({
+      playerId: p1.id,
+      turn: m1.turn,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.ROLL_DICE,
+      data: { idempotencyKey: 'dup-roll-1' },
+    });
+    expect(mDup.stateVersion).toBe(versionAfterFirst);
+    expect(mDup.moveLog.length).toBe(m1.moveLog.length);
+
+    // 2. Serialization preserves stateVersion & activeAuction & transactions
+    const roundTripped = deserializeGameState(serializeGameState(m1));
+    expect(roundTripped.stateVersion).toBe(versionAfterFirst);
+    expect(roundTripped.activeAuction?.propertyId).toBe(m1.activeAuction?.propertyId);
+
+    // 3. Monotonic stateVersion prevents stale P2P overwrite even with identical moveLog lengths
+    useGameStore.getState().applyRemoteGameState({ ...m1, stateVersion: 10 });
+    expect(useGameStore.getState().gameState?.stateVersion).toBe(10);
+    useGameStore.getState().applyRemoteGameState({ ...initial, stateVersion: 9 });
+    expect(useGameStore.getState().gameState?.stateVersion).toBe(10);
+
+    // 4. Dismissible board notification & Escape-closable Modal
+    const onDismiss = vi.fn();
+    render(
+      React.createElement(Board, {
+        gameState: m1,
+        currentPlayer: m1.players[0],
+        boardNotification: { id: 'notif-1', text: 'Test banner above logo', tone: 'chance' },
+        onDismissNotification: onDismiss,
+      })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+
+    const onModalClose = vi.fn();
+    render(
+      React.createElement(Modal, {
+        isOpen: true,
+        onClose: onModalClose,
+        title: 'Esc Modal',
+        children: React.createElement('p', null, 'Body'),
+      })
+    );
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onModalClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces 3 consecutive doubles Go To Jail reset and allows AI counter-offer within $0-cash debtor limits', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Debtor Human', isAI: false, color: '#10B981' },
+      { name: 'AI Shark', isAI: true, aiDifficulty: AIDifficulty.MEDIUM, color: '#F59E0B' },
+    ]);
+    const base = useGameStore.getState().gameState!;
+    const human = base.players[0];
+    const ai = base.players[1];
+
+    // 1. 3rd consecutive doubles -> straight to Jail, doublesCount reset to 0, no movement/GO
+    const near3Doubles = {
+      ...base,
+      currentPlayerIndex: 0,
+      doublesCount: 2,
+      players: base.players.map((p, i) => (i === 0 ? { ...p, position: 38, money: 1500 } : p)),
+    };
+    const rng3 = vi.spyOn(Math, 'random').mockReturnValueOnce(0.5).mockReturnValueOnce(0.5); // 4+4 double
+    const after3 = new GameEngine(near3Doubles).applyMove(createRollDiceMove(human.id));
+    rng3.mockRestore();
+    expect(after3.players[0].inJail).toBe(true);
+    expect(after3.players[0].position).toBe(10);
+    expect(after3.players[0].money).toBe(1500); // NO GO salary!
+    expect(after3.doublesCount).toBe(0);
+    expect(after3.phase).toBe(GamePhase.TURN_END);
+
+    // 2. AI evaluates debt asset-for-cash offer without generating negative/impossible counter cash
+    const sunset = base.board.find((p) => p.boardPosition === 1)!;
+    const evalState = {
+      ...base,
+      board: base.board.map((p) => (p.id === sunset.id ? { ...p, ownerId: human.id } : p)),
+      players: [
+        { ...human, money: 0, properties: [sunset.id] },
+        { ...ai, money: 1500, properties: [] },
+      ],
+    };
+    const evalRes = evaluateAITradeOffer(
+      evalState,
+      evalState.players[1],
+      {
+        id: 't-debt-1',
+        fromPlayerId: human.id,
+        toPlayerId: ai.id,
+        offeredMoney: 0,
+        requestedMoney: 120,
+        offeredProperties: [sunset.id],
+        requestedProperties: [],
+        offeredGetOutOfJailFree: 0,
+        requestedGetOutOfJailFree: 0,
+        status: 'pending',
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 30000,
+      },
+      () => 0.1
+    );
+    expect(['accept', 'counter', 'reject']).toContain(evalRes.decision);
+    if (evalRes.decision === 'counter') {
+      expect(evalRes.counterOffer.requestedMoney).toBe(0);
+      expect(evalRes.counterOffer.offeredMoney).toBeLessThanOrEqual(ai.money);
+    }
   });
 });

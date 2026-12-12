@@ -279,8 +279,23 @@ export function evaluateAITradeOffer(
           ? 0.85 + randomFn() * 0.18
           : 0.94 + randomFn() * 0.16;
 
-  // Cannot pay more money than AI owns
+  // Cannot pay more money than AI owns; reject any offer containing built groups
   const cashShortfall = trade.requestedMoney > aiPlayer.money;
+  const proposerCashShortfall = trade.offeredMoney > Math.max(0, proposer.money);
+  const hasBuiltProperty = [...trade.offeredProperties, ...trade.requestedProperties].some((propId) => {
+    const p = state.board.find((b) => b.id === propId);
+    return Boolean(
+      p &&
+        (p.houses > 0 || (p.group && state.board.some((gp) => gp.group === p.group && gp.houses > 0)))
+    );
+  });
+
+  if (hasBuiltProperty || proposerCashShortfall) {
+    return {
+      decision: 'reject',
+      reason: `${aiPlayer.name} declined — groups with buildings or unavailable cash cannot be traded.`,
+    };
+  }
 
   if (!cashShortfall && gainScore >= loseScore * moodThreshold && (gainScore > 0 || loseScore === 0)) {
     return {
@@ -289,7 +304,7 @@ export function evaluateAITradeOffer(
     };
   }
 
-  // Consider countering when deal has real substance (sometimes, ~55% chance when not completely absurd)
+  // Consider countering when deal has real substance (sometimes, ~62% chance when not completely absurd)
   const fairTarget = Math.max(25, Math.round((loseScore * 1.08 - gainScore) / 5) * 5);
   const canCounter =
     (trade.requestedProperties.length > 0 || trade.offeredProperties.length > 0) &&
@@ -298,23 +313,28 @@ export function evaluateAITradeOffer(
 
   if (canCounter) {
     // Reversed perspective: AI becomes fromPlayerId, original proposer becomes toPlayerId
-    let newOfferedCash = trade.requestedMoney;
-    let newRequestedCash = trade.offeredMoney;
+    let newOfferedCash = Math.min(aiPlayer.money, Math.max(0, trade.requestedMoney));
+    const maxProposerCash = Math.max(0, proposer.money);
+    let newRequestedCash = Math.min(maxProposerCash, Math.max(0, trade.offeredMoney));
 
     if (cashShortfall) {
       newOfferedCash = Math.max(0, Math.floor(aiPlayer.money * 0.75));
     }
 
     if (fairTarget > 0) {
-      // Ask for extra cash from the proposer (within proposer's cash limit) or reduce cash AI gives
+      // Lower cash AI gives up, or ask for extra cash only within proposer's spendable cash
       const reduceGive = Math.min(newOfferedCash, Math.ceil(fairTarget * 0.6));
       newOfferedCash -= reduceGive;
       const remainingGap = Math.max(0, fairTarget - reduceGive);
-      newRequestedCash = Math.min(proposer.money, newRequestedCash + remainingGap);
+      newRequestedCash = Math.min(maxProposerCash, newRequestedCash + remainingGap);
     }
 
-    // Ensure counter actually asks for or adjusts something non-trivial
-    if (newRequestedCash > trade.offeredMoney || newOfferedCash < trade.requestedMoney) {
+    // Ensure counter is valid and meaningfully adjusts terms without violating spendable cash
+    if (
+      newOfferedCash <= aiPlayer.money &&
+      newRequestedCash <= maxProposerCash &&
+      (newRequestedCash > trade.offeredMoney || newOfferedCash < trade.requestedMoney)
+    ) {
       return {
         decision: 'counter',
         reason: `${aiPlayer.name} countered your offer!`,
@@ -429,11 +449,19 @@ export function findBestLiquidationMove(
   targetMinCash = 0
 ): AIDecision {
   const owned = state.board.filter((p) => p.ownerId === aiPlayer.id);
+  const activeDebtOwed =
+    state.activeDebt?.debtorId === aiPlayer.id && state.activeDebt.status === 'active'
+      ? state.activeDebt.remainingAmount
+      : 0;
+  const requiredCash = Math.max(targetMinCash, activeDebtOwed);
 
   let recoverable = 0;
   for (const prop of owned) {
     if (prop.houses > 0) {
-      recoverable += prop.houses * Math.floor(prop.houseCost / 2);
+      const perBuilding = state.rulesConfig.sellHousesAtHalfPrice
+        ? Math.floor(prop.houseCost / 2)
+        : prop.houseCost;
+      recoverable += prop.houses * perBuilding;
     }
     if (!prop.isMortgaged) {
       recoverable += prop.mortgageValue;
@@ -441,7 +469,7 @@ export function findBestLiquidationMove(
   }
 
   // If even liquidating every building and deed can't cover debt -> declare bankruptcy
-  if (aiPlayer.money + recoverable < targetMinCash) {
+  if (aiPlayer.money + recoverable < requiredCash) {
     return { type: 'declareBankruptcy' };
   }
 
@@ -540,6 +568,21 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
     return { type: 'passAuction' };
   }
 
+  // Handle active debt obligation first in any phase where liquidation is legal
+  const activeDebt =
+    state.activeDebt?.debtorId === aiPlayer.id &&
+    state.activeDebt.status === 'active' &&
+    state.activeDebt.remainingAmount > 0
+      ? state.activeDebt
+      : undefined;
+
+  if (
+    activeDebt &&
+    (state.phase === GamePhase.PLAYING || state.phase === GamePhase.TURN_END)
+  ) {
+    return findBestLiquidationMove(state, aiPlayer, activeDebt.remainingAmount);
+  }
+
   // Handle normal playing phase
   if (state.phase === GamePhase.PLAYING) {
     if (aiPlayer.inJail) {
@@ -562,7 +605,7 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
     // 1. Emergency liquidity management: mortgage, sell houses evenly, or declare bankruptcy
     if (aiPlayer.money < 60) {
       const liq = findBestLiquidationMove(state, aiPlayer, 0);
-      if (liq.type !== 'declareBankruptcy' || aiPlayer.money < 0) {
+      if (liq.type !== 'declareBankruptcy') {
         return liq;
       }
     }
@@ -617,8 +660,8 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
   }
 
   if (state.phase === GamePhase.TURN_END) {
-    if (aiPlayer.money < 0) {
-      return findBestLiquidationMove(state, aiPlayer, 0);
+    if (activeDebt) {
+      return findBestLiquidationMove(state, aiPlayer, activeDebt.remainingAmount);
     }
     return { type: 'endTurn' };
   }

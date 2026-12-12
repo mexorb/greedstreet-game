@@ -253,7 +253,7 @@ export function Landing() {
       // ignore
     }
     if (!user && humanName) {
-      void guestLogin(humanName).catch(() => {});
+      void guestLogin(humanName).catch(() => { });
     }
     const [ai1, ai2, ai3] = pickRandomAINames(3, [humanName]);
     const gameId = await startLocalGame(
@@ -313,11 +313,10 @@ export function Landing() {
                     key={ed.id}
                     type="button"
                     onClick={() => handleSelectEdition(ed.id)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                      edition === ed.id
-                        ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-sm'
-                        : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
-                    }`}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${edition === ed.id
+                      ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-sm'
+                      : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
+                      }`}
                   >
                     {ed.flag} {ed.label}
                   </button>
@@ -441,11 +440,10 @@ export function Landing() {
                         key={lvl}
                         type="button"
                         onClick={() => setQuickDifficulty(lvl)}
-                        className={`py-1.5 rounded-full text-xs font-semibold capitalize transition-colors ${
-                          quickDifficulty === lvl
-                            ? 'bg-amber-400 text-slate-950 shadow-sm'
-                            : 'text-slate-300 hover:text-white'
-                        }`}
+                        className={`py-1.5 rounded-full text-xs font-semibold capitalize transition-colors ${quickDifficulty === lvl
+                          ? 'bg-amber-400 text-slate-950 shadow-sm'
+                          : 'text-slate-300 hover:text-white'
+                          }`}
                       >
                         {lvl}
                       </button>
@@ -575,11 +573,10 @@ export function Landing() {
               return (
                 <div
                   key={ed.id}
-                  className={`gs-surface rounded-[22px] p-4 border flex flex-col justify-between gap-3 transition-colors ${
-                    isSelected
-                      ? 'bg-emerald-950/50 border-emerald-400/70'
-                      : 'bg-[#141926]/90 border-white/15'
-                  }`}
+                  className={`gs-surface rounded-[22px] p-4 border flex flex-col justify-between gap-3 transition-colors ${isSelected
+                    ? 'bg-emerald-950/50 border-emerald-400/70'
+                    : 'bg-[#141926]/90 border-white/15'
+                    }`}
                 >
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
@@ -600,11 +597,10 @@ export function Landing() {
                   <button
                     type="button"
                     onClick={() => handleSelectEdition(ed.id)}
-                    className={`w-full py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                      isSelected
-                        ? 'bg-emerald-400 text-slate-950 border-emerald-300'
-                        : 'bg-white/10 hover:bg-white/20 text-white border-white/15'
-                    }`}
+                    className={`w-full py-1.5 rounded-full text-xs font-bold border transition-colors ${isSelected
+                      ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                      : 'bg-white/10 hover:bg-white/20 text-white border-white/15'
+                      }`}
                   >
                     {isSelected ? 'Selected Edition ✓' : `Select ${ed.label}`}
                   </button>

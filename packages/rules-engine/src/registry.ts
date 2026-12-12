@@ -389,14 +389,13 @@ export class RuleEngine {
 
     for (const rule of rules) {
       if (this.matchesTrigger(rule.definition.triggers, trigger)) {
-        // Check oncePerGame/oncePerTurn limits
-        const triggerKey = JSON.stringify(trigger);
-        const count = rule.triggerCount.get(triggerKey) ?? 0;
+        // Check oncePerGame / oncePerTurn limits deterministically by rule ID + turn
+        const gameKey = rule.definition.id;
+        const gameCount = rule.triggerCount.get(gameKey) ?? 0;
 
-        if (rule.definition.oncePerGame && count > 0) continue;
-        if (rule.definition.oncePerTurn && count > 0) {
-          // Check if same turn
-          const turnKey = `${triggerKey}:${context.gameState.turn}`;
+        if (rule.definition.oncePerGame && gameCount > 0) continue;
+        if (rule.definition.oncePerTurn) {
+          const turnKey = `${rule.definition.id}:${context.gameState.turn}`;
           const turnCount = rule.triggerCount.get(turnKey) ?? 0;
           if (turnCount > 0) continue;
         }
@@ -407,9 +406,9 @@ export class RuleEngine {
         }
 
         // Update counters
-        rule.triggerCount.set(triggerKey, count + 1);
+        rule.triggerCount.set(gameKey, gameCount + 1);
         if (rule.definition.oncePerTurn) {
-          const turnKey = `${triggerKey}:${context.gameState.turn}`;
+          const turnKey = `${rule.definition.id}:${context.gameState.turn}`;
           rule.triggerCount.set(turnKey, (rule.triggerCount.get(turnKey) ?? 0) + 1);
         }
       }
@@ -448,7 +447,7 @@ export class RuleEngine {
         const amount = typeof effect.amount === 'function' ? effect.amount(context) : effect.amount;
         const targets = this.resolveTargets(effect.target, context);
         for (const target of targets) {
-          target.money += amount;
+          target.money = Math.max(0, Math.floor(target.money + amount));
         }
         break;
       }

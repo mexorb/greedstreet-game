@@ -359,6 +359,8 @@ Select.displayName = 'Select';
 // Modal Component
 // ============================================
 
+let openModalCount = 0;
+
 export const Modal: React.FC<ModalProps> = ({
   isOpen,
   onClose,
@@ -368,6 +370,30 @@ export const Modal: React.FC<ModalProps> = ({
   closeOnOverlayClick = true,
   showCloseButton = true,
 }) => {
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return;
+    openModalCount++;
+    const prevOverflow = document.body.style.overflow;
+    if (openModalCount === 1) {
+      document.body.style.overflow = 'hidden';
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      openModalCount = Math.max(0, openModalCount - 1);
+      if (openModalCount === 0) {
+        document.body.style.overflow = prevOverflow || '';
+      }
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const sizeStyles = {
@@ -429,11 +455,15 @@ export const Toast: React.FC<ToastProps> = ({
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
+    let closeTimer: ReturnType<typeof setTimeout> | null = null;
     const timer = setTimeout(() => {
       setVisible(false);
-      setTimeout(() => onClose(id), 300);
+      closeTimer = setTimeout(() => onClose(id), 300);
     }, duration);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (closeTimer) clearTimeout(closeTimer);
+    };
   }, [id, duration, onClose]);
 
   if (!visible) return null;

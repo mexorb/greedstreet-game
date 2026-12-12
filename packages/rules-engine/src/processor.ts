@@ -13,7 +13,7 @@ export class RuleProcessor {
   private definitions: RuleDefinition[] = [];
 
   constructor(rulesConfig: RulesConfig) {
-    this.registry = new RuleRegistry(rulesConfig.customRules);
+    this.registry = new RuleRegistry();
     this.engine = new RuleEngine();
     this.loadBuiltinRules();
     this.loadCustomRules(rulesConfig.customRules);
@@ -170,11 +170,19 @@ export class RuleProcessor {
   }
 
   private loadCustomRules(customRules: CustomRule[]): void {
+    const configs: Record<string, Record<string, unknown>> = {};
     for (const rule of customRules) {
-      if (rule.enabled) {
-        // Custom rules would be defined via DSL or modding system
-        // For now, we just register them
+      if (!this.registry.get(rule.id)) {
         this.registry.register(rule);
+      }
+      configs[rule.id] = rule.config ?? {};
+    }
+    this.engine.loadRules(this.definitions, configs);
+    for (const def of this.definitions) {
+      if (this.registry.isEnabled(def.id)) {
+        this.engine.enableRule(def.id);
+      } else {
+        this.engine.disableRule(def.id);
       }
     }
   }

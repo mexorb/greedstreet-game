@@ -93,9 +93,42 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
     ? gameState.board.filter((p) => activeTrade.requestedProperties.includes(p.id))
     : [];
 
+  const myDebt =
+    gameState.activeDebt &&
+    gameState.activeDebt.debtorId === localPlayer.id &&
+    gameState.activeDebt.status === 'active' &&
+    gameState.activeDebt.remainingAmount > 0
+      ? gameState.activeDebt
+      : undefined;
+  const debtCreditor = myDebt?.creditorId
+    ? gameState.players.find((p) => p.id === myDebt.creditorId)
+    : undefined;
+  const spendableCash = Math.max(0, localPlayer.money);
+  const parsedOfferCash = Math.min(spendableCash, Math.max(0, Math.floor(Number(offerCash) || 0)));
+  const maxTargetCash = Math.max(0, target?.money ?? 0);
+  const parsedRequestCash = Math.min(maxTargetCash, Math.max(0, Math.floor(Number(requestCash) || 0)));
+  const hasEmptyOffer =
+    parsedOfferCash === 0 &&
+    parsedRequestCash === 0 &&
+    offerProps.length === 0 &&
+    requestProps.length === 0;
+
   return (
       <Modal isOpen={true} onClose={onClose} size="lg" title="Trade Center">
         <div className="space-y-4">
+          {myDebt && (
+            <div className="rounded-2xl bg-rose-950/60 border border-rose-400/60 px-3.5 py-2.5 text-xs text-rose-100 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-black uppercase tracking-wider text-rose-300">
+                  Debt Resolution Trade:
+                </span>{' '}
+                Owe {formatMoney(myDebt.remainingAmount)} to {debtCreditor?.name ?? 'Bank'}.
+              </div>
+              <span className="text-[11px] font-bold text-amber-200">
+                Offer properties for cash ($0 cash allowed) to pay off your debt!
+              </span>
+            </div>
+          )}
           {/* Universal Tabs: Propose Trade vs Active Trades */}
           <div className="flex items-center gap-2 p-1 rounded-full bg-black/30 border border-white/15 w-fit">
             <button
@@ -255,7 +288,7 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
                     <Button variant="outline" onClick={onClose}>
                       Minimize
                     </Button>
-                    <Button variant="danger" onClick={() => onReject(activeTrade.id, toPlayer?.id)}>
+                    <Button variant="danger" onClick={() => onReject(activeTrade.id, localPlayer.id)}>
                       Cancel Offer
                     </Button>
                   </div>
@@ -368,15 +401,19 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
                           You Offer ({localPlayer.name})
                         </h4>
                         <span className="text-[11px] text-slate-300">
-                          Max {formatMoney(localPlayer.money)}
+                          Max {formatMoney(spendableCash)}
                         </span>
                       </div>
                       <Input
                         type="number"
                         min={0}
-                        max={localPlayer.money}
-                        value={offerCash}
-                        onChange={(e) => onChangeOfferCash(e.target.value)}
+                        max={spendableCash}
+                        disabled={spendableCash === 0}
+                        value={spendableCash === 0 ? '0' : offerCash}
+                        onChange={(e) => {
+                          const raw = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                          onChangeOfferCash(String(Math.min(spendableCash, raw)));
+                        }}
                         placeholder="Cash ($)"
                       />
                       <div className="max-h-32 overflow-y-auto flex flex-wrap gap-1.5">
@@ -422,15 +459,18 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
                           You Request ({target?.name ?? 'Opponent'})
                         </h4>
                         <span className="text-[11px] text-slate-300">
-                          Max {formatMoney(target?.money ?? 0)}
+                          Max {formatMoney(maxTargetCash)}
                         </span>
                       </div>
                       <Input
                         type="number"
                         min={0}
-                        max={target?.money ?? 0}
+                        max={maxTargetCash}
                         value={requestCash}
-                        onChange={(e) => onChangeRequestCash(e.target.value)}
+                        onChange={(e) => {
+                          const raw = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                          onChangeRequestCash(String(Math.min(maxTargetCash, raw)));
+                        }}
                         placeholder="Cash ($)"
                       />
                       <div className="max-h-32 overflow-y-auto flex flex-wrap gap-1.5">
@@ -481,7 +521,7 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
                     </button>
                     <button
                       type="button"
-                      disabled={!target}
+                      disabled={!target || hasEmptyOffer}
                       onClick={onSubmitPropose}
                       className="px-5 py-2 rounded-full bg-gradient-to-b from-orange-400 to-orange-600 border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] text-white text-xs font-extrabold disabled:opacity-45"
                     >

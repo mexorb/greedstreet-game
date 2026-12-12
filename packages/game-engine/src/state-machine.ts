@@ -1,6 +1,23 @@
 // Game State Machine
 
-import type { GameState, GamePhase, PlayerAction, RulesConfig, Move, UUID, DiceRoll, Player, Property, TradeOffer, Auction, Card } from '@monopoly/shared';
+import type {
+  GameState,
+  GamePhase,
+  PlayerAction,
+  RulesConfig,
+  Move,
+  UUID,
+  DiceRoll,
+  Player,
+  Property,
+  TradeOffer,
+  Auction,
+  Card,
+  DebtObligation,
+  FinancialParty,
+  FinancialTransaction,
+  TransactionReason,
+} from '@monopoly/shared';
 import {
   GamePhase as GamePhaseEnum,
   PlayerAction as PlayerActionEnum,
@@ -57,6 +74,17 @@ export class GameEngine {
    * Apply a move and return new state
    */
   applyMove(move: Omit<Move, 'id' | 'timestamp'>): GameState {
+    const rawData =
+      move.data && typeof move.data === 'object' ? (move.data as Record<string, unknown>) : undefined;
+    const idempotencyKey =
+      typeof rawData?.idempotencyKey === 'string' && rawData.idempotencyKey.trim()
+        ? rawData.idempotencyKey.trim()
+        : undefined;
+
+    if (idempotencyKey && this.state.processedActionKeys?.includes(idempotencyKey)) {
+      return this.state;
+    }
+
     const newState = cloneGameState(this.state);
     const fullMove: Move = {
       ...move,
@@ -69,6 +97,20 @@ export class GameEngine {
 
     // Execute move based on action
     this.executeMove(newState, fullMove);
+
+    // Sync player net worth & monotonic stateVersion after every validated state transition
+    for (const p of newState.players) {
+      this.refreshPlayerNetWorth(newState, p);
+    }
+    newState.stateVersion = (newState.stateVersion ?? 0) + 1;
+
+    if (idempotencyKey) {
+      if (!newState.processedActionKeys) newState.processedActionKeys = [];
+      newState.processedActionKeys.push(idempotencyKey);
+      if (newState.processedActionKeys.length > 80) {
+        newState.processedActionKeys.splice(0, newState.processedActionKeys.length - 80);
+      }
+    }
 
     // Add to move log (capped cleanly to keep clones & sync frames fast over long matches)
     newState.moveLog.push(fullMove);
@@ -113,6 +155,7 @@ export class GameEngine {
       PlayerActionEnum.ACCEPT_TRADE,
       PlayerActionEnum.REJECT_TRADE,
       PlayerActionEnum.AUCTION_BID,
+      PlayerActionEnum.PASS_AUCTION,
       PlayerActionEnum.COLLECT_RENT,
       PlayerActionEnum.EXPIRE_RENT,
     ];
@@ -125,6 +168,23 @@ export class GameEngine {
 
     if (!isCurrentPlayer && !outOfTurnActions.includes(move.action) && !isTradeCounterOffer) {
       throw new NotYourTurnError(state.id, move.playerId, currentPlayer.id);
+    }
+
+    // While in active debt resolution, block spending/turn-advancing moves until debt is settled or bankrupt
+    const debt = this.getActiveDebtForPlayer(state, move.playerId);
+    if (debt) {
+      const blockedWhileInDebt = [
+        PlayerActionEnum.ROLL_DICE,
+        PlayerActionEnum.BUY_PROPERTY,
+        PlayerActionEnum.START_AUCTION,
+        PlayerActionEnum.AUCTION_BID,
+        PlayerActionEnum.BUILD_HOUSE,
+        PlayerActionEnum.UNMORTGAGE_PROPERTY,
+        PlayerActionEnum.END_TURN,
+      ];
+      if (blockedWhileInDebt.includes(move.action)) {
+        throw new InsufficientFundsError(move.playerId, debt.remainingAmount, player.money);
+      }
     }
 
     // Phase-specific validation
@@ -148,6 +208,8 @@ export class GameEngine {
           throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.AUCTION);
         }
         break;
+      case PlayerActionEnum.START_AUCTION:
+      case PlayerActionEnum.PASS_AUCTION:
       case PlayerActionEnum.AUCTION_BID:
         if (phase !== GamePhaseEnum.AUCTION) {
           throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.AUCTION);
@@ -159,7 +221,8 @@ export class GameEngine {
         if (
           phase !== GamePhaseEnum.TRADING &&
           phase !== GamePhaseEnum.PLAYING &&
-          phase !== GamePhaseEnum.TURN_END
+          phase !== GamePhaseEnum.TURN_END &&
+          phase !== GamePhaseEnum.JAIL_DECISION
         ) {
           throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.TRADING);
         }
@@ -212,6 +275,12 @@ export class GameEngine {
         break;
       case PlayerActionEnum.BUY_PROPERTY:
         this.executeBuyProperty(state, move);
+        break;
+      case PlayerActionEnum.START_AUCTION:
+        this.executeStartAuction(state, move);
+        break;
+      case PlayerActionEnum.PASS_AUCTION:
+        this.executePassAuction(state, move);
         break;
       case PlayerActionEnum.AUCTION_BID:
         this.executeAuctionBid(state, move);
@@ -300,7 +369,7 @@ export class GameEngine {
     // Handle jail turn according to Official Monopoly Rulebook
     if (player.inJail) {
       state.doublesCount = 0;
-      if (diceRoll.isDouble) {
+      if (state.rulesConfig.doubleRollGetsOutOfJail !== false && diceRoll.isDouble) {
         // Rolling doubles releases the player from Jail and moves them immediately,
         // WITHOUT granting an extra turn.
         player.inJail = false;
@@ -311,13 +380,18 @@ export class GameEngine {
       } else {
         player.jailTurns++;
         if (player.jailTurns >= state.rulesConfig.maxJailTurns) {
-          // 3rd failed roll: must pay $50 bail (or use card) and immediately move by that roll
+          // 3rd failed roll: must pay bail (or use card) and immediately move by that roll
           const bail = state.rulesConfig.bailAmount;
           if (player.money >= bail) {
-            player.money -= bail;
-            if (state.rulesConfig.freeParkingCollectsTaxes) {
-              state.freeParkingJackpot += bail;
-            }
+            const dest: FinancialParty = state.rulesConfig.freeParkingCollectsTaxes ? 'FREE_PARKING' : 'BANK';
+            this.applyFinancialTransfer(state, {
+              from: player.id,
+              to: dest,
+              amount: bail,
+              reason: 'jail_bail',
+              description: `3rd Jail fail bail (${formatMoney(bail)})`,
+              allowDebt: false,
+            });
             player.inJail = false;
             player.jailTurns = 0;
             state.phase = GamePhaseEnum.PLAYING;
@@ -331,7 +405,7 @@ export class GameEngine {
             this.moveEvents.push('3rd Jail fail — used Jail Free card');
             this.movePlayer(state, player, diceRoll.total);
           } else {
-            // Player must raise bail (sell/mortgage) or declare bankruptcy
+            // Player must raise bail (sell/mortgage/trade) or declare bankruptcy
             state.phase = GamePhaseEnum.JAIL_DECISION;
             state.pendingJailDecisionPlayerId = player.id;
             this.moveEvents.push('3rd Jail fail — must raise bail');
@@ -391,8 +465,15 @@ export class GameEngine {
 
     // Collect $200 salary when passing or landing on GO
     if (didPassGo(oldPosition, newPosition)) {
-      player.money += state.rulesConfig.goSalary;
+      this.applyFinancialTransfer(state, {
+        from: 'BANK',
+        to: player.id,
+        amount: state.rulesConfig.goSalary,
+        reason: 'go_salary',
+        description: `Passed GO (${formatMoney(state.rulesConfig.goSalary)})`,
+      });
       this.moveEvents.push(`Passed GO (+${formatMoney(state.rulesConfig.goSalary)})`);
+      this.settleOutstandingDebt(state, player.id);
     }
 
     this.resolveLanding(state, player, newPosition);
@@ -442,63 +523,43 @@ export class GameEngine {
         rent = (state.diceRoll?.total ?? 7) * rentOptions.utilityMultiplier;
       }
       if (rent > 0) {
-        const owner = state.players.find((p) => p.id === property.ownerId);
-        // Always charge the visitor immediately so rent debt cannot be evaded or misread as a gain.
-        // AI owners collect right away; Human owners hold pendingCredit until clicking COLLECT RENT!
-        const available = Math.max(0, player.money);
-        const payable = Math.min(rent, available);
-        player.money -= rent;
+        const owner = state.players.find((p) => p.id === property.ownerId && !p.isBankrupt);
+        if (!owner) return;
 
-        if (owner?.isAI) {
-          owner.money += payable;
-          this.moveEvents.push(
-            `Landed on ${property.name} — Paid ${formatMoney(rent)} rent to ${owner.name}`
-          );
-          state.lastRentEvent = {
-            id: generateUUID(),
-            propertyId: property.id,
-            propertyName: property.name,
-            boardPosition: property.boardPosition,
-            visitorId: player.id,
-            visitorName: player.name,
-            ownerId: property.ownerId,
-            amount: rent,
-            pendingCredit: 0,
-            collected: true,
-            timestamp: Date.now(),
-          };
-        } else {
-          this.moveEvents.push(
-            `Landed on ${property.name} — ${formatMoney(rent)} rent ready for ${owner?.name ?? 'owner'} to collect`
-          );
-          state.lastRentEvent = {
-            id: generateUUID(),
-            propertyId: property.id,
-            propertyName: property.name,
-            boardPosition: property.boardPosition,
-            visitorId: player.id,
-            visitorName: player.name,
-            ownerId: property.ownerId,
-            amount: rent,
-            pendingCredit: payable,
-            collected: false,
-            timestamp: Date.now(),
-          };
-        }
+        // Immediate atomic settlement for BOTH Human and AI owners:
+        // pays available cash right away and records explicit DebtObligation if short.
+        const tx = this.applyFinancialTransfer(state, {
+          from: player.id,
+          to: owner.id,
+          amount: rent,
+          reason: 'rent',
+          description: `Rent on ${property.name}`,
+          propertyId: property.id,
+          allowDebt: true,
+        });
 
-        if (
-          player.money < 0 &&
-          player.properties.length === 0 &&
-          player.getOutOfJailFreeCards === 0
-        ) {
-          if (owner && !owner.isAI && state.lastRentEvent && !state.lastRentEvent.collected) {
-            owner.money += state.lastRentEvent.pendingCredit ?? 0;
-            state.lastRentEvent.pendingCredit = 0;
-            state.lastRentEvent.collected = true;
-          }
-          player.isBankrupt = true;
-          this.advanceAfterBankruptcy(state);
-        }
+        this.moveEvents.push(
+          tx.debtCreated > 0
+            ? `Landed on ${property.name} — Paid ${formatMoney(tx.actualAmount)} to ${owner.name} (${formatMoney(tx.debtCreated)} debt owed)`
+            : `Landed on ${property.name} — Paid ${formatMoney(tx.actualAmount)} rent to ${owner.name}`
+        );
+
+        state.lastRentEvent = {
+          id: generateUUID(),
+          propertyId: property.id,
+          propertyName: property.name,
+          boardPosition: property.boardPosition,
+          visitorId: player.id,
+          visitorName: player.name,
+          ownerId: property.ownerId,
+          amount: rent,
+          pendingCredit: 0,
+          collected: true,
+          acknowledged: false,
+          timestamp: Date.now(),
+        };
+
+        this.autoBankruptIfNoAssets(state, player.id, owner.id);
       }
     } else {
       this.moveEvents.push(`Visited own property ${property.name}`);
@@ -517,9 +578,15 @@ export class GameEngine {
       case GAME_CONSTANTS.FREE_PARKING_POSITION:
         if (state.rulesConfig.freeParkingJackpot && state.freeParkingJackpot > 0) {
           const won = state.freeParkingJackpot;
-          player.money += won;
-          state.freeParkingJackpot = 0;
+          this.applyFinancialTransfer(state, {
+            from: 'FREE_PARKING',
+            to: player.id,
+            amount: won,
+            reason: 'free_parking_jackpot',
+            description: `Free Parking Jackpot (${formatMoney(won)})`,
+          });
           this.moveEvents.push(`Free Parking Jackpot! Won ${formatMoney(won)}`);
+          this.settleOutstandingDebt(state, player.id);
         } else {
           this.moveEvents.push('Landed on Free Parking');
         }
@@ -537,12 +604,18 @@ export class GameEngine {
             state.rulesConfig.incomeTaxMode === 'classic10Percent'
               ? Math.min(flatAmount, Math.floor(calculateNetWorth(player, state.board) * 0.1))
               : flatAmount;
-          player.money -= tax;
-          if (state.rulesConfig.freeParkingCollectsTaxes) {
-            state.freeParkingJackpot += tax;
-          }
+          const dest: FinancialParty = state.rulesConfig.freeParkingCollectsTaxes ? 'FREE_PARKING' : 'BANK';
+          const tx = this.applyFinancialTransfer(state, {
+            from: player.id,
+            to: dest,
+            amount: tax,
+            reason: 'income_tax',
+            description: `Income Tax (${formatMoney(tax)})`,
+            propertyId: property.id,
+            allowDebt: true,
+          });
           this.moveEvents.push(
-            `Paid ${formatMoney(tax)} Income Tax${state.rulesConfig.freeParkingCollectsTaxes ? ' (to Free Parking)' : ''}`
+            `Paid ${formatMoney(tx.actualAmount)} Income Tax${tx.debtCreated > 0 ? ` (${formatMoney(tx.debtCreated)} owed)` : ''}${state.rulesConfig.freeParkingCollectsTaxes ? ' (to Free Parking)' : ''}`
           );
           state.lastTaxPaid = {
             playerId: player.id,
@@ -550,14 +623,21 @@ export class GameEngine {
             amount: tax,
             toFreeParking: state.rulesConfig.freeParkingCollectsTaxes,
           };
+          this.autoBankruptIfNoAssets(state, player.id, null);
         } else if (lowerName.includes('luxury tax')) {
           const tax = state.rulesConfig.luxuryTaxAmount;
-          player.money -= tax;
-          if (state.rulesConfig.freeParkingCollectsTaxes) {
-            state.freeParkingJackpot += tax;
-          }
+          const dest: FinancialParty = state.rulesConfig.freeParkingCollectsTaxes ? 'FREE_PARKING' : 'BANK';
+          const tx = this.applyFinancialTransfer(state, {
+            from: player.id,
+            to: dest,
+            amount: tax,
+            reason: 'luxury_tax',
+            description: `Luxury Tax (${formatMoney(tax)})`,
+            propertyId: property.id,
+            allowDebt: true,
+          });
           this.moveEvents.push(
-            `Paid ${formatMoney(tax)} Luxury Tax${state.rulesConfig.freeParkingCollectsTaxes ? ' (to Free Parking)' : ''}`
+            `Paid ${formatMoney(tx.actualAmount)} Luxury Tax${tx.debtCreated > 0 ? ` (${formatMoney(tx.debtCreated)} owed)` : ''}${state.rulesConfig.freeParkingCollectsTaxes ? ' (to Free Parking)' : ''}`
           );
           state.lastTaxPaid = {
             playerId: player.id,
@@ -565,6 +645,7 @@ export class GameEngine {
             amount: tax,
             toFreeParking: state.rulesConfig.freeParkingCollectsTaxes,
           };
+          this.autoBankruptIfNoAssets(state, player.id, null);
         } else if (lowerName.includes('chance')) {
           this.drawAndResolveCard(state, player, 'chance');
         } else if (lowerName.includes('community chest')) {
@@ -596,27 +677,58 @@ export class GameEngine {
     const action = card.action;
     switch (action.type) {
       case 'receiveMoney':
-        player.money += action.amount;
+        this.applyFinancialTransfer(state, {
+          from: 'BANK',
+          to: player.id,
+          amount: action.amount,
+          reason: 'card_reward',
+          description: `${deckLabel}: ${card.text}`,
+        });
+        this.settleOutstandingDebt(state, player.id);
         break;
-      case 'payMoney':
-        player.money -= action.amount;
-        if (state.rulesConfig.freeParkingCollectsTaxes) {
-          state.freeParkingJackpot += action.amount;
-        }
+      case 'payMoney': {
+        const dest: FinancialParty = state.rulesConfig.freeParkingCollectsTaxes ? 'FREE_PARKING' : 'BANK';
+        this.applyFinancialTransfer(state, {
+          from: player.id,
+          to: dest,
+          amount: action.amount,
+          reason: 'card_penalty',
+          description: `${deckLabel}: ${card.text}`,
+          allowDebt: true,
+        });
+        this.autoBankruptIfNoAssets(state, player.id, null);
         break;
+      }
       case 'receiveFromEachPlayer':
         for (const other of state.players) {
           if (other.id !== player.id && !other.isBankrupt) {
-            this.transferMoney(state, other.id, player.id, action.amount);
+            this.applyFinancialTransfer(state, {
+              from: other.id,
+              to: player.id,
+              amount: action.amount,
+              reason: 'card_reward',
+              description: `${deckLabel} from ${other.name}`,
+              allowDebt: true,
+            });
+            this.autoBankruptIfNoAssets(state, other.id, player.id);
           }
         }
+        this.settleOutstandingDebt(state, player.id);
         break;
       case 'payEachPlayer':
         for (const other of state.players) {
-          if (other.id !== player.id && !other.isBankrupt) {
-            this.transferMoney(state, player.id, other.id, action.amount);
+          if (other.id !== player.id && !other.isBankrupt && !player.isBankrupt) {
+            this.applyFinancialTransfer(state, {
+              from: player.id,
+              to: other.id,
+              amount: action.amount,
+              reason: 'card_penalty',
+              description: `${deckLabel} to ${other.name}`,
+              allowDebt: true,
+            });
           }
         }
+        this.autoBankruptIfNoAssets(state, player.id, this.getActiveDebtForPlayer(state, player.id)?.creditorId ?? null);
         break;
       case 'getOutOfJailFree':
         player.getOutOfJailFreeCards += 1;
@@ -627,7 +739,14 @@ export class GameEngine {
       case 'advanceTo': {
         // Collect GO salary whenever advancing clockwise passes/lands on GO
         if (action.collectGo !== false && action.target <= player.position) {
-          player.money += state.rulesConfig.goSalary;
+          this.applyFinancialTransfer(state, {
+            from: 'BANK',
+            to: player.id,
+            amount: state.rulesConfig.goSalary,
+            reason: 'go_salary',
+            description: `Passed GO via ${deckLabel}`,
+          });
+          this.settleOutstandingDebt(state, player.id);
         }
         player.position = action.target;
         if (action.target !== GAME_CONSTANTS.GO_POSITION) {
@@ -648,9 +767,17 @@ export class GameEngine {
             total += prop.houses === 5 ? action.perHotel : prop.houses * action.perHouse;
           }
         }
-        player.money -= total;
-        if (state.rulesConfig.freeParkingCollectsTaxes && total > 0) {
-          state.freeParkingJackpot += total;
+        if (total > 0) {
+          const dest: FinancialParty = state.rulesConfig.freeParkingCollectsTaxes ? 'FREE_PARKING' : 'BANK';
+          this.applyFinancialTransfer(state, {
+            from: player.id,
+            to: dest,
+            amount: total,
+            reason: 'card_repairs',
+            description: `${deckLabel} property repairs`,
+            allowDebt: true,
+          });
+          this.autoBankruptIfNoAssets(state, player.id, null);
         }
         break;
       }
@@ -662,7 +789,14 @@ export class GameEngine {
         const next = targets.find((pos) => pos > player.position) ?? targets[0];
         if (next !== undefined) {
           if (next < player.position) {
-            player.money += state.rulesConfig.goSalary;
+            this.applyFinancialTransfer(state, {
+              from: 'BANK',
+              to: player.id,
+              amount: state.rulesConfig.goSalary,
+              reason: 'go_salary',
+              description: `Passed GO via ${deckLabel}`,
+            });
+            this.settleOutstandingDebt(state, player.id);
           }
           player.position = next;
           this.resolveLanding(state, player, next, {
@@ -679,6 +813,8 @@ export class GameEngine {
     player.inJail = true;
     player.jailTurns = 0;
     player.position = GAME_CONSTANTS.JAIL_POSITION;
+    state.doublesCount = 0;
+    state.gotOutOfJailWithDoubles = false;
     state.phase = GamePhaseEnum.TURN_END;
   }
 
@@ -698,6 +834,93 @@ export class GameEngine {
     };
   }
 
+  private executeStartAuction(state: GameState, move: Move): void {
+    const auction = state.activeAuction;
+    if (!auction || auction.status !== 'active') throw new AuctionNotFoundError('active');
+    const prop = state.board.find(p => p.id === auction.propertyId);
+    if (!prop || prop.ownerId !== null) throw new PropertyAlreadyOwnedError(auction.propertyId, prop?.ownerId ?? 'owned');
+    auction.isOpenBidding = true;
+    auction.passedPlayerIds = [];
+    auction.bidders = state.players.filter(p => !p.isBankrupt).map(p => p.id);
+    this.moveRelatedPropertyId = prop.id;
+    this.moveEvents.push(`Opened Live Auction for ${prop.name}`);
+  }
+
+  private executePassAuction(state: GameState, move: Move): void {
+    const auction = state.activeAuction;
+    if (!auction || auction.status !== 'active') throw new AuctionNotFoundError('active');
+    const data = (move.data ?? {}) as { forceFinalize?: boolean; auctionId?: UUID };
+    if (data.auctionId && data.auctionId !== auction.id) throw new AuctionNotFoundError(data.auctionId);
+
+    const forceFinalize = Boolean(data.forceFinalize);
+    const passed = Array.from(new Set(auction.passedPlayerIds ?? []));
+
+    if (!forceFinalize && (auction.isOpenBidding || auction.currentBid > 0)) {
+      if (auction.currentBidderId === move.playerId) {
+        throw new InvalidBidError('Leading bidder cannot pass');
+      }
+      if (!passed.includes(move.playerId)) {
+        passed.push(move.playerId);
+      }
+      auction.passedPlayerIds = passed;
+
+      const remaining = state.players.filter(
+        p =>
+          !p.isBankrupt &&
+          p.id !== auction.currentBidderId &&
+          !passed.includes(p.id) &&
+          auction.bidders.includes(p.id)
+      );
+      if (remaining.length > 0) {
+        const passer = state.players.find(p => p.id === move.playerId);
+        this.moveRelatedPropertyId = auction.propertyId;
+        this.moveEvents.push(`${passer?.name ?? 'Player'} passed in Live Auction`);
+        return;
+      }
+    }
+
+    const prop = state.board.find(p => p.id === auction.propertyId);
+    let awardedWinner: Player | null = null;
+    if (auction.currentBidderId && auction.currentBid > 0 && prop && prop.ownerId === null) {
+      const winner = state.players.find(p => p.id === auction.currentBidderId && !p.isBankrupt);
+      if (winner && winner.money >= auction.currentBid) {
+        this.applyFinancialTransfer(state, {
+          from: winner.id,
+          to: 'BANK',
+          amount: auction.currentBid,
+          reason: 'auction_win',
+          description: `Won Live Auction for ${prop.name}`,
+          propertyId: prop.id,
+          allowDebt: false,
+        });
+        prop.ownerId = winner.id;
+        if (!winner.properties.includes(prop.id)) {
+          winner.properties.push(prop.id);
+        }
+        awardedWinner = winner;
+      }
+    }
+
+    state.lastAuctionResult = {
+      id: generateUUID(),
+      propertyId: auction.propertyId,
+      propertyName: prop?.name ?? 'Property',
+      winnerId: awardedWinner?.id ?? null,
+      winnerName: awardedWinner?.name ?? null,
+      amount: awardedWinner ? auction.currentBid : 0,
+      timestamp: Date.now(),
+    };
+    this.moveRelatedPropertyId = auction.propertyId;
+    this.moveEvents.push(
+      awardedWinner
+        ? `Won Live Auction for ${prop?.name ?? 'property'} at ${formatMoney(auction.currentBid)}`
+        : `No bids on ${prop?.name ?? 'property'} — remains unowned`
+    );
+    auction.status = 'completed';
+    state.activeAuction = undefined;
+    state.phase = GamePhaseEnum.PLAYING;
+  }
+
   private executeBuyProperty(state: GameState, move: Move): void {
     const { propertyId } = move.data as { propertyId: UUID };
     const property = state.board.find(p => p.id === propertyId);
@@ -711,12 +934,24 @@ export class GameEngine {
     ) {
       throw new InvalidGamePhaseError(state.id, state.phase, GamePhaseEnum.AUCTION);
     }
-    if (player.money < property.price) throw new InsufficientFundsError(player.id, property.price, player.money);
+    if (state.phase === GamePhaseEnum.AUCTION && state.activeAuction?.isOpenBidding) {
+      throw new InvalidGamePhaseError(state.id, state.phase, 'directBuy');
+    }
 
-    // Buy property
-    player.money -= property.price;
+    // Buy property through centralized atomic transaction
+    this.applyFinancialTransfer(state, {
+      from: player.id,
+      to: 'BANK',
+      amount: property.price,
+      reason: 'property_purchase',
+      description: `Purchased ${property.name}`,
+      propertyId: property.id,
+      allowDebt: false,
+    });
     property.ownerId = player.id;
-    player.properties.push(property.id);
+    if (!player.properties.includes(property.id)) {
+      player.properties.push(property.id);
+    }
     this.moveRelatedPropertyId = property.id;
     this.moveEvents.push(`Bought ${property.name} (${formatMoney(property.price)})`);
 
@@ -756,12 +991,15 @@ export class GameEngine {
     if (!player.inJail) throw new NotInJailError(player.id);
 
     const bail = state.rulesConfig.bailAmount;
-    if (player.money < bail) throw new InsufficientFundsError(player.id, bail, player.money);
-
-    player.money -= bail;
-    if (state.rulesConfig.freeParkingCollectsTaxes) {
-      state.freeParkingJackpot += bail;
-    }
+    const dest: FinancialParty = state.rulesConfig.freeParkingCollectsTaxes ? 'FREE_PARKING' : 'BANK';
+    this.applyFinancialTransfer(state, {
+      from: player.id,
+      to: dest,
+      amount: bail,
+      reason: 'jail_bail',
+      description: `Paid ${formatMoney(bail)} Jail bail`,
+      allowDebt: false,
+    });
     player.inJail = false;
     player.jailTurns = 0;
     state.phase = GamePhaseEnum.PLAYING;
@@ -833,7 +1071,16 @@ export class GameEngine {
       if (totalHouses >= state.rulesConfig.maxHouses) throw new MaxHousesReachedError();
     }
 
-    player.money -= houseCost;
+    const isHotel = property.houses === 4;
+    this.applyFinancialTransfer(state, {
+      from: player.id,
+      to: 'BANK',
+      amount: houseCost,
+      reason: isHotel ? 'build_hotel' : 'build_house',
+      description: `Built ${isHotel ? 'Hotel' : `House #${property.houses + 1}`} on ${property.name}`,
+      propertyId: property.id,
+      allowDebt: false,
+    });
     property.houses++;
     this.moveRelatedPropertyId = property.id;
     this.moveEvents.push(
@@ -871,10 +1118,18 @@ export class GameEngine {
     }
 
     const refund = state.rulesConfig.sellHousesAtHalfPrice ? Math.floor(property.houseCost / 2) : property.houseCost;
-    player.money += refund;
+    this.applyFinancialTransfer(state, {
+      from: 'BANK',
+      to: player.id,
+      amount: refund,
+      reason: 'sell_building',
+      description: `Sold building on ${property.name}`,
+      propertyId: property.id,
+    });
     property.houses--;
     this.moveRelatedPropertyId = property.id;
     this.moveEvents.push(`Sold building on ${property.name} (+${formatMoney(refund)})`);
+    this.settleOutstandingDebt(state, player.id);
   }
 
   private executeMortgageProperty(state: GameState, move: Move): void {
@@ -897,9 +1152,17 @@ export class GameEngine {
     const mortgageValue = property.mortgageValue;
 
     property.isMortgaged = true;
-    player.money += mortgageValue;
+    this.applyFinancialTransfer(state, {
+      from: 'BANK',
+      to: player.id,
+      amount: mortgageValue,
+      reason: 'mortgage',
+      description: `Mortgaged ${property.name}`,
+      propertyId: property.id,
+    });
     this.moveRelatedPropertyId = property.id;
     this.moveEvents.push(`Mortgaged ${property.name} (+${formatMoney(mortgageValue)})`);
+    this.settleOutstandingDebt(state, player.id);
   }
 
   private executeUnmortgageProperty(state: GameState, move: Move): void {
@@ -912,10 +1175,16 @@ export class GameEngine {
     const player = state.players[state.currentPlayerIndex];
     const unmortgageCost = Math.ceil(property.mortgageValue * (1 + state.rulesConfig.mortgageInterestRate));
 
-    if (player.money < unmortgageCost) throw new InsufficientFundsError(player.id, unmortgageCost, player.money);
-
+    this.applyFinancialTransfer(state, {
+      from: player.id,
+      to: 'BANK',
+      amount: unmortgageCost,
+      reason: 'unmortgage',
+      description: `Unmortgaged ${property.name}`,
+      propertyId: property.id,
+      allowDebt: false,
+    });
     property.isMortgaged = false;
-    player.money -= unmortgageCost;
     this.moveRelatedPropertyId = property.id;
     this.moveEvents.push(`Unmortgaged ${property.name} (-${formatMoney(unmortgageCost)})`);
   }
@@ -961,12 +1230,25 @@ export class GameEngine {
       throw new InvalidTradeError('Receiving player does not have enough Get Out of Jail Free cards');
     }
 
-    // Validate money
+    // Validate money (non-negative & never exceeding spendable cash; asset-for-cash in debt is allowed with offeredMoney === 0)
+    if (tradeData.offeredMoney < 0 || tradeData.requestedMoney < 0) {
+      throw new InvalidTradeError('Trade cash amounts must be non-negative');
+    }
     if (tradeData.offeredMoney > fromPlayer.money) {
       throw new InsufficientFundsError(fromPlayer.id, tradeData.offeredMoney, fromPlayer.money);
     }
     if (tradeData.requestedMoney > toPlayer.money) {
       throw new InsufficientFundsError(toPlayer.id, tradeData.requestedMoney, toPlayer.money);
+    }
+    if (
+      tradeData.offeredMoney === 0 &&
+      tradeData.requestedMoney === 0 &&
+      tradeData.offeredProperties.length === 0 &&
+      tradeData.requestedProperties.length === 0 &&
+      tradeData.offeredGetOutOfJailFree === 0 &&
+      tradeData.requestedGetOutOfJailFree === 0
+    ) {
+      throw new InvalidTradeError('Trade offer cannot be completely empty');
     }
 
     const trade: TradeOffer = {
@@ -999,15 +1281,44 @@ export class GameEngine {
     if (trade.status !== 'pending') throw new TradeAlreadyResolvedError(tradeId);
     if (Date.now() > trade.expiresAt) throw new TradeExpiredError(tradeId);
 
+    const fromPlayer = state.players.find(p => p.id === trade.fromPlayerId);
     const toPlayer = state.players.find(p => p.id === trade.toPlayerId);
-    if (!toPlayer || toPlayer.id !== move.playerId) {
+    if (!fromPlayer || !toPlayer || fromPlayer.isBankrupt || toPlayer.isBankrupt) {
+      throw new PlayerBankruptError('One player is no longer active');
+    }
+    if (toPlayer.id !== move.playerId) {
       throw new InvalidTradeError('Not the intended recipient');
     }
 
-    // Re-validate no buildings exist on traded property groups at accept time (§10)
-    for (const propId of [...trade.offeredProperties, ...trade.requestedProperties]) {
+    // Re-validate cash, cards, property ownership, and buildings at accept time (§10)
+    if (fromPlayer.money < trade.offeredMoney) {
+      throw new InsufficientFundsError(fromPlayer.id, trade.offeredMoney, fromPlayer.money);
+    }
+    if (toPlayer.money < trade.requestedMoney) {
+      throw new InsufficientFundsError(toPlayer.id, trade.requestedMoney, toPlayer.money);
+    }
+    if (fromPlayer.getOutOfJailFreeCards < trade.offeredGetOutOfJailFree) {
+      throw new InvalidTradeError('Offering player no longer has enough Get Out of Jail Free cards');
+    }
+    if (toPlayer.getOutOfJailFreeCards < trade.requestedGetOutOfJailFree) {
+      throw new InvalidTradeError('Receiving player no longer has enough Get Out of Jail Free cards');
+    }
+
+    for (const propId of trade.offeredProperties) {
       const prop = state.board.find(p => p.id === propId);
-      if (prop && (prop.houses > 0 || (prop.group && state.board.some(gp => gp.group === prop.group && gp.houses > 0)))) {
+      if (!prop || prop.ownerId !== fromPlayer.id) {
+        throw new InvalidTradeError(`Property ${propId} is no longer owned by ${fromPlayer.name}`);
+      }
+      if (prop.houses > 0 || (prop.group && state.board.some(gp => gp.group === prop.group && gp.houses > 0))) {
+        throw new InvalidTradeError(`Cannot accept trade while buildings exist on ${prop.name}'s color group`);
+      }
+    }
+    for (const propId of trade.requestedProperties) {
+      const prop = state.board.find(p => p.id === propId);
+      if (!prop || prop.ownerId !== toPlayer.id) {
+        throw new InvalidTradeError(`Property ${propId} is no longer owned by ${toPlayer.name}`);
+      }
+      if (prop.houses > 0 || (prop.group && state.board.some(gp => gp.group === prop.group && gp.houses > 0))) {
         throw new InvalidTradeError(`Cannot accept trade while buildings exist on ${prop.name}'s color group`);
       }
     }
@@ -1023,16 +1334,12 @@ export class GameEngine {
     if (trade.status !== 'pending') throw new TradeAlreadyResolvedError(tradeId);
 
     const toPlayer = state.players.find(p => p.id === trade.toPlayerId);
-    if (!toPlayer || toPlayer.id !== move.playerId) {
-      throw new InvalidTradeError('Not the intended recipient');
-    }
-
-    // Re-validate no buildings exist on traded property groups at accept time (§10)
-    for (const propId of [...trade.offeredProperties, ...trade.requestedProperties]) {
-      const prop = state.board.find(p => p.id === propId);
-      if (prop && (prop.houses > 0 || (prop.group && state.board.some(gp => gp.group === prop.group && gp.houses > 0)))) {
-        throw new InvalidTradeError(`Cannot accept trade while buildings exist on ${prop.name}'s color group`);
-      }
+    const fromPlayer = state.players.find(p => p.id === trade.fromPlayerId);
+    const isValidResponder =
+      (toPlayer && toPlayer.id === move.playerId) ||
+      (fromPlayer && fromPlayer.id === move.playerId);
+    if (!isValidResponder) {
+      throw new InvalidTradeError('Only trade participants can decline or cancel the trade');
     }
 
     this.resolveTrade(state, trade, false);
@@ -1042,43 +1349,88 @@ export class GameEngine {
     const fromPlayer = state.players.find(p => p.id === trade.fromPlayerId)!;
     const toPlayer = state.players.find(p => p.id === trade.toPlayerId)!;
     if (accepted) {
+      // 1. Atomic cash transfers first so debtors selling deeds receive funds immediately
+      if (trade.offeredMoney > 0) {
+        this.applyFinancialTransfer(state, {
+          from: fromPlayer.id,
+          to: toPlayer.id,
+          amount: trade.offeredMoney,
+          reason: 'trade',
+          description: `Trade cash from ${fromPlayer.name} to ${toPlayer.name}`,
+          allowDebt: false,
+        });
+      }
+      if (trade.requestedMoney > 0) {
+        this.applyFinancialTransfer(state, {
+          from: toPlayer.id,
+          to: fromPlayer.id,
+          amount: trade.requestedMoney,
+          reason: 'trade',
+          description: `Trade cash from ${toPlayer.name} to ${fromPlayer.name}`,
+          allowDebt: false,
+        });
+      }
 
-      // Transfer money
-      fromPlayer.money -= trade.offeredMoney;
-      toPlayer.money += trade.offeredMoney;
-      toPlayer.money -= trade.requestedMoney;
-      fromPlayer.money += trade.requestedMoney;
-
-      // Transfer properties (apply Official §9 10% Bank fee on mortgaged deeds)
+      // 2. Transfer properties & apply Official §9 10% Bank fee on mortgaged deeds
       for (const propId of trade.offeredProperties) {
         const prop = state.board.find(p => p.id === propId)!;
         prop.ownerId = toPlayer.id;
         fromPlayer.properties = fromPlayer.properties.filter(id => id !== propId);
-        toPlayer.properties.push(propId);
+        if (!toPlayer.properties.includes(propId)) toPlayer.properties.push(propId);
         if (prop.isMortgaged) {
-          toPlayer.money -= Math.ceil(prop.mortgageValue * state.rulesConfig.mortgageInterestRate);
+          const transferFee = Math.ceil(prop.mortgageValue * state.rulesConfig.mortgageInterestRate);
+          if (transferFee > 0) {
+            this.applyFinancialTransfer(state, {
+              from: toPlayer.id,
+              to: 'BANK',
+              amount: transferFee,
+              reason: 'mortgage_transfer_fee',
+              description: `10% mortgage transfer fee on ${prop.name}`,
+              propertyId: prop.id,
+              allowDebt: true,
+            });
+          }
         }
       }
       for (const propId of trade.requestedProperties) {
         const prop = state.board.find(p => p.id === propId)!;
         prop.ownerId = fromPlayer.id;
         toPlayer.properties = toPlayer.properties.filter(id => id !== propId);
-        fromPlayer.properties.push(propId);
+        if (!fromPlayer.properties.includes(propId)) fromPlayer.properties.push(propId);
         if (prop.isMortgaged) {
-          fromPlayer.money -= Math.ceil(prop.mortgageValue * state.rulesConfig.mortgageInterestRate);
+          const transferFee = Math.ceil(prop.mortgageValue * state.rulesConfig.mortgageInterestRate);
+          if (transferFee > 0) {
+            this.applyFinancialTransfer(state, {
+              from: fromPlayer.id,
+              to: 'BANK',
+              amount: transferFee,
+              reason: 'mortgage_transfer_fee',
+              description: `10% mortgage transfer fee on ${prop.name}`,
+              propertyId: prop.id,
+              allowDebt: true,
+            });
+          }
         }
       }
 
-      // Transfer Get Out of Jail Free cards
+      // 3. Transfer Get Out of Jail Free cards
       fromPlayer.getOutOfJailFreeCards -= trade.offeredGetOutOfJailFree;
       toPlayer.getOutOfJailFreeCards += trade.offeredGetOutOfJailFree;
       toPlayer.getOutOfJailFreeCards -= trade.requestedGetOutOfJailFree;
       fromPlayer.getOutOfJailFreeCards += trade.requestedGetOutOfJailFree;
+
+      // 4. Auto-settle any active debts using newly traded cash!
+      this.settleOutstandingDebt(state, fromPlayer.id);
+      this.settleOutstandingDebt(state, toPlayer.id);
     }
 
     trade.status = accepted ? 'accepted' : 'rejected';
     state.activeTrade = undefined;
-    state.phase = GamePhaseEnum.PLAYING;
+    state.phase = state.pendingJailDecisionPlayerId
+      ? GamePhaseEnum.JAIL_DECISION
+      : state.activeAuction?.status === 'active'
+        ? GamePhaseEnum.AUCTION
+        : GamePhaseEnum.PLAYING;
     this.moveEvents.push(
       `${accepted ? 'Accepted' : 'Declined'} trade with ${fromPlayer?.name ?? 'player'}`
     );
@@ -1092,15 +1444,17 @@ export class GameEngine {
       throw new MustResolveJailFirstError(player.id);
     }
 
-    // Debt resolution enforcement (§15): cannot end turn while owing cash (< $0)
-    if (player.money < 0) {
-      throw new InsufficientFundsError(player.id, 0, player.money);
+    // Debt resolution enforcement (§15): cannot end turn while active debt remains
+    const debt = this.getActiveDebtForPlayer(state, player.id);
+    if (debt) {
+      throw new InsufficientFundsError(player.id, debt.remainingAmount, player.money);
     }
 
     // Check for doubles - if rolled doubles normally (not out of Jail), player gets another roll
     if (state.diceRoll?.isDouble && !player.inJail && !state.gotOutOfJailWithDoubles) {
       state.diceRoll = undefined;
       state.lastTaxPaid = undefined;
+      state.phase = GamePhaseEnum.PLAYING;
       return;
     }
 
@@ -1113,6 +1467,12 @@ export class GameEngine {
     state.lastTaxPaid = undefined;
     state.phase = GamePhaseEnum.PLAYING;
 
+    // Promote any off-turn pending debt owed by the newly active player
+    const nextPlayer = state.players[state.currentPlayerIndex];
+    if (nextPlayer && !nextPlayer.isBankrupt) {
+      this.promoteNextDebtForPlayer(state, nextPlayer.id);
+    }
+
     // Check game over
     const winnerId = checkGameOver(state);
     if (winnerId) {
@@ -1124,57 +1484,83 @@ export class GameEngine {
 
   private executeDeclareBankruptcy(state: GameState, move: Move): void {
     const player = state.players.find(p => p.id === move.playerId) ?? state.players[state.currentPlayerIndex];
-    player.isBankrupt = true;
+    if (player.isBankrupt) return;
 
     const moveCreditorId = (move.data as { creditorId?: UUID } | undefined)?.creditorId;
-    const rentCreditorId =
-      state.lastRentEvent?.visitorId === player.id ? state.lastRentEvent.ownerId : undefined;
-    const creditorId = moveCreditorId ?? rentCreditorId;
+    const activeDebt = this.getActiveDebtForPlayer(state, player.id);
+    const creditorId = moveCreditorId ?? (activeDebt?.creditorId ?? undefined);
     const creditor = creditorId
       ? state.players.find(p => p.id === creditorId && !p.isBankrupt && p.id !== player.id)
       : undefined;
 
+    player.isBankrupt = true;
+
     if (creditor) {
-      // Owed to another player: release any uncollected pending rent escrow + transfer remaining assets
-      if (
-        state.lastRentEvent?.visitorId === player.id &&
-        state.lastRentEvent.ownerId === creditor.id &&
-        !state.lastRentEvent.collected &&
-        (state.lastRentEvent.pendingCredit ?? 0) > 0
-      ) {
-        creditor.money += state.lastRentEvent.pendingCredit ?? 0;
-        state.lastRentEvent.pendingCredit = 0;
-        state.lastRentEvent.collected = true;
-      }
+      // Owed to another player: transfer remaining cash, building refunds, deeds, and GOOJF cards atomically
       if (player.money > 0) {
-        creditor.money += player.money;
+        this.applyFinancialTransfer(state, {
+          from: player.id,
+          to: creditor.id,
+          amount: player.money,
+          reason: 'bankruptcy_transfer',
+          description: `Remaining cash seized by ${creditor.name} on bankruptcy`,
+          allowDebt: false,
+        });
       }
-      for (const propId of player.properties) {
+      for (const propId of [...player.properties]) {
         const prop = state.board.find(p => p.id === propId);
         if (prop) {
           if (prop.houses > 0) {
             const refund = prop.houses * Math.floor(prop.houseCost / 2);
-            creditor.money += refund;
+            this.applyFinancialTransfer(state, {
+              from: 'BANK',
+              to: creditor.id,
+              amount: refund,
+              reason: 'bankruptcy_transfer',
+              description: `Liquidated buildings on ${prop.name} for ${creditor.name}`,
+              propertyId: prop.id,
+            });
             prop.houses = 0;
+          }
+          prop.ownerId = creditor.id;
+          if (!creditor.properties.includes(prop.id)) {
+            creditor.properties.push(prop.id);
           }
           if (prop.isMortgaged) {
             const transferFee = Math.ceil(
               prop.mortgageValue * state.rulesConfig.mortgageInterestRate
             );
-            creditor.money -= transferFee;
-          }
-          prop.ownerId = creditor.id;
-          if (!creditor.properties.includes(prop.id)) {
-            creditor.properties.push(prop.id);
+            if (transferFee > 0) {
+              this.applyFinancialTransfer(state, {
+                from: creditor.id,
+                to: 'BANK',
+                amount: transferFee,
+                reason: 'mortgage_transfer_fee',
+                description: `10% mortgage transfer fee on seized ${prop.name}`,
+                propertyId: prop.id,
+                allowDebt: true,
+              });
+            }
           }
         }
       }
       if (player.getOutOfJailFreeCards > 0) {
         creditor.getOutOfJailFreeCards += player.getOutOfJailFreeCards;
       }
+      this.settleOutstandingDebt(state, creditor.id);
     } else {
-      // Owed to the Bank: return buildings, clear mortgages/ownership, and return Jail Free cards
-      for (const propId of player.properties) {
+      // Owed to the Bank (or voluntary forfeit): forfeit remaining cash to Bank, unmortgage & return deeds
+      if (player.money > 0) {
+        this.applyFinancialTransfer(state, {
+          from: player.id,
+          to: activeDebt?.toFreeParking ? 'FREE_PARKING' : 'BANK',
+          amount: player.money,
+          reason: 'bankruptcy_transfer',
+          description: 'Remaining cash forfeited on bankruptcy',
+          allowDebt: false,
+        });
+      }
+      for (const propId of [...player.properties]) {
         const prop = state.board.find(p => p.id === propId);
         if (prop) {
           prop.ownerId = null;
@@ -1183,6 +1569,43 @@ export class GameEngine {
         }
       }
     }
+
+    // Clear debts owed by the bankrupt player (and any auction/trade involving them)
+    if (state.activeDebt?.debtorId === player.id) {
+      state.activeDebt.status = 'bankrupt';
+      state.activeDebt = undefined;
+    }
+    if (state.pendingDebts?.length) {
+      state.pendingDebts = state.pendingDebts.filter(d => d.debtorId !== player.id);
+    }
+    const nextIdxPlayer = state.players[state.currentPlayerIndex];
+    if (nextIdxPlayer && !nextIdxPlayer.isBankrupt) {
+      this.promoteNextDebtForPlayer(state, nextIdxPlayer.id);
+    }
+
+    if (state.activeAuction) {
+      state.activeAuction.bidders = state.activeAuction.bidders.filter(id => id !== player.id);
+      if (state.activeAuction.currentBidderId === player.id) {
+        state.activeAuction.currentBidderId = null;
+        state.activeAuction.currentBid = 0;
+      }
+      if (state.activeAuction.bidders.length === 0) {
+        state.activeAuction = undefined;
+        if (state.phase === GamePhaseEnum.AUCTION) {
+          state.phase = GamePhaseEnum.PLAYING;
+        }
+      }
+    }
+    if (
+      state.activeTrade &&
+      (state.activeTrade.fromPlayerId === player.id || state.activeTrade.toPlayerId === player.id)
+    ) {
+      state.activeTrade = undefined;
+      if (state.phase === GamePhaseEnum.TRADING) {
+        state.phase = GamePhaseEnum.PLAYING;
+      }
+    }
+
     player.money = 0;
     player.getOutOfJailFreeCards = 0;
     player.properties = [];
@@ -1198,21 +1621,17 @@ export class GameEngine {
     const rentEv = state.lastRentEvent;
     const { rentId } = (move.data ?? {}) as { rentId?: string };
     if (!rentEv || (rentId && rentEv.id !== rentId)) return;
-    if (rentEv.collected || rentEv.expired) return;
     if (rentEv.ownerId !== move.playerId) {
       throw new NotYourTurnError(state.id, move.playerId, rentEv.ownerId);
     }
-
-    const owner = state.players.find((p) => p.id === rentEv.ownerId);
-    const credit = Math.max(0, rentEv.pendingCredit ?? rentEv.amount);
-    if (owner && credit > 0) {
-      owner.money += credit;
-    }
+    // Immediate rent settlement already transferred the cash on landing;
+    // this action only acknowledges & dismisses the board notification.
     rentEv.collected = true;
+    rentEv.acknowledged = true;
     rentEv.pendingCredit = 0;
     this.moveRelatedPropertyId = rentEv.propertyId;
     this.moveEvents.push(
-      `Collected ${formatMoney(credit)} rent on ${rentEv.propertyName} from ${rentEv.visitorName}`
+      `Acknowledged ${formatMoney(rentEv.amount)} rent from ${rentEv.visitorName} on ${rentEv.propertyName}`
     );
   }
 
@@ -1220,19 +1639,12 @@ export class GameEngine {
     const rentEv = state.lastRentEvent;
     const { rentId } = (move.data ?? {}) as { rentId?: string };
     if (!rentEv || (rentId && rentEv.id !== rentId)) return;
-    if (rentEv.collected || rentEv.expired) return;
+    if (rentEv.acknowledged || rentEv.expired) return;
 
-    const visitor = state.players.find((p) => p.id === rentEv.visitorId);
-    const refund = Math.max(0, rentEv.pendingCredit ?? 0);
-    if (visitor && !visitor.isBankrupt && refund > 0) {
-      visitor.money += refund;
-    }
+    // Never refund or alter money on notification expiration — settlement was already confirmed on landing!
     rentEv.expired = true;
     rentEv.pendingCredit = 0;
     this.moveRelatedPropertyId = rentEv.propertyId;
-    this.moveEvents.push(
-      `Rent claim window expired on ${rentEv.propertyName} — unclaimed rent forfeited`
-    );
   }
 
   private advanceAfterBankruptcy(state: GameState): void {
@@ -1252,29 +1664,245 @@ export class GameEngine {
       state.activeTrade = undefined;
       state.pendingJailDecisionPlayerId = undefined;
       state.phase = GamePhaseEnum.PLAYING;
+      const nextPlayer = state.players[state.currentPlayerIndex];
+      if (nextPlayer && !nextPlayer.isBankrupt) {
+        this.promoteNextDebtForPlayer(state, nextPlayer.id);
+      }
     }
   }
 
   // ============================================
-  // Helper Methods
+  // Centralized Atomic Transaction & Debt Ledger
   // ============================================
 
-  private transferMoney(state: GameState, fromId: UUID, toId: UUID, amount: number): void {
-    const fromPlayer = state.players.find(p => p.id === fromId);
-    const toPlayer = state.players.find(p => p.id === toId);
-    if (!fromPlayer || !toPlayer || amount <= 0) return;
+  private applyFinancialTransfer(
+    state: GameState,
+    params: {
+      from: FinancialParty;
+      to: FinancialParty;
+      amount: number;
+      reason: TransactionReason;
+      description: string;
+      propertyId?: UUID;
+      allowDebt?: boolean;
+      idempotencyKey?: string;
+    }
+  ): FinancialTransaction {
+    if (!Number.isFinite(params.amount) || params.amount < 0) {
+      throw new InvalidBidError('Transaction amount must be non-negative');
+    }
+    const requestedAmount = Math.floor(params.amount);
+    if (params.from === params.to && params.from !== 'BANK') {
+      throw new InvalidTradeError('Sender and receiver cannot be the same party');
+    }
+    if (!state.transactions) state.transactions = [];
+    if (params.idempotencyKey) {
+      const existing = state.transactions.find(t => t.idempotencyKey === params.idempotencyKey);
+      if (existing) return existing;
+    }
 
-    // Deduct full amount from debtor (may go negative to trigger asset liquidation/bankruptcy);
-    // creditor receives available cash cleanly without ever reversing sign on negative balances.
-    const available = Math.max(0, fromPlayer.money);
-    const creditorReceives = Math.min(amount, available);
-    fromPlayer.money -= amount;
-    toPlayer.money += creditorReceives;
+    let actualAmount = requestedAmount;
+    const fromPlayer =
+      params.from !== 'BANK' && params.from !== 'FREE_PARKING'
+        ? state.players.find(p => p.id === params.from)
+        : undefined;
+    const toPlayer =
+      params.to !== 'BANK' && params.to !== 'FREE_PARKING'
+        ? state.players.find(p => p.id === params.to)
+        : undefined;
 
-    if (fromPlayer.money < 0 && fromPlayer.properties.length === 0 && fromPlayer.getOutOfJailFreeCards === 0) {
-      fromPlayer.isBankrupt = true;
+    if (params.from === 'FREE_PARKING') {
+      actualAmount = Math.min(requestedAmount, Math.max(0, state.freeParkingJackpot));
+      state.freeParkingJackpot = Math.max(0, state.freeParkingJackpot - actualAmount);
+    } else if (fromPlayer) {
+      const spendable = Math.max(0, fromPlayer.money);
+      if (!params.allowDebt && spendable < requestedAmount) {
+        throw new InsufficientFundsError(fromPlayer.id, requestedAmount, fromPlayer.money);
+      }
+      actualAmount = Math.min(requestedAmount, spendable);
+      fromPlayer.money = spendable - actualAmount;
+    }
+
+    if (params.to === 'FREE_PARKING') {
+      state.freeParkingJackpot += actualAmount;
+    } else if (toPlayer) {
+      toPlayer.money = Math.max(0, toPlayer.money) + actualAmount;
+    }
+
+    const debtCreated = fromPlayer ? Math.max(0, requestedAmount - actualAmount) : 0;
+    if (debtCreated > 0 && fromPlayer) {
+      const obligation: DebtObligation = {
+        id: generateUUID(),
+        debtorId: fromPlayer.id,
+        creditorId: toPlayer ? toPlayer.id : null,
+        toFreeParking: params.to === 'FREE_PARKING',
+        originalAmount: requestedAmount,
+        paidAmount: actualAmount,
+        remainingAmount: debtCreated,
+        reason: params.description,
+        propertyId: params.propertyId,
+        createdAt: Date.now(),
+        status: 'active',
+      };
+      const currentActor = state.players[state.currentPlayerIndex];
+      if (!state.activeDebt && currentActor?.id === fromPlayer.id) {
+        state.activeDebt = obligation;
+      } else {
+        if (!state.pendingDebts) state.pendingDebts = [];
+        state.pendingDebts.push(obligation);
+      }
+    }
+
+    const tx: FinancialTransaction = {
+      id: generateUUID(),
+      idempotencyKey: params.idempotencyKey,
+      from: params.from,
+      to: params.to,
+      requestedAmount,
+      actualAmount,
+      debtCreated,
+      reason: params.reason,
+      description: params.description,
+      propertyId: params.propertyId,
+      turn: state.turn,
+      timestamp: Date.now(),
+    };
+
+    state.transactions.push(tx);
+    if (state.transactions.length > 150) {
+      state.transactions.splice(0, state.transactions.length - 150);
+    }
+
+    return tx;
+  }
+
+  private getActiveDebtForPlayer(state: GameState, playerId: UUID): DebtObligation | undefined {
+    if (
+      state.activeDebt &&
+      state.activeDebt.debtorId === playerId &&
+      state.activeDebt.status === 'active' &&
+      state.activeDebt.remainingAmount > 0
+    ) {
+      return state.activeDebt;
+    }
+    return undefined;
+  }
+
+  private promoteNextDebtForPlayer(state: GameState, playerId: UUID): void {
+    if (state.activeDebt && state.activeDebt.status === 'active' && state.activeDebt.remainingAmount > 0) {
+      return;
+    }
+    if (!state.pendingDebts?.length) return;
+    const idx = state.pendingDebts.findIndex(
+      d => d.debtorId === playerId && d.status === 'active' && d.remainingAmount > 0
+    );
+    if (idx !== -1) {
+      const [promoted] = state.pendingDebts.splice(idx, 1);
+      state.activeDebt = promoted;
+    }
+  }
+
+  private settleOutstandingDebt(state: GameState, playerId: UUID): void {
+    const player = state.players.find(p => p.id === playerId && !p.isBankrupt);
+    if (!player) return;
+
+    this.promoteNextDebtForPlayer(state, playerId);
+
+    while (player.money > 0) {
+      const debt = this.getActiveDebtForPlayer(state, playerId);
+      if (!debt) break;
+
+      const targetCreditor = debt.creditorId
+        ? state.players.find(p => p.id === debt.creditorId && !p.isBankrupt)
+        : null;
+      const destination: FinancialParty = targetCreditor
+        ? targetCreditor.id
+        : debt.toFreeParking
+          ? 'FREE_PARKING'
+          : 'BANK';
+
+      const payNow = Math.min(player.money, debt.remainingAmount);
+      if (payNow <= 0) break;
+
+      this.applyFinancialTransfer(state, {
+        from: player.id,
+        to: destination,
+        amount: payNow,
+        reason: 'debt_settlement',
+        description: `Settled ${formatMoney(payNow)} toward ${debt.reason}`,
+        propertyId: debt.propertyId,
+        allowDebt: false,
+      });
+
+      debt.paidAmount += payNow;
+      debt.remainingAmount = Math.max(0, debt.remainingAmount - payNow);
+      if (debt.remainingAmount === 0) {
+        debt.status = 'settled';
+        state.activeDebt = undefined;
+        this.moveEvents.push(`Cleared debt (${debt.reason})`);
+        this.promoteNextDebtForPlayer(state, playerId);
+      }
+    }
+  }
+
+  private autoBankruptIfNoAssets(state: GameState, playerId: UUID, creditorId: UUID | null): void {
+    const player = state.players.find(p => p.id === playerId);
+    if (!player || player.isBankrupt) return;
+
+    const totalOwed =
+      (state.activeDebt?.debtorId === playerId && state.activeDebt.status === 'active'
+        ? state.activeDebt.remainingAmount
+        : 0) +
+      (state.pendingDebts ?? [])
+        .filter(d => d.debtorId === playerId && d.status === 'active')
+        .reduce((sum, d) => sum + d.remainingAmount, 0);
+
+    if (
+      totalOwed > 0 &&
+      player.money <= 0 &&
+      player.properties.length === 0 &&
+      player.getOutOfJailFreeCards === 0
+    ) {
+      player.isBankrupt = true;
+      if (state.activeDebt?.debtorId === playerId) {
+        state.activeDebt.status = 'bankrupt';
+        state.activeDebt = undefined;
+      }
+      if (state.pendingDebts?.length) {
+        state.pendingDebts = state.pendingDebts.filter(d => d.debtorId !== playerId);
+      }
+      this.moveEvents.push(
+        `${player.name} bankrupt${creditorId ? ' (no remaining assets)' : ' to Bank'}`
+      );
       this.advanceAfterBankruptcy(state);
     }
+  }
+
+  private refreshPlayerNetWorth(state: GameState, player: Player): void {
+    if (player.isBankrupt) {
+      player.netWorth = 0;
+      return;
+    }
+    const equity = calculateNetWorth(player, state.board);
+    const activeOwed =
+      state.activeDebt?.debtorId === player.id && state.activeDebt.status === 'active'
+        ? state.activeDebt.remainingAmount
+        : 0;
+    const queuedOwed = (state.pendingDebts ?? [])
+      .filter(d => d.debtorId === player.id && d.status === 'active')
+      .reduce((sum, d) => sum + d.remainingAmount, 0);
+    player.netWorth = equity - activeOwed - queuedOwed;
+  }
+
+  private transferMoney(state: GameState, fromId: UUID, toId: UUID, amount: number): void {
+    this.applyFinancialTransfer(state, {
+      from: fromId,
+      to: toId,
+      amount,
+      reason: 'trade',
+      description: 'Direct transfer',
+      allowDebt: true,
+    });
   }
 
   /**
@@ -1312,12 +1940,14 @@ export class GameEngine {
 
     if (state.phase === GamePhaseEnum.GAME_OVER) return actions;
 
+    const inDebt = Boolean(this.getActiveDebtForPlayer(state, player.id));
+
     switch (state.phase) {
       case GamePhaseEnum.PLAYING:
-        if (!state.diceRoll) {
+        if (!state.diceRoll && !inDebt) {
           actions.push(PlayerActionEnum.ROLL_DICE);
         }
-        if (player.inJail) {
+        if (player.inJail && !inDebt) {
           if (player.getOutOfJailFreeCards > 0) {
             actions.push(PlayerActionEnum.USE_GET_OUT_OF_JAIL_FREE);
           }
@@ -1329,7 +1959,7 @@ export class GameEngine {
         const ownedProps = getPlayerProperties(state.board, player.id);
         for (const prop of ownedProps) {
           if (prop.type === PropertyType.STREET && !prop.isMortgaged) {
-            if (hasMonopoly(state.board, player.id, prop.group!) && prop.houses < 5) {
+            if (!inDebt && hasMonopoly(state.board, player.id, prop.group!) && prop.houses < 5) {
               actions.push(PlayerActionEnum.BUILD_HOUSE);
             }
             if (prop.houses > 0) {
@@ -1339,26 +1969,28 @@ export class GameEngine {
           if (!prop.isMortgaged && prop.houses === 0) {
             actions.push(PlayerActionEnum.MORTGAGE_PROPERTY);
           }
-          if (prop.isMortgaged) {
+          if (!inDebt && prop.isMortgaged) {
             actions.push(PlayerActionEnum.UNMORTGAGE_PROPERTY);
           }
         }
-        // Trading
+        // Trading (allowed during debt resolution to raise cash via asset-for-cash!)
         if (state.rulesConfig.allowTrading && (!player.inJail || state.rulesConfig.allowTradingWhileInJail)) {
           actions.push(PlayerActionEnum.PROPOSE_TRADE);
         }
-        if (state.diceRoll) {
+        if (state.diceRoll && !inDebt) {
           actions.push(PlayerActionEnum.END_TURN);
         }
         actions.push(PlayerActionEnum.DECLARE_BANKRUPTCY);
         break;
 
       case GamePhaseEnum.TURN_END:
-        actions.push(PlayerActionEnum.END_TURN);
-        actions.push(PlayerActionEnum.BUILD_HOUSE);
+        if (!inDebt) {
+          actions.push(PlayerActionEnum.END_TURN);
+          actions.push(PlayerActionEnum.BUILD_HOUSE);
+          actions.push(PlayerActionEnum.UNMORTGAGE_PROPERTY);
+        }
         actions.push(PlayerActionEnum.SELL_HOUSE);
         actions.push(PlayerActionEnum.MORTGAGE_PROPERTY);
-        actions.push(PlayerActionEnum.UNMORTGAGE_PROPERTY);
         if (state.rulesConfig.allowTrading && (!player.inJail || state.rulesConfig.allowTradingWhileInJail)) {
           actions.push(PlayerActionEnum.PROPOSE_TRADE);
         }
@@ -1386,6 +2018,12 @@ export class GameEngine {
           if (player.money >= state.rulesConfig.bailAmount) {
             actions.push(PlayerActionEnum.PAY_JAIL_BAIL);
           }
+          actions.push(PlayerActionEnum.SELL_HOUSE);
+          actions.push(PlayerActionEnum.MORTGAGE_PROPERTY);
+          if (state.rulesConfig.allowTrading && state.rulesConfig.allowTradingWhileInJail) {
+            actions.push(PlayerActionEnum.PROPOSE_TRADE);
+          }
+          actions.push(PlayerActionEnum.DECLARE_BANKRUPTCY);
         }
         break;
     }

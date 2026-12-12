@@ -343,7 +343,7 @@
   font-weight: 700;
 }
 
-/* Smooth Non-Blocking Board Notification Pill */
+/* Smooth Dismissible Board Notification Pill */
 .board-event-toast {
   position: absolute;
   top: 10px;
@@ -352,17 +352,21 @@
   margin: 0 auto;
   width: fit-content;
   max-width: 86%;
-  padding: 6px 14px;
+  padding: 6px 12px 6px 14px;
   border-radius: 999px;
   font-family: 'Plus Jakarta Sans', sans-serif;
   font-size: 0.72rem;
   font-weight: 800;
   color: #ffffff;
-  background: rgba(15, 23, 42, 0.9);
+  background: rgba(15, 23, 42, 0.92);
   border: 2px solid #f59e0b;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
   z-index: 35;
-  pointer-events: none;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;

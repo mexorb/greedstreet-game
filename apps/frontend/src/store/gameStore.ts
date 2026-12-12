@@ -94,6 +94,7 @@ interface GameStore {
   aiTradeStatusMsg: string | null;
   activeRoomCode: string | null;
   diceRolling: boolean;
+  isMovePending: boolean;
   lastDiceRoll: { die1: number; die2: number; total: number } | null;
 
   // Local Game Lifecycle
@@ -195,13 +196,19 @@ function getAISpeedConfig(): { turnMult: number; auctionMs: number; tradeMs: num
 
 function getPossibleActions(state: GameState, player: Player): string[] {
   const actions: string[] = [];
+  const inDebt = Boolean(
+    state.activeDebt &&
+      state.activeDebt.debtorId === player.id &&
+      state.activeDebt.status === 'active' &&
+      state.activeDebt.remainingAmount > 0
+  );
 
   switch (state.phase) {
     case GamePhase.PLAYING:
-      if (!state.diceRoll) {
+      if (!state.diceRoll && !inDebt) {
         actions.push('rollDice');
       }
-      if (player.inJail) {
+      if (player.inJail && !inDebt) {
         if (player.getOutOfJailFreeCards > 0) actions.push('useGOOJF');
         if (player.money >= state.rulesConfig.bailAmount) actions.push('payBail');
       }
@@ -209,12 +216,14 @@ function getPossibleActions(state: GameState, player: Player): string[] {
       if (state.rulesConfig.allowTrading && (!player.inJail || state.rulesConfig.allowTradingWhileInJail)) {
         actions.push('proposeTrade');
       }
-      if (state.diceRoll) {
+      if (state.diceRoll && !inDebt) {
         actions.push('endTurn');
       }
       break;
     case GamePhase.TURN_END:
-      actions.push('endTurn');
+      if (!inDebt) {
+        actions.push('endTurn');
+      }
       actions.push('manageProperties');
       if (state.rulesConfig.allowTrading && (!player.inJail || state.rulesConfig.allowTradingWhileInJail)) {
         actions.push('proposeTrade');
@@ -232,6 +241,9 @@ function getPossibleActions(state: GameState, player: Player): string[] {
       if (player.getOutOfJailFreeCards > 0) actions.push('useGOOJF');
       if (player.money >= state.rulesConfig.bailAmount) actions.push('payBail');
       actions.push('manageProperties');
+      if (state.rulesConfig.allowTrading && (!player.inJail || state.rulesConfig.allowTradingWhileInJail)) {
+        actions.push('proposeTrade');
+      }
       break;
   }
 
@@ -442,20 +454,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         if (bidDecision.action === 'bid') {
           await get().auctionBid(latestAuction.id, bidDecision.amount, chosenAI.id);
         } else {
-          const nextPassed = [...latestPassed, chosenAI.id];
-          set({ auctionPassedPlayerIds: nextPassed });
-          const remaining = latestState.players.filter(
-            (p) =>
-              !p.isBankrupt &&
-              p.id !== latestAuction.currentBidderId &&
-              !nextPassed.includes(p.id) &&
-              latestAuction.bidders.includes(p.id)
-          );
-          if (remaining.length === 0) {
-            await get().passAuction(true);
-          } else {
-            scheduleAIIfNeeded();
-          }
+          await get().passAuction(false, chosenAI.id);
         }
       }, randomDelay);
       return;
@@ -554,6 +553,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     aiTradeStatusMsg: null,
     activeRoomCode: null,
     diceRolling: false,
+    isMovePending: false,
     lastDiceRoll: null,
 
     setActiveRoomCode: (code: string | null) => set({ activeRoomCode: code }),
@@ -561,6 +561,26 @@ export const useGameStore = create<GameStore>((set, get) => {
     applyRemoteGameState: (remoteState: GameState) => {
       const localState = get().gameState;
       if (localState && localState.id === remoteState.id) {
+        const localVer = localState.stateVersion;
+        const remoteVer = remoteState.stateVersion;
+        // Strictly reject older monotonic versions
+        if (typeof remoteVer === 'number' && typeof localVer === 'number') {
+          if (remoteVer < localVer) return;
+          if (
+            remoteVer === localVer &&
+            remoteState.phase === localState.phase &&
+            (remoteState.moveLog?.length ?? 0) <= (localState.moveLog?.length ?? 0) &&
+            (remoteState.activeAuction?.currentBid ?? 0) <= (localState.activeAuction?.currentBid ?? 0) &&
+            Boolean(remoteState.activeAuction?.isOpenBidding) ===
+              Boolean(localState.activeAuction?.isOpenBidding) &&
+            (remoteState.activeAuction?.passedPlayerIds?.length ?? 0) <=
+              (localState.activeAuction?.passedPlayerIds?.length ?? 0) &&
+            Boolean(remoteState.activeAuction) === Boolean(localState.activeAuction) &&
+            Boolean(remoteState.activeTrade) === Boolean(localState.activeTrade)
+          ) {
+            return;
+          }
+        }
         if (remoteState.turn < localState.turn) return;
         const localAuction = localState.activeAuction;
         const remoteAuction = remoteState.activeAuction;
@@ -573,6 +593,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           return;
         }
         if (
+          typeof remoteVer !== 'number' &&
           remoteState.turn === localState.turn &&
           (remoteState.moveLog?.length ?? 0) < (localState.moveLog?.length ?? 0) &&
           !(remoteAuction?.isOpenBidding && !localAuction?.isOpenBidding)
@@ -669,15 +690,31 @@ export const useGameStore = create<GameStore>((set, get) => {
         auctionPassedPlayerIds: [],
         aiTradeStatusMsg: null,
         diceRolling: false,
+        isMovePending: false,
         lastDiceRoll: null,
       });
     },
 
     makeMove: async (move) => {
-      const { engine } = get();
+      const { engine, isMovePending } = get();
       if (!engine) throw new Error('Game not initialized');
+      if (isMovePending) return;
+      set({ isMovePending: true });
       try {
-        engine.applyMove(move);
+        const curState = engine.getState() as GameState;
+        const rawData =
+          move.data && typeof move.data === 'object' ? (move.data as Record<string, unknown>) : {};
+        const enrichedMove = {
+          ...move,
+          data: {
+            ...rawData,
+            idempotencyKey:
+              typeof rawData.idempotencyKey === 'string'
+                ? rawData.idempotencyKey
+                : `${move.action}:${move.playerId}:${curState.stateVersion ?? 0}`,
+          },
+        };
+        engine.applyMove(enrichedMove);
         syncFromEngine(engine);
       } catch (err: any) {
         const state = engine.getState() as GameState;
@@ -685,16 +722,24 @@ export const useGameStore = create<GameStore>((set, get) => {
         // Never leave an AI turn frozen if a move is rejected
         if (actor?.isAI && move.action !== PlayerAction.DECLARE_BANKRUPTCY) {
           try {
-            if (state.phase === GamePhase.AUCTION) {
+            if (state.phase === GamePhase.AUCTION && state.activeAuction) {
+              set({ isMovePending: false });
               await get().passAuction(true, actor.id);
               return;
             }
             if (state.phase === GamePhase.TRADING && state.activeTrade) {
+              set({ isMovePending: false });
               await get().rejectTrade(state.activeTrade.id, actor.id);
               return;
             }
-            const fallbackAction =
-              actor.money < 0 ? PlayerAction.DECLARE_BANKRUPTCY : PlayerAction.END_TURN;
+            const hasDebt = Boolean(
+              state.activeDebt?.debtorId === actor.id &&
+                state.activeDebt.status === 'active' &&
+                state.activeDebt.remainingAmount > 0
+            );
+            const fallbackAction = hasDebt
+              ? PlayerAction.DECLARE_BANKRUPTCY
+              : PlayerAction.END_TURN;
             engine.applyMove({
               playerId: actor.id,
               turn: state.turn,
@@ -725,12 +770,14 @@ export const useGameStore = create<GameStore>((set, get) => {
           diceRolling: false,
           connectionError: err?.message || 'Invalid move',
         });
+      } finally {
+        set({ isMovePending: false });
       }
     },
 
     rollDice: async () => {
-      const { currentPlayerId, gameState, engine, diceRolling, makeMove } = get();
-      if (!currentPlayerId || !gameState || diceRolling || engine?.getState().diceRoll) return;
+      const { currentPlayerId, gameState, engine, diceRolling, isMovePending, makeMove } = get();
+      if (!currentPlayerId || !gameState || diceRolling || isMovePending || engine?.getState().diceRoll) return;
       clearDiceRollTimer();
       set({ diceRolling: true });
       const move = createRollDiceMove(currentPlayerId);
@@ -743,8 +790,8 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
 
     buyProperty: async (propertyId: UUID) => {
-      const { currentPlayerId, gameState, makeMove } = get();
-      if (!currentPlayerId || !gameState) return;
+      const { currentPlayerId, gameState, isMovePending, makeMove } = get();
+      if (!currentPlayerId || !gameState || isMovePending) return;
       await makeMove({
         playerId: currentPlayerId,
         turn: gameState.turn,
@@ -755,97 +802,39 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
 
     startOpenAuction: () => {
-      const { engine } = get();
-      if (!engine) return;
+      const { engine, currentPlayerId, gameState, isMovePending, makeMove } = get();
+      if (!engine || !currentPlayerId || !gameState || isMovePending) return;
       const state = engine.getState() as GameState;
       if (state.phase !== GamePhase.AUCTION || !state.activeAuction) return;
-      const nextState: GameState = structuredClone(state);
-      // Include all non-bankrupt players (even the player who declined to buy at printed price!)
-      nextState.activeAuction!.isOpenBidding = true;
-      nextState.activeAuction!.passedPlayerIds = [];
-      nextState.activeAuction!.bidders = nextState.players
-        .filter((p) => !p.isBankrupt)
-        .map((p) => p.id);
-      const updatedEngine = new GameEngine(nextState);
-      set({ auctionOpenBidding: true, auctionPassedPlayerIds: [] });
-      syncFromEngine(updatedEngine);
+      set({ auctionOpenBidding: true, auctionPassedPlayerIds: [], minimizedAuctionKey: null });
+      void makeMove({
+        playerId: currentPlayerId,
+        turn: state.turn,
+        phase: GamePhase.AUCTION,
+        action: PlayerAction.START_AUCTION,
+        data: { auctionId: state.activeAuction.id },
+      });
     },
 
     passAuction: async (forceFinalize = false, passerId?: UUID) => {
-      const { engine, currentPlayerId, auctionOpenBidding, auctionPassedPlayerIds } = get();
-      if (!engine) return;
+      const { engine, currentPlayerId, isMovePending, makeMove } = get();
+      if (!engine || isMovePending) return;
       const currentState = engine.getState() as GameState;
       if (currentState.phase !== GamePhase.AUCTION || !currentState.activeAuction) return;
 
-      // If in the middle of open bidding and one bidder passes -> persist pass on activeAuction so reopening cannot re-bid
-      if (!forceFinalize && (auctionOpenBidding || currentState.activeAuction.isOpenBidding)) {
-        const pid = passerId || currentPlayerId;
-        if (pid && currentState.activeAuction.currentBidderId === pid) {
-          return;
-        }
-        const existingPassed = currentState.activeAuction.passedPlayerIds ?? [];
-        const nextPassed = pid
-          ? Array.from(new Set([...auctionPassedPlayerIds, ...existingPassed, pid]))
-          : Array.from(new Set([...auctionPassedPlayerIds, ...existingPassed]));
-        const nextState: GameState = structuredClone(currentState);
-        nextState.activeAuction!.passedPlayerIds = nextPassed;
-        set({ auctionPassedPlayerIds: nextPassed });
-        const remaining = nextState.players.filter(
-          (p) =>
-            !p.isBankrupt &&
-            p.id !== nextState.activeAuction!.currentBidderId &&
-            !nextPassed.includes(p.id) &&
-            nextState.activeAuction!.bidders.includes(p.id)
-        );
-        if (remaining.length > 0) {
-          const updatedEngine = new GameEngine(nextState);
-          syncFromEngine(updatedEngine);
-          return;
-        }
-      }
+      const actorId = passerId || currentPlayerId;
+      if (!actorId) return;
 
-      const auction = currentState.activeAuction;
-      const nextState: GameState = structuredClone(currentState);
-      const prop = nextState.board.find((p) => p.id === auction.propertyId);
-      let awardedWinner: Player | null = null;
-      if (auction.currentBidderId && auction.currentBid > 0) {
-        const winner = nextState.players.find((p) => p.id === auction.currentBidderId);
-        if (winner && prop && winner.money >= auction.currentBid) {
-          winner.money -= auction.currentBid;
-          prop.ownerId = winner.id;
-          winner.properties.push(prop.id);
-          awardedWinner = winner;
-        }
-      }
-      nextState.lastAuctionResult = {
-        id: generateUUID(),
-        propertyId: auction.propertyId,
-        propertyName: prop?.name ?? 'Property',
-        winnerId: awardedWinner?.id ?? null,
-        winnerName: awardedWinner?.name ?? null,
-        amount: awardedWinner ? auction.currentBid : 0,
-        timestamp: Date.now(),
-      };
-      nextState.moveLog.push({
-        id: generateUUID(),
-        playerId: awardedWinner?.id ?? currentState.players[currentState.currentPlayerIndex]?.id ?? 'bank',
-        turn: nextState.turn,
+      await makeMove({
+        playerId: actorId,
+        turn: currentState.turn,
         phase: GamePhase.AUCTION,
-        action: PlayerAction.AUCTION_BID,
-        timestamp: Date.now(),
+        action: PlayerAction.PASS_AUCTION,
         data: {
-          propertyId: auction.propertyId,
-          summary: awardedWinner
-            ? `Won Live Auction for ${prop?.name ?? 'property'} at $${auction.currentBid}`
-            : `No bids on ${prop?.name ?? 'property'} — remains unowned`,
+          forceFinalize,
+          auctionId: currentState.activeAuction.id,
         },
       });
-      nextState.phase = GamePhase.PLAYING;
-      nextState.activeAuction = undefined;
-
-      set({ auctionOpenBidding: false, auctionPassedPlayerIds: [] });
-      const updatedEngine = new GameEngine(nextState);
-      syncFromEngine(updatedEngine);
     },
 
     auctionBid: async (auctionId: UUID, amount: number, bidderId?: UUID) => {
@@ -1004,7 +993,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!engine) return;
       const state = engine.getState() as GameState;
       const rentEv = state.lastRentEvent;
-      if (!rentEv || rentEv.collected || rentEv.expired) return;
+      if (!rentEv || rentEv.acknowledged || rentEv.expired) return;
       if (rentId && rentEv.id !== rentId) return;
       const owner = state.players.find((p) => p.id === rentEv.ownerId);
       if (!owner || owner.isBankrupt) return;
@@ -1030,7 +1019,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (!engine) return;
       const state = engine.getState() as GameState;
       const rentEv = state.lastRentEvent;
-      if (!rentEv || rentEv.collected || rentEv.expired) return;
+      if (!rentEv || rentEv.acknowledged || rentEv.expired) return;
       if (rentId && rentEv.id !== rentId) return;
       await makeMove({
         playerId: rentEv.ownerId,
@@ -1086,6 +1075,14 @@ export const useGameStore = create<GameStore>((set, get) => {
       target.properties = [];
       target.money = 0;
       target.getOutOfJailFreeCards = 0;
+      if (nextState.activeDebt?.debtorId === targetId) {
+        nextState.activeDebt.status = 'bankrupt';
+        nextState.activeDebt = undefined;
+      }
+      if (nextState.pendingDebts?.length) {
+        nextState.pendingDebts = nextState.pendingDebts.filter((d) => d.debtorId !== targetId);
+      }
+      nextState.stateVersion = (nextState.stateVersion ?? 0) + 1;
 
       // Clean up any active auction or trade involving the newly bankrupt player
       if (nextState.phase === GamePhase.AUCTION && nextState.activeAuction) {

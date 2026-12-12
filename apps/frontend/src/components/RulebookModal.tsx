@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   X,
@@ -14,11 +14,18 @@ import {
   Scale,
   Coins,
 } from 'lucide-react';
-import { STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS } from '@monopoly/shared';
+import {
+  DEFAULT_RULES_CONFIG,
+  STANDARD_CHANCE_CARDS,
+  STANDARD_COMMUNITY_CHEST_CARDS,
+  formatMoney,
+  type RulesConfig,
+} from '@monopoly/shared';
 
 interface RulebookModalProps {
   open: boolean;
   onClose: () => void;
+  rulesConfig?: Partial<RulesConfig>;
 }
 
 interface RuleSection {
@@ -31,124 +38,139 @@ interface RuleSection {
   table?: { headers: string[]; rows: string[][] };
 }
 
-const RULE_SECTIONS: RuleSection[] = [
-  {
-    id: 'setup',
-    icon: Coins,
-    color: 'from-amber-400 to-orange-500',
-    title: '1. Game Setup & Financial Constants',
-    keywords: 'setup start cash 1500 go 200 bank 32 houses 12 hotels decks 16',
-    points: [
-      'Every player begins on GO with $1,500; all properties start unowned.',
-      'The Bank holds 32 Houses and 12 Hotels (never exceeded), plus separate shuffled 16-card Chance and Community Chest decks.',
-      'Play proceeds clockwise; bankrupt or eliminated players cannot take further turns.',
-    ],
-    table: {
-      headers: ['Rule Item', 'Official Default Value'],
-      rows: [
-        ['Starting Cash', '$1,500 per player'],
-        ['GO Salary (Land or Pass Forward)', '+$200 (never for Jail or backward move)'],
-        ['Income Tax (Flat Official)', '$200 to Bank'],
-        ['Luxury Tax', '$100 to Bank'],
-        ['Jail Release Fee', '$100 Instant Bail ($50 Classic option) to Bank'],
-        ['Building Pool Limits', '32 Houses / 12 Hotels max'],
-        ['Sell Houses / Hotels Refund', '50% of printed building cost'],
-        ['Unmortgage Cost', 'Mortgage principal + 10% interest'],
+function buildRuleSections(cfg: RulesConfig): RuleSection[] {
+  const interestPct = Math.round(cfg.mortgageInterestRate * 100);
+  const sellPct = cfg.sellHousesAtHalfPrice ? '50%' : '100%';
+  return [
+    {
+      id: 'setup',
+      icon: Coins,
+      color: 'from-amber-400 to-orange-500',
+      title: '1. Game Setup & Financial Constants',
+      keywords: 'setup start cash 1500 go 200 bank 32 houses 12 hotels decks 16 ledger',
+      points: [
+        `Every player starts on GO with ${formatMoney(cfg.startingMoney)}; all properties begin unowned.`,
+        `The Bank holds ${cfg.maxHouses} Houses and ${cfg.maxHotels} Hotels, plus shuffled 16-card Chance and Community Chest decks.`,
+        'All cash transfers (rent, purchases, taxes, cards, building, mortgages, trades) execute atomically through a validated ledger; player cash never drops below $0.',
+      ],
+      table: {
+        headers: ['Rule Item', 'Active Match Setting'],
+        rows: [
+          ['Starting Cash', `${formatMoney(cfg.startingMoney)} per player`],
+          ['GO Salary (Forward Pass / Land)', `+${formatMoney(cfg.goSalary)} (never for Jail or backward move)`],
+          ['Income Tax', cfg.incomeTaxMode === 'classic10Percent' ? `Up to ${formatMoney(cfg.incomeTaxAmount)} (10% net worth)` : `${formatMoney(cfg.incomeTaxAmount)} flat`],
+          ['Luxury Tax', `${formatMoney(cfg.luxuryTaxAmount)}`],
+          ['Tax Destination', cfg.freeParkingCollectsTaxes ? 'Free Parking Jackpot Pot' : 'Bank'],
+          ['Jail Release Bail', `${formatMoney(cfg.bailAmount)}`],
+          ['Building Supply Pool', `${cfg.maxHouses} Houses / ${cfg.maxHotels} Hotels max`],
+          ['Sell Buildings Refund', `${sellPct} of printed building cost`],
+          ['Unmortgage / Mortgage Trade Fee', `Principal + ${interestPct}% interest`],
+        ],
+      },
+    },
+    {
+      id: 'dice',
+      icon: Dice5,
+      color: 'from-sky-400 to-blue-600',
+      title: '2. Turn, Dice, Doubles & GO Movement',
+      keywords: 'dice roll doubles 3 consecutive go 200 forward backward jail extra turn',
+      points: [
+        'Roll two 6-sided dice and move clockwise by the total; resolve the destination immediately.',
+        'Doubles Rule: Rolling doubles awards one bonus roll after resolving your landing action.',
+        'Rolling three consecutive doubles in one turn sends you directly to Jail without moving or collecting GO salary.',
+        'Leaving Jail by rolling doubles moves you by the rolled total and ends your roll sequence (does NOT grant an extra roll).',
+        `GO Salary (+${formatMoney(cfg.goSalary)}) triggers once per forward crossing, never when sent to Jail or moving backward.`,
       ],
     },
-  },
-  {
-    id: 'dice',
-    icon: Dice5,
-    color: 'from-sky-400 to-blue-600',
-    title: '2. Turn, Dice & GO Movement',
-    keywords: 'dice roll doubles 3 consecutive go 200 forward backward jail',
-    points: [
-      'Roll two 6-sided dice and move clockwise by the total; resolve the destination immediately.',
-      'Rolling doubles grants an extra roll after resolving the space. Three consecutive doubles in one turn send you directly to Jail without moving or collecting GO.',
-      'Leaving Jail by rolling doubles moves you by the rolled total but does NOT grant an extra roll.',
-      'Collecting $200 GO salary applies once per qualifying forward crossing (including forward Chance/Chest movement), never for moving backward or going directly to Jail.',
-    ],
-  },
-  {
-    id: 'rent',
-    icon: Landmark,
-    color: 'from-emerald-400 to-green-600',
-    title: '3. Buying, Auctions & Property Rent',
-    keywords: 'buy auction rent street railroad 25 50 100 200 utility 4x 10x mortgaged',
-    points: [
-      'When landing on an unowned property, buy it at printed price or decline — declined properties go to an immediate Bank auction where all active players (including you) may bid.',
-      'Streets: Base rent normally; 2× base rent when you own the complete color group with no buildings; printed house/hotel rent once built.',
-      'Railroads: $25 (1 owned), $50 (2), $100 (3), $200 (4). Utilities: 4× dice total (1 owned) or 10× dice total (both owned).',
-      'Chance cards to Nearest Railroad charge 2× normal rent; Nearest Utility charges 10× a fresh roll.',
-      'No rent is collected on mortgaged properties. Players in Jail may still collect rent.',
-    ],
-    table: {
-      headers: ['Asset Type', 'Condition', 'Rent / Example'],
-      rows: [
-        ['Street', 'Unimproved (Partial Set)', 'Printed base rent (e.g. $50)'],
-        ['Street', 'Unimproved (Full Color Set)', '2× base rent (e.g. $100)'],
-        ['Street', '1–4 Houses / Hotel', 'Printed tier (e.g. $200–$2,000)'],
-        ['Railroad', '1 / 2 / 3 / 4 Owned', '$25 / $50 / $100 / $200'],
-        ['Utility', '1 Owned / Both Owned', '4× dice (roll 7 → $28) / 10× dice ($70)'],
+    {
+      id: 'rent',
+      icon: Landmark,
+      color: 'from-emerald-400 to-green-600',
+      title: '3. Buying, Auctions & Immediate Rent Settlement',
+      keywords: 'buy auction rent immediate human ai street railroad 25 50 100 200 utility 4x 10x mortgaged',
+      points: [
+        cfg.auctionOnDecline
+          ? 'When landing on an unowned property, buy at printed price or decline to open a Live Auction where all active players may bid.'
+          : 'Auction on Decline is disabled in this match; declined properties remain unowned.',
+        'Immediate Rent Settlement: Whenever a player lands on another player’s unmortgaged property, rent is debited from the visitor and credited to the owner immediately (same for Human and AI owners).',
+        'Streets: Base rent normally; 2× base rent with a complete unbuilt color set; printed house/hotel rent once improved.',
+        'Railroads: $25 (1), $50 (2), $100 (3), $200 (4). Utilities: 4× dice total (1) or 10× dice total (both). Chance cards use 2× Railroad and 10× Utility multipliers.',
+        'Mortgaged properties collect $0 rent. Owners in Jail still collect rent immediately.',
+      ],
+      table: {
+        headers: ['Asset Type', 'Condition', 'Rent / Example'],
+        rows: [
+          ['Street', 'Unimproved (Partial Set)', 'Printed base rent (e.g. $50)'],
+          ['Street', 'Unimproved (Full Color Set)', '2× base rent (e.g. $100)'],
+          ['Street', '1–4 Houses / Hotel', 'Printed tier (e.g. $200–$2,000)'],
+          ['Railroad', '1 / 2 / 3 / 4 Owned', '$25 / $50 / $100 / $200'],
+          ['Utility', '1 Owned / Both Owned', '4× dice / 10× dice'],
+        ],
+      },
+    },
+    {
+      id: 'building',
+      icon: Home,
+      color: 'from-teal-400 to-emerald-600',
+      title: '4. Building, Selling & Mortgages',
+      keywords: 'build even evenly hotel 4 houses sell 50% mortgage unmortgage 10% interest',
+      points: [
+        'Complete unmortgaged color-group ownership is required before building houses or hotels.',
+        cfg.mustBuildEvenly
+          ? 'Even Building Enforced: houses must be added and sold evenly across all properties in the color group.'
+          : 'Uneven Building Enabled: houses may be built on individual properties in your monopoly.',
+        `Hotels convert ${cfg.housesPerHotel} houses back to the Bank pool (max ${cfg.maxHouses} Houses / ${cfg.maxHotels} Hotels).`,
+        'All buildings in a color group must be sold before mortgaging or trading any property in that group.',
+        `Unmortgaging or acquiring a mortgaged deed in trade/bankruptcy charges ${interestPct}% interest (rounded up).`,
       ],
     },
-  },
-  {
-    id: 'building',
-    icon: Home,
-    color: 'from-teal-400 to-emerald-600',
-    title: '4. Building, Selling & Mortgages',
-    keywords: 'build even evenly hotel 4 houses sell 50% mortgage unmortgage 10% interest',
-    points: [
-      'You must own every property in a color group with zero mortgaged deeds before building.',
-      'Build & sell evenly: a property cannot get a 2nd house until all others in that group have 1, and so on up to 4 houses → 1 Hotel (returning 4 houses to the Bank).',
-      'Physical supply: maximum 32 Houses and 12 Hotels in the Bank. Breaking a Hotel down into 4 Houses requires 4 Houses available in the Bank.',
-      'All buildings in a color group must be sold at 50% cost before any property in that group can be mortgaged.',
-      'Unmortgaging costs the mortgage principal + 10% interest (rounded up).',
-    ],
-  },
-  {
-    id: 'jail',
-    icon: ShieldAlert,
-    color: 'from-rose-400 to-red-600',
-    title: '5. Jail Mechanics',
-    keywords: 'jail visiting bail 50 doubles 3 attempts get out of jail free',
-    points: [
-      'You enter Jail by landing on Go To Jail, drawing a Go To Jail card, or rolling 3 consecutive doubles. "Just Visiting" has no penalty.',
-      '3 ways to leave Jail: (1) Pay $100 instant bail right beside Roll Dice (or $50 Classic in House Rules), (2) Use a Get Out of Jail Free card, or (3) Attempt to roll doubles (up to 3 turns).',
-      'If you fail to roll doubles on your 3rd turn in Jail, you pay bail and move forward by that 3rd roll.',
-      'While in Jail, you may still collect rent, trade, buy/sell buildings, mortgage/unmortgage, and bid in auctions.',
-    ],
-  },
-  {
-    id: 'trading-bankruptcy',
-    icon: ArrowLeftRight,
-    color: 'from-violet-400 to-purple-600',
-    title: '6. Trading, Raising Money & Bankruptcy',
-    keywords: 'trade cash properties jail card raising money debt bankruptcy creditor bank',
-    points: [
-      'Players may trade properties, cash, and Get Out of Jail Free cards between turns (no loans or IOUs).',
-      'Properties in a color group with buildings cannot be traded until all buildings in that group are sold.',
-      'Raising Money: before declaring bankruptcy on a debt, sell houses/hotels (50%), mortgage unimproved deeds, or trade.',
-      'Bankruptcy to Another Player: remaining cash, deeds (preserving mortgage state), and Get Out of Jail Free cards transfer to the creditor.',
-      'Bankruptcy to the Bank: buildings return to Bank supply, deeds return unmortgaged/unowned, and Jail Free cards return to the deck. Last solvent player wins!',
-    ],
-  },
-  {
-    id: 'official-vs-house',
-    icon: Scale,
-    color: 'from-indigo-400 to-cyan-600',
-    title: '7. Official Rules vs Optional House Rules',
-    keywords: 'official house rules free parking jackpot auction decline income tax flat 10%',
-    points: [
-      'Official Rules (Enabled by Default): $1,500 starting cash, Free Parking awards $0 (no jackpot/taxes), unbought properties go to auction when declined, and Income Tax is $200 flat.',
-      'Optional House Rules (Disabled by Default, configurable in Match Setup): Free Parking Jackpot pot, Taxes routed to Free Parking, Classic 10% Net Worth Income Tax, or skipping auctions.',
-    ],
-  },
-];
+    {
+      id: 'jail',
+      icon: ShieldAlert,
+      color: 'from-rose-400 to-red-600',
+      title: '5. Jail Mechanics',
+      keywords: 'jail visiting bail doubles 3 attempts get out of jail free',
+      points: [
+        'Enter Jail via Space 30 (Go To Jail), a Go To Jail card, or 3 consecutive doubles. "Just Visiting" carries zero penalty.',
+        `Leave Jail by: (1) Paying ${formatMoney(cfg.bailAmount)} bail, (2) Using a Get Out of Jail Free card, or (3) ${cfg.doubleRollGetsOutOfJail ? `Rolling doubles (up to ${cfg.maxJailTurns} turns)` : `Waiting out / paying bail (${cfg.maxJailTurns} turns max)`}.`,
+        `After ${cfg.maxJailTurns} failed turns in Jail, you must pay ${formatMoney(cfg.bailAmount)} (raising funds if short) or use a card and move by that roll.`,
+        'While in Jail, you may collect rent, trade, build/sell buildings, mortgage, and participate in auctions.',
+      ],
+    },
+    {
+      id: 'trading-bankruptcy',
+      icon: ArrowLeftRight,
+      color: 'from-violet-400 to-purple-600',
+      title: '6. Debt Resolution, Trading & Bankruptcy',
+      keywords: 'trade cash properties debt resolution raising money bankruptcy creditor bank ai',
+      points: [
+        'Explicit Debt Resolution: If you cannot pay full rent, tax, or card penalties in cash, your cash becomes $0 and an active Debt Obligation tracks what you owe.',
+        'While in debt, you cannot roll, end turn, buy deeds, or spend cash—but you CAN sell buildings, mortgage unbuilt deeds, and trade assets for cash with Human or AI players to clear the debt.',
+        'Any cash raised while in debt automatically pays down your Debt Obligation until cleared.',
+        'Trading allows cash, unbuilt properties, and Get Out of Jail Free cards (no IOUs; mortgaged deeds trigger a 10% Bank transfer fee). AI opponents evaluate value dynamically and may accept, counter, or decline.',
+        'Bankruptcy: If debt cannot be settled, declaring bankruptcy transfers remaining cash, liquidated building refunds, deeds, and cards to the creditor (or returns unmortgaged deeds to the Bank). Last solvent player wins!',
+      ],
+    },
+    {
+      id: 'official-vs-house',
+      icon: Scale,
+      color: 'from-indigo-400 to-cyan-600',
+      title: '7. Standard Defaults vs Optional House Rules',
+      keywords: 'official house rules free parking jackpot auction decline income tax flat 10%',
+      points: [
+        'Standard Defaults: $1,500 starting cash, $200 GO salary, $100 Jail bail, $200 flat Income Tax, $100 Luxury Tax, Free Parking $0 (disabled), Live Auction on Decline enabled, Even Building enabled.',
+        'House Rules (customizable per match): Free Parking Jackpot pot, Taxes routed to Free Parking, Classic 10% Net Worth Income Tax, No Auctions, and Bail/Turn variations.',
+      ],
+    },
+  ];
+}
 
-export const RulebookModal: React.FC<RulebookModalProps> = ({ open, onClose }) => {
+export const RulebookModal: React.FC<RulebookModalProps> = ({ open, onClose, rulesConfig }) => {
+  const effectiveConfig = useMemo<RulesConfig>(
+    () => ({ ...DEFAULT_RULES_CONFIG, ...rulesConfig }),
+    [rulesConfig]
+  );
+  const ruleSections = useMemo(() => buildRuleSections(effectiveConfig), [effectiveConfig]);
   const [search, setSearch] = useState('');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({
     setup: true,
@@ -156,22 +178,31 @@ export const RulebookModal: React.FC<RulebookModalProps> = ({ open, onClose }) =
     rent: false,
     building: false,
     jail: false,
-    'trading-bankruptcy': false,
+    'trading-bankruptcy': true,
     'official-vs-house': false,
     cards: false,
   });
 
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   const q = search.trim().toLowerCase();
 
   const filteredSections = useMemo(() => {
-    if (!q) return RULE_SECTIONS;
-    return RULE_SECTIONS.filter(
+    if (!q) return ruleSections;
+    return ruleSections.filter(
       (s) =>
         s.title.toLowerCase().includes(q) ||
         s.keywords.toLowerCase().includes(q) ||
         s.points.some((p) => p.toLowerCase().includes(q))
     );
-  }, [q]);
+  }, [q, ruleSections]);
 
   const filteredChance = useMemo(
     () =>
@@ -248,7 +279,7 @@ export const RulebookModal: React.FC<RulebookModalProps> = ({ open, onClose }) =
 
             {/* Table of Contents */}
             <div className="flex flex-wrap gap-1.5">
-              {RULE_SECTIONS.map((s) => (
+              {ruleSections.map((s) => (
                 <button
                   key={s.id}
                   type="button"

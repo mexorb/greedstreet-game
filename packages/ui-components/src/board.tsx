@@ -137,6 +137,7 @@ interface BoardProps {
   inspectPropertyLabel?: string;
   isMyTurn?: boolean;
   boardNotification?: { id: string; text: string; tone: 'chance' | 'chest' | 'tax' } | null;
+  onDismissNotification?: () => void;
   activeRentAlert?: {
     id: string;
     propertyId: UUID;
@@ -582,6 +583,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
   inspectPropertyLabel = 'VIEW DEED',
   isMyTurn = true,
   boardNotification = null,
+  onDismissNotification,
   activeRentAlert = null,
   canCollectRent = true,
   onDismissRentAlert,
@@ -831,10 +833,24 @@ export const Board: React.FC<BoardProps> = React.memo(({
             </div>
           </button>
 
-          {/* Non-Blocking Event Notification Pill for All Players */}
+          {/* Dismissible Event Notification Pill Above GREEDSTREET Logo */}
           {boardNotification && (
-            <div key={boardNotification.id} className={`board-event-toast is-${boardNotification.tone}`}>
-              <span>{boardNotification.text}</span>
+            <div
+              key={boardNotification.id}
+              className={`board-event-toast is-${boardNotification.tone}`}
+              role="status"
+            >
+              <span className="truncate">{boardNotification.text}</span>
+              {onDismissNotification && (
+                <button
+                  type="button"
+                  onClick={onDismissNotification}
+                  className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/20 hover:bg-white/35 text-white text-[10px] font-black leading-none shrink-0"
+                  aria-label="Dismiss notification"
+                >
+                  ×
+                </button>
+              )}
             </div>
           )}
 
@@ -1024,8 +1040,8 @@ export const Board: React.FC<BoardProps> = React.memo(({
                 } ${!canCollectRent ? 'is-locked' : ''}`}
               title={
                 canCollectRent
-                  ? 'Click to collect rent'
-                  : `Only ${activeRentAlert.ownerName} can collect this rent`
+                  ? 'Rent credited automatically — click to dismiss'
+                  : `Rent settled to ${activeRentAlert.ownerName}`
               }
             >
               <span className="board-rent-popup-tag">

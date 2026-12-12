@@ -134,6 +134,59 @@ export interface Auction {
   status: 'active' | 'completed' | 'cancelled';
 }
 
+export type FinancialParty = UUID | 'BANK' | 'FREE_PARKING';
+
+export type TransactionReason =
+  | 'rent'
+  | 'property_purchase'
+  | 'auction_win'
+  | 'trade'
+  | 'build_house'
+  | 'build_hotel'
+  | 'sell_building'
+  | 'mortgage'
+  | 'unmortgage'
+  | 'mortgage_transfer_fee'
+  | 'income_tax'
+  | 'luxury_tax'
+  | 'jail_bail'
+  | 'go_salary'
+  | 'free_parking_jackpot'
+  | 'card_reward'
+  | 'card_penalty'
+  | 'card_repairs'
+  | 'debt_settlement'
+  | 'bankruptcy_transfer';
+
+export interface FinancialTransaction {
+  id: string;
+  idempotencyKey?: string;
+  from: FinancialParty;
+  to: FinancialParty;
+  requestedAmount: number;
+  actualAmount: number;
+  debtCreated: number;
+  reason: TransactionReason;
+  description: string;
+  propertyId?: UUID;
+  turn: number;
+  timestamp: number;
+}
+
+export interface DebtObligation {
+  id: string;
+  debtorId: UUID;
+  creditorId: UUID | null;
+  toFreeParking?: boolean;
+  originalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  reason: string;
+  propertyId?: UUID;
+  createdAt: number;
+  status: 'active' | 'settled' | 'bankrupt';
+}
+
 export interface Move {
   id: UUID;
   playerId: UUID;
@@ -147,6 +200,7 @@ export interface Move {
 export interface GameState {
   id: UUID;
   lobbyId?: UUID;
+  stateVersion?: number;
   phase: GamePhase;
   rulesConfig: RulesConfig;
   board: Property[];
@@ -161,6 +215,10 @@ export interface GameState {
   chanceDiscard: Card[];
   communityChestDiscard: Card[];
   freeParkingJackpot: number;
+  activeDebt?: DebtObligation;
+  pendingDebts?: DebtObligation[];
+  transactions?: FinancialTransaction[];
+  processedActionKeys?: string[];
   lastTaxPaid?: {
     playerId: UUID;
     taxName: string;
@@ -178,6 +236,7 @@ export interface GameState {
     amount: number;
     pendingCredit?: number;
     collected?: boolean;
+    acknowledged?: boolean;
     expired?: boolean;
     timestamp: number;
   };
@@ -554,7 +613,7 @@ export const PlayerSchema = z.object({
   isBankrupt: z.boolean(),
   isAI: z.boolean(),
   aiDifficulty: z.nativeEnum(AIDifficulty).optional(),
-  netWorth: z.number().int().min(0),
+  netWorth: z.number().int(),
 });
 
 export const PropertySchema = z.object({

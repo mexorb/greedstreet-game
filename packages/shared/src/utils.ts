@@ -125,6 +125,7 @@ export function createInitialGameState(
   return {
     id: gameId,
     lobbyId,
+    stateVersion: 0,
     phase: GamePhase.SETUP,
     rulesConfig,
     board,
@@ -139,6 +140,9 @@ export function createInitialGameState(
     freeParkingJackpot: rulesConfig.freeParkingJackpot
       ? (rulesConfig.freeParkingJackpotAmount ?? 0)
       : 0,
+    pendingDebts: [],
+    transactions: [],
+    processedActionKeys: [],
     moveLog: [],
     createdAt: Date.now(),
   };
@@ -288,6 +292,10 @@ export function cloneGameState(state: GameState): GameState {
     communityChestDeck: [...state.communityChestDeck],
     communityChestDiscard: [...state.communityChestDiscard],
     moveLog: [...state.moveLog],
+    pendingDebts: state.pendingDebts ? state.pendingDebts.map((d) => ({ ...d })) : [],
+    transactions: state.transactions ? state.transactions.map((t) => ({ ...t })) : [],
+    processedActionKeys: state.processedActionKeys ? [...state.processedActionKeys] : [],
+    activeDebt: state.activeDebt ? { ...state.activeDebt } : undefined,
     diceRoll: state.diceRoll ? { ...state.diceRoll } : undefined,
     activeAuction: state.activeAuction
       ? {
