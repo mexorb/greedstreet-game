@@ -232,6 +232,7 @@ export class GameEngine {
     const player = state.players[state.currentPlayerIndex];
     state.lastTaxPaid = undefined;
     state.lastRentEvent = undefined;
+    state.lastAuctionResult = undefined;
     state.gotOutOfJailWithDoubles = false;
 
     // Check if already rolled this turn
@@ -350,6 +351,7 @@ export class GameEngine {
           propertyId: property.id,
           currentBid: 0,
           currentBidderId: null,
+          isOpenBidding: false,
           bidders: state.players.filter(p => !p.isBankrupt).map(p => p.id),
           startedAt: Date.now(),
           endsAt: Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS,
@@ -556,7 +558,8 @@ export class GameEngine {
       propertyId: property.id,
       currentBid: 0,
       currentBidderId: null,
-      bidders: state.players.filter(p => !p.isBankrupt && p.id !== state.players[state.currentPlayerIndex].id).map(p => p.id),
+      isOpenBidding: true,
+      bidders: state.players.filter(p => !p.isBankrupt).map(p => p.id),
       startedAt: Date.now(),
       endsAt: Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS,
       status: 'active',
@@ -592,10 +595,12 @@ export class GameEngine {
     if (!player) throw new PlayerNotInGameError(state.id, move.playerId);
     if (player.isBankrupt) throw new PlayerBankruptError(player.id);
     if (!auction.bidders.includes(player.id)) throw new InvalidBidError('Player not in auction');
+    if (!Number.isFinite(amount) || amount < 10) throw new InvalidBidError('Minimum bid is $10');
     if (amount <= auction.currentBid) throw new InvalidBidError('Bid must be higher than current bid');
     if (player.money < amount) throw new InsufficientFundsError(player.id, amount, player.money);
 
-    auction.currentBid = amount;
+    auction.isOpenBidding = true;
+    auction.currentBid = Math.floor(amount);
     auction.currentBidderId = player.id;
   }
 
@@ -988,18 +993,16 @@ export class GameEngine {
   private transferMoney(state: GameState, fromId: UUID, toId: UUID, amount: number): void {
     const fromPlayer = state.players.find(p => p.id === fromId);
     const toPlayer = state.players.find(p => p.id === toId);
-    if (!fromPlayer || !toPlayer) return;
+    if (!fromPlayer || !toPlayer || amount <= 0) return;
 
-    if (fromPlayer.money < amount) {
-      // Player goes bankrupt - transfer all remaining money
-      amount = fromPlayer.money;
-    }
-
+    // Deduct full amount from debtor (may go negative to trigger asset liquidation/bankruptcy);
+    // creditor receives available cash cleanly without ever reversing sign on negative balances.
+    const available = Math.max(0, fromPlayer.money);
+    const creditorReceives = Math.min(amount, available);
     fromPlayer.money -= amount;
-    toPlayer.money += amount;
+    toPlayer.money += creditorReceives;
 
-    // Check bankruptcy
-    if (fromPlayer.money <= 0 && fromPlayer.properties.length === 0) {
+    if (fromPlayer.money < 0 && fromPlayer.properties.length === 0 && fromPlayer.getOutOfJailFreeCards === 0) {
       fromPlayer.isBankrupt = true;
     }
   }

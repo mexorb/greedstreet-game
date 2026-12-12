@@ -368,3 +368,29 @@ export function playChatMessageSound(muted = false): void {
     osc.stop(now + offset + dur + 0.02);
   });
 }
+
+/**
+ * Soft generic two-note turn chime notifying when a player's turn begins.
+ */
+export function playTurnStartSound(muted = false): void {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const now = ctx.currentTime;
+  [
+    { freq: 440.0, offset: 0, dur: 0.12 },
+    { freq: 587.33, offset: 0.08, dur: 0.18 },
+  ].forEach(({ freq, offset, dur }) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now + offset);
+    gain.gain.setValueAtTime(0.042, now + offset);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now + offset);
+    osc.stop(now + offset + dur + 0.02);
+  });
+}

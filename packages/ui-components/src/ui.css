@@ -115,8 +115,13 @@
 }
 
 @keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .btn-icon-left,
@@ -307,12 +312,10 @@
 
 .modal {
   width: 100%;
-  background: linear-gradient(
-    160deg,
-    rgba(51, 65, 85, 0.92) 0%,
-    rgba(30, 41, 59, 0.94) 55%,
-    rgba(15, 23, 42, 0.96) 100%
-  );
+  background: linear-gradient(160deg,
+      rgba(51, 65, 85, 0.92) 0%,
+      rgba(30, 41, 59, 0.94) 55%,
+      rgba(15, 23, 42, 0.96) 100%);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border: 1.5px solid rgba(255, 255, 255, 0.34);
@@ -327,11 +330,26 @@
   will-change: transform, opacity;
 }
 
-.modal-sm { max-width: 400px; }
-.modal-md { max-width: 560px; }
-.modal-lg { max-width: 800px; }
-.modal-xl { max-width: 1000px; }
-.modal-full { max-width: 95vw; max-height: 95vh; }
+.modal-sm {
+  max-width: 400px;
+}
+
+.modal-md {
+  max-width: 560px;
+}
+
+.modal-lg {
+  max-width: 800px;
+}
+
+.modal-xl {
+  max-width: 1000px;
+}
+
+.modal-full {
+  max-width: 95vw;
+  max-height: 95vh;
+}
 
 .modal-header {
   display: flex;
@@ -445,10 +463,21 @@
   pointer-events: auto;
 }
 
-.toast-success { border-left: 4px solid #32CD32; }
-.toast-error { border-left: 4px solid #FF6B6B; }
-.toast-warning { border-left: 4px solid #FFA500; }
-.toast-info { border-left: 4px solid #1E90FF; }
+.toast-success {
+  border-left: 4px solid #32CD32;
+}
+
+.toast-error {
+  border-left: 4px solid #FF6B6B;
+}
+
+.toast-warning {
+  border-left: 4px solid #FFA500;
+}
+
+.toast-info {
+  border-left: 4px solid #1E90FF;
+}
 
 .toast-icon-wrapper {
   flex-shrink: 0;
@@ -460,15 +489,37 @@
   justify-content: center;
 }
 
-.toast-icon.success { color: #32CD32; }
-.toast-icon.error { color: #FF6B6B; }
-.toast-icon.warning { color: #FFA500; }
-.toast-icon.info { color: #1E90FF; }
+.toast-icon.success {
+  color: #32CD32;
+}
 
-.toast-success .toast-icon-wrapper { background: rgba(50, 205, 50, 0.15); }
-.toast-error .toast-icon-wrapper { background: rgba(255, 107, 107, 0.15); }
-.toast-warning .toast-icon-wrapper { background: rgba(255, 165, 0, 0.15); }
-.toast-info .toast-icon-wrapper { background: rgba(30, 144, 255, 0.15); }
+.toast-icon.error {
+  color: #FF6B6B;
+}
+
+.toast-icon.warning {
+  color: #FFA500;
+}
+
+.toast-icon.info {
+  color: #1E90FF;
+}
+
+.toast-success .toast-icon-wrapper {
+  background: rgba(50, 205, 50, 0.15);
+}
+
+.toast-error .toast-icon-wrapper {
+  background: rgba(255, 107, 107, 0.15);
+}
+
+.toast-warning .toast-icon-wrapper {
+  background: rgba(255, 165, 0, 0.15);
+}
+
+.toast-info .toast-icon-wrapper {
+  background: rgba(30, 144, 255, 0.15);
+}
 
 .toast-content {
   flex: 1;
@@ -923,10 +974,21 @@
   border: 2px solid #1a1a2e;
 }
 
-.avatar-status.status-online { background: #32CD32; }
-.avatar-status.status-offline { background: #666; }
-.avatar-status.status-busy { background: #FF6B6B; }
-.avatar-status.status-away { background: #FFA500; }
+.avatar-status.status-online {
+  background: #32CD32;
+}
+
+.avatar-status.status-offline {
+  background: #666;
+}
+
+.avatar-status.status-busy {
+  background: #FF6B6B;
+}
+
+.avatar-status.status-away {
+  background: #FFA500;
+}
 
 /* Progress */
 .progress {
@@ -944,38 +1006,59 @@
   background: linear-gradient(90deg, #FFD700 0%, #FFA500 100%);
 }
 
-.progress-success .progress-bar { background: linear-gradient(90deg, #32CD32 0%, #228B22 100%); }
-.progress-warning .progress-bar { background: linear-gradient(90deg, #FFA500 0%, #FF8C00 100%); }
-.progress-danger .progress-bar { background: linear-gradient(90deg, #FF6B6B 0%, #FF4444 100%); }
-.progress-info .progress-bar { background: linear-gradient(90deg, #1E90FF 0%, #00BFFF 100%); }
+.progress-success .progress-bar {
+  background: linear-gradient(90deg, #32CD32 0%, #228B22 100%);
+}
+
+.progress-warning .progress-bar {
+  background: linear-gradient(90deg, #FFA500 0%, #FF8C00 100%);
+}
+
+.progress-danger .progress-bar {
+  background: linear-gradient(90deg, #FF6B6B 0%, #FF4444 100%);
+}
+
+.progress-info .progress-bar {
+  background: linear-gradient(90deg, #1E90FF 0%, #00BFFF 100%);
+}
 
 .progress.animated .progress-bar {
   animation: progressPulse 2s ease-in-out infinite;
 }
 
 @keyframes progressPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.7;
+  }
 }
 
 .progress.striped .progress-bar {
-  background-image: linear-gradient(
-    45deg,
-    rgba(255, 255, 255, 0.15) 25%,
-    transparent 25%,
-    transparent 50%,
-    rgba(255, 255, 255, 0.15) 50%,
-    rgba(255, 255, 255, 0.15) 75%,
-    transparent 75%,
-    transparent
-  );
+  background-image: linear-gradient(45deg,
+      rgba(255, 255, 255, 0.15) 25%,
+      transparent 25%,
+      transparent 50%,
+      rgba(255, 255, 255, 0.15) 50%,
+      rgba(255, 255, 255, 0.15) 75%,
+      transparent 75%,
+      transparent);
   background-size: 1rem 1rem;
   animation: progressStripes 1s linear infinite;
 }
 
 @keyframes progressStripes {
-  0% { background-position: 0 0; }
-  100% { background-position: 1rem 0; }
+  0% {
+    background-position: 0 0;
+  }
+
+  100% {
+    background-position: 1rem 0;
+  }
 }
 
 .progress-label {
@@ -1068,12 +1151,10 @@
 
 /* Skeleton */
 .skeleton {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.05) 25%,
-    rgba(255, 255, 255, 0.1) 50%,
-    rgba(255, 255, 255, 0.05) 75%
-  );
+  background: linear-gradient(90deg,
+      rgba(255, 255, 255, 0.05) 25%,
+      rgba(255, 255, 255, 0.1) 50%,
+      rgba(255, 255, 255, 0.05) 75%);
   background-size: 200% 100%;
   border-radius: 4px;
 }
@@ -1095,8 +1176,15 @@
 }
 
 @keyframes skeletonPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.4; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
 }
 
 .skeleton-wave {
@@ -1104,8 +1192,13 @@
 }
 
 @keyframes skeletonWave {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
+  0% {
+    background-position: -200% 0;
+  }
+
+  100% {
+    background-position: 200% 0;
+  }
 }
 
 /* Empty State */

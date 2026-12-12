@@ -36,7 +36,9 @@ export function Landing() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const startLocalGame = useGameStore((s) => s.startLocalGame);
-  const [edition, setEdition] = useState<BoardEdition>('classic');
+  const [edition, setEdition] = useState<BoardEdition>(
+    () => (typeof localStorage !== 'undefined' && (localStorage.getItem('greedstreet_edition') as BoardEdition)) || 'classic'
+  );
   const [quickDifficulty, setQuickDifficulty] = useState<AIDifficulty>(AIDifficulty.MEDIUM);
   const [showRulebook, setShowRulebook] = useState(false);
   const [playerNameInput, setPlayerNameInput] = useState<string>(() =>

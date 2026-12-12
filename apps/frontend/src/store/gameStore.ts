@@ -140,6 +140,15 @@ interface GameStore {
 }
 
 let aiTimer: ReturnType<typeof setTimeout> | null = null;
+let saveOfflineTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function pickAvailablePlayerColor(usedColors: Array<string | undefined>): string {
+  const taken = new Set(
+    usedColors.filter((c): c is string => Boolean(c)).map((c) => c.toLowerCase())
+  );
+  const found = PLAYER_COLOR_CATALOG.find((c) => !taken.has(c.hex.toLowerCase()));
+  return found ? found.hex : DEFAULT_PLAYER_COLORS[taken.size % DEFAULT_PLAYER_COLORS.length];
+}
 
 function clearAITimer() {
   if (aiTimer) {
@@ -261,6 +270,13 @@ export const useGameStore = create<GameStore>((set, get) => {
       : undefined;
     const cannotAffordOutright =
       Boolean(inAuction && auctionProp && activePlayer && activePlayer.money < auctionProp.price);
+    const openBidding = Boolean(
+      inAuction &&
+        (state.activeAuction?.isOpenBidding ||
+          (state.activeAuction?.currentBid ?? 0) > 0 ||
+          (isSameAuction && get().auctionOpenBidding) ||
+          cannotAffordOutright)
+    );
 
     set({
       engine,
@@ -269,21 +285,20 @@ export const useGameStore = create<GameStore>((set, get) => {
       isMyTurn: isHumanTurn,
       possibleActions: activePlayer ? getPossibleActions(state, activePlayer) : [],
       lastDiceRoll: state.diceRoll ?? null,
-      showAuctionModal: inAuction,
+      showAuctionModal: inAuction ? (openBidding ? true : isHumanTurn) : false,
       activeAuction: state.activeAuction ?? null,
-      auctionOpenBidding: inAuction
-        ? (isSameAuction ? get().auctionOpenBidding : false) ||
-        (state.activeAuction?.currentBid ?? 0) > 0 ||
-        cannotAffordOutright
-        : false,
+      auctionOpenBidding: openBidding,
       auctionPassedPlayerIds: inAuction && isSameAuction ? get().auctionPassedPlayerIds : [],
       showTradeModal: state.phase === GamePhase.TRADING && Boolean(state.activeTrade),
       activeTrade: state.activeTrade ?? null,
       connectionError: null,
     });
 
-    // Persist asynchronously in IndexedDB
-    saveGameOffline(state.id, state).catch(() => { });
+    // Debounce IndexedDB writes so rapid multiplayer/auction actions stay fluid
+    if (saveOfflineTimer) clearTimeout(saveOfflineTimer);
+    saveOfflineTimer = setTimeout(() => {
+      saveGameOffline(state.id, state).catch(() => {});
+    }, 650);
 
     // Sync state to friend lobby room tabs if active
     const roomCode = get().activeRoomCode;
@@ -511,6 +526,27 @@ export const useGameStore = create<GameStore>((set, get) => {
     setActiveRoomCode: (code: string | null) => set({ activeRoomCode: code }),
 
     applyRemoteGameState: (remoteState: GameState) => {
+      const localState = get().gameState;
+      if (localState && localState.id === remoteState.id) {
+        if (remoteState.turn < localState.turn) return;
+        const localAuction = localState.activeAuction;
+        const remoteAuction = remoteState.activeAuction;
+        if (
+          localAuction &&
+          remoteAuction &&
+          localAuction.id === remoteAuction.id &&
+          remoteAuction.currentBid < localAuction.currentBid
+        ) {
+          return;
+        }
+        if (
+          remoteState.turn === localState.turn &&
+          (remoteState.moveLog?.length ?? 0) < (localState.moveLog?.length ?? 0) &&
+          !(remoteAuction?.isOpenBidding && !localAuction?.isOpenBidding)
+        ) {
+          return;
+        }
+      }
       const updatedEngine = new GameEngine(remoteState);
       set({ currentGameId: remoteState.id });
       syncFromEngine(updatedEngine, false);
@@ -672,6 +708,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (state.phase !== GamePhase.AUCTION || !state.activeAuction) return;
       const nextState: GameState = structuredClone(state);
       // Include all non-bankrupt players (even the player who declined to buy at printed price!)
+      nextState.activeAuction!.isOpenBidding = true;
       nextState.activeAuction!.bidders = nextState.players
         .filter((p) => !p.isBankrupt)
         .map((p) => p.id);
@@ -708,15 +745,26 @@ export const useGameStore = create<GameStore>((set, get) => {
 
       const auction = currentState.activeAuction;
       const nextState: GameState = structuredClone(currentState);
+      const prop = nextState.board.find((p) => p.id === auction.propertyId);
+      let awardedWinner: Player | null = null;
       if (auction.currentBidderId && auction.currentBid > 0) {
         const winner = nextState.players.find((p) => p.id === auction.currentBidderId);
-        const prop = nextState.board.find((p) => p.id === auction.propertyId);
         if (winner && prop && winner.money >= auction.currentBid) {
           winner.money -= auction.currentBid;
           prop.ownerId = winner.id;
           winner.properties.push(prop.id);
+          awardedWinner = winner;
         }
       }
+      nextState.lastAuctionResult = {
+        id: generateUUID(),
+        propertyId: auction.propertyId,
+        propertyName: prop?.name ?? 'Property',
+        winnerId: awardedWinner?.id ?? null,
+        winnerName: awardedWinner?.name ?? null,
+        amount: awardedWinner ? auction.currentBid : 0,
+        timestamp: Date.now(),
+      };
       nextState.phase = GamePhase.PLAYING;
       nextState.activeAuction = undefined;
 

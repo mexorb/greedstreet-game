@@ -67,6 +67,7 @@ import {
   playChatMessageSound,
   playAuctionBidSound,
   playAuctionWonSound,
+  playTurnStartSound,
 } from '../services/sound';
 
 const GROUP_BADGE_COLORS: Record<PropertyGroup, string> = {
@@ -639,6 +640,33 @@ export function Game() {
           });
           pawnMoveTimersRef.current.push(setTimeout(() => setIsPawnMoving(false), 360));
           pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
+        } else if (!animationsEnabled || reduceMotion) {
+          moveFinishAtRef.current = Date.now();
+          setAnimatedPositions((curr) => ({ ...curr, [p.id]: targetPos }));
+          setIsPawnMoving(false);
+          if (isIncomeTax || isLuxuryTax) {
+            const deckType: FlippedBoardCardType = isIncomeTax ? 'incomeTax' : 'luxuryTax';
+            if (autoFlipCards) {
+              deckOpenModeRef.current = 'auto';
+              autoDeckRollsLeftRef.current = 2;
+              setFlippedDeck(deckType);
+            }
+            playTaxSound(muted);
+            const taxInfo = gameState.lastTaxPaid;
+            const recipient = taxInfo?.toFreeParking ? 'Free Parking Pot' : 'Bank';
+            const paidAmt =
+              taxInfo?.amount ??
+              (isIncomeTax
+                ? gameState.rulesConfig.incomeTaxAmount
+                : gameState.rulesConfig.luxuryTaxAmount);
+            const taxLabel = isIncomeTax ? 'Income Tax' : 'Luxury Tax';
+            setBoardNotification({
+              id: `${Date.now()}-${p.id}`,
+              tone: 'tax',
+              text: `${p.name} paid $${paidAmt} ${taxLabel} to ${recipient}!`,
+            });
+            pawnMoveTimersRef.current.push(setTimeout(() => setBoardNotification(null), 4200));
+          }
         } else {
           setIsPawnMoving(true);
           const finishMs = steps * 85 + 120;
@@ -653,9 +681,11 @@ export function Game() {
               // Auto-flip Tax card inside the board & notify all players once pawn lands
               if (s === steps && (isIncomeTax || isLuxuryTax)) {
                 const deckType: FlippedBoardCardType = isIncomeTax ? 'incomeTax' : 'luxuryTax';
-                deckOpenModeRef.current = 'auto';
-                autoDeckRollsLeftRef.current = 2;
-                setFlippedDeck(deckType);
+                if (autoFlipCards) {
+                  deckOpenModeRef.current = 'auto';
+                  autoDeckRollsLeftRef.current = 2;
+                  setFlippedDeck(deckType);
+                }
                 playTaxSound(muted);
                 const taxInfo = gameState.lastTaxPaid;
                 const recipient = taxInfo?.toFreeParking ? 'Free Parking Pot' : 'Bank';
@@ -700,9 +730,11 @@ export function Game() {
       const drawn = gameState.chanceDiscard[chanceLen - 1];
       chanceTimersRef.current.push(
         setTimeout(() => {
-          deckOpenModeRef.current = 'auto';
-          autoDeckRollsLeftRef.current = 2;
-          setFlippedDeck('chance');
+          if (autoFlipCards) {
+            deckOpenModeRef.current = 'auto';
+            autoDeckRollsLeftRef.current = 2;
+            setFlippedDeck('chance');
+          }
           playChanceCardSound(muted);
           setBoardNotification({
             id: `chance-${Date.now()}`,
@@ -720,9 +752,11 @@ export function Game() {
       const drawn = gameState.communityChestDiscard[chestLen - 1];
       chanceTimersRef.current.push(
         setTimeout(() => {
-          deckOpenModeRef.current = 'auto';
-          autoDeckRollsLeftRef.current = 2;
-          setFlippedDeck('communityChest');
+          if (autoFlipCards) {
+            deckOpenModeRef.current = 'auto';
+            autoDeckRollsLeftRef.current = 2;
+            setFlippedDeck('communityChest');
+          }
           playChanceCardSound(muted);
           setBoardNotification({
             id: `chest-${Date.now()}`,
@@ -739,6 +773,72 @@ export function Game() {
     prevChanceCountRef.current = chanceLen;
     prevChestCountRef.current = chestLen;
   }, [gameState?.chanceDiscard.length, gameState?.communityChestDiscard.length, muted]);
+
+  // Generic soft turn-notification chime whenever active turn changes
+  const prevTurnSpeakerRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!gameState || gameState.phase === 'gameOver') return;
+    const key = `${gameState.turn}-${gameState.currentPlayerIndex}`;
+    if (prevTurnSpeakerRef.current === null) {
+      prevTurnSpeakerRef.current = key;
+      return;
+    }
+    if (prevTurnSpeakerRef.current !== key) {
+      prevTurnSpeakerRef.current = key;
+      playTurnStartSound(muted);
+    }
+  }, [gameState?.turn, gameState?.currentPlayerIndex, gameState?.phase, muted]);
+
+  // Announce who won an auction & took the property deed
+  const lastSeenAuctionResultIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const res = gameState?.lastAuctionResult;
+    if (!res || res.id === lastSeenAuctionResultIdRef.current) return;
+    lastSeenAuctionResultIdRef.current = res.id;
+    setBoardNotification({
+      id: `auc-res-${res.id}`,
+      tone: 'chance',
+      text: res.winnerName
+        ? `🔨 SOLD! ${res.winnerName} won ${res.propertyName} for ${formatMoney(res.amount)}!`
+        : `🔨 Auction closed — ${res.propertyName} remains with the Bank.`,
+    });
+    const t = setTimeout(() => setBoardNotification(null), 4400);
+    return () => clearTimeout(t);
+  }, [gameState?.lastAuctionResult]);
+
+  // Optional Auto-End Turn setting once human finishes actions
+  useEffect(() => {
+    if (
+      !autoEndTurn ||
+      !isMyTurn ||
+      !canEndTurnNow ||
+      isPawnMoving ||
+      isAuctionPhase ||
+      showAuctionModal ||
+      showTradeModal ||
+      showProposeTrade ||
+      showBuildModal ||
+      (currentPlayer?.money ?? 0) < 0
+    ) {
+      return;
+    }
+    const t = setTimeout(() => {
+      endTurn();
+    }, 900);
+    return () => clearTimeout(t);
+  }, [
+    autoEndTurn,
+    isMyTurn,
+    canEndTurnNow,
+    isPawnMoving,
+    isAuctionPhase,
+    showAuctionModal,
+    showTradeModal,
+    showProposeTrade,
+    showBuildModal,
+    currentPlayer?.money,
+    endTurn,
+  ]);
 
   // Play purchase sound whenever any player buys a property (and auction gavel SFX on auction bids)
   const prevAuctionBidRef = useRef<{ id: string; bid: number; hadWinner: boolean } | null>(null);
@@ -1023,13 +1123,14 @@ export function Game() {
                 propertyId: currentSpace.id,
                 currentBid: 0,
                 currentBidderId: null,
+                isOpenBidding: false,
                 bidders: gameState.players.filter((p) => !p.isBankrupt).map((p) => p.id),
                 startedAt: Date.now(),
                 endsAt: Date.now() + 25000,
                 status: 'active' as const,
               }
             : null);
-        if (targetAuction) {
+        if (targetAuction && (targetAuction.isOpenBidding || (targetAuction.currentBid ?? 0) > 0 || isMyTurn)) {
           setIsPawnMoving(false);
           setShowAuctionModal(true, targetAuction);
         } else if (currentSpace) {
@@ -1077,13 +1178,17 @@ export function Game() {
                 propertyId: property.id,
                 currentBid: 0,
                 currentBidderId: null,
+                isOpenBidding: false,
                 bidders: gameState.players.filter((p) => !p.isBankrupt).map((p) => p.id),
                 startedAt: Date.now(),
                 endsAt: Date.now() + 25000,
                 status: 'active' as const,
               }
             : null;
-    if (matchingAuction) {
+    const isOpenAuctionMatch = Boolean(
+      matchingAuction && (matchingAuction.isOpenBidding || matchingAuction.currentBid > 0 || isMyTurn)
+    );
+    if (matchingAuction && isOpenAuctionMatch) {
       setIsPawnMoving(false);
       setShowAuctionModal(true, matchingAuction);
       return;
@@ -1737,8 +1842,7 @@ export function Game() {
                 !isPawnMoving &&
                 !showPropertyDetail &&
                 !showAuctionModal &&
-                (Boolean(activeAuction) ||
-                  Boolean(gameState.activeAuction) ||
+                ((auctionOpenBidding && (Boolean(activeAuction) || Boolean(gameState.activeAuction))) ||
                   (isMyTurn &&
                     !possibleActions.includes('rollDice') &&
                     (possibleActions.includes('buyProperty') ||

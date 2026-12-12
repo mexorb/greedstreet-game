@@ -41,6 +41,7 @@ import { saveGameOffline } from '../services/storage';
 import {
   DEFAULT_PLAYER_COLORS,
   PLAYER_COLOR_CATALOG,
+  pickAvailablePlayerColor,
   useGameStore,
   type LocalPlayerConfig,
 } from '../store/gameStore';
@@ -108,8 +109,19 @@ export function Play() {
   );
   const activeRoomMeta = roomCode ? (remoteRoomMeta ?? loadRoomMeta(roomCode)) : null;
 
-  const [boardEdition, setBoardEdition] = useState<BoardEdition>('classic');
+  const [boardEdition, setBoardEdition] = useState<BoardEdition>(
+    () => (typeof localStorage !== 'undefined' && (localStorage.getItem('greedstreet_edition') as BoardEdition)) || 'classic'
+  );
   const [openColorPickerIdx, setOpenColorPickerIdx] = useState<number | null>(null);
+  const selfLocalDraftRef = useRef<{ name?: string; color?: string; avatarUrl?: string; dirtyAt: number }>({
+    dirtyAt: 0,
+  });
+  const memberSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (memberSyncTimerRef.current) clearTimeout(memberSyncTimerRef.current);
+    };
+  }, []);
   const [players, setPlayers] = useState<LocalPlayerConfig[]>(() => {
     const storedName =
       typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_player_name')?.trim() : '';
@@ -150,14 +162,13 @@ export function Play() {
 
   const addPlayer = () => {
     if (players.length >= 6) return;
-    const idx = players.length;
     setPlayers([
       ...players,
       {
         name: pickRandomAIName(players.map((p) => p.name)),
         isAI: true,
         aiDifficulty: AIDifficulty.MEDIUM,
-        color: DEFAULT_PLAYER_COLORS[idx % DEFAULT_PLAYER_COLORS.length],
+        color: pickAvailablePlayerColor(players.map((p) => p.color)),
       },
     ]);
   };
@@ -169,39 +180,99 @@ export function Play() {
 
   const updatePlayer = (index: number, patch: Partial<LocalPlayerConfig>) => {
     const target = players[index];
-    setPlayers(players.map((p, i) => (i === index ? { ...p, ...patch } : p)));
+    if (!target) return;
+
+    // Prevent duplicate colors: block if another human owns it; auto-reassign if an AI owns it
+    let nextPlayers = players.map((p, i) => (i === index ? { ...p, ...patch } : p));
+    if (patch.color) {
+      const targetHex = patch.color.toLowerCase();
+      const humanConflict = players.some(
+        (p, i) => i !== index && !p.isAI && p.color?.toLowerCase() === targetHex
+      );
+      if (humanConflict) return;
+
+      const aiConflictIdx = players.findIndex(
+        (p, i) => i !== index && p.isAI && p.color?.toLowerCase() === targetHex
+      );
+      if (aiConflictIdx !== -1) {
+        const usedColors = nextPlayers
+          .filter((_, i) => i !== aiConflictIdx)
+          .map((p) => p.color);
+        const replacementColor = pickAvailablePlayerColor(usedColors);
+        nextPlayers = nextPlayers.map((p, i) =>
+          i === aiConflictIdx ? { ...p, color: replacementColor } : p
+        );
+      }
+    }
+
+    setPlayers(nextPlayers);
+
+    const isSelfSlot = Boolean(
+      target.clientId === TAB_CLIENT_ID || (!target.isAI && index === 0)
+    );
+    if (isSelfSlot && patch.name !== undefined) {
+      try {
+        localStorage.setItem('greedstreet_player_name', patch.name);
+      } catch {
+        // ignore
+      }
+    }
+
     const isSelfInRoom = Boolean(
       roomCode &&
-        (target?.clientId === TAB_CLIENT_ID || (!target?.isAI && index === 0 && isHost))
+        (target.clientId === TAB_CLIENT_ID || (!target.isAI && index === 0 && isHost))
     );
     if (isSelfInRoom) {
       const memberPatch: Partial<Pick<FriendLobbyMember, 'name' | 'color' | 'avatarUrl'>> = {};
-      if (patch.name !== undefined) memberPatch.name = patch.name;
-      if (patch.color !== undefined) memberPatch.color = patch.color;
-      if (patch.avatarUrl !== undefined) memberPatch.avatarUrl = patch.avatarUrl;
+      if (patch.name !== undefined) {
+        memberPatch.name = patch.name;
+        selfLocalDraftRef.current.name = patch.name;
+        selfLocalDraftRef.current.dirtyAt = Date.now();
+      }
+      if (patch.color !== undefined) {
+        memberPatch.color = patch.color;
+        selfLocalDraftRef.current.color = patch.color;
+        selfLocalDraftRef.current.dirtyAt = Date.now();
+      }
+      if (patch.avatarUrl !== undefined) {
+        memberPatch.avatarUrl = patch.avatarUrl;
+        selfLocalDraftRef.current.avatarUrl = patch.avatarUrl;
+        selfLocalDraftRef.current.dirtyAt = Date.now();
+      }
       if (Object.keys(memberPatch).length > 0) {
-        if (isHost) {
-          setRoomMembers((prev) => {
-            const next = prev.map((m) =>
-              m.id === TAB_CLIENT_ID ? { ...m, ...memberPatch } : m
-            );
-            saveRoomRoster(roomCode, next);
-            broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
-            return next;
-          });
-        } else {
-          setRoomMembers((prev) =>
-            prev.map((m) => (m.id === TAB_CLIENT_ID ? { ...m, ...memberPatch } : m))
-          );
-          broadcastRoomMessage(roomCode, {
-            type: 'MEMBER_UPDATE',
-            memberId: TAB_CLIENT_ID,
-            patch: memberPatch,
-          });
-        }
+        setRoomMembers((prev) =>
+          prev.map((m) => (m.id === TAB_CLIENT_ID ? { ...m, ...memberPatch } : m))
+        );
+        if (memberSyncTimerRef.current) clearTimeout(memberSyncTimerRef.current);
+        const syncDelay = patch.name !== undefined ? 320 : 0;
+        memberSyncTimerRef.current = setTimeout(() => {
+          const latestSelf = selfLocalDraftRef.current;
+          const payloadPatch: Partial<Pick<FriendLobbyMember, 'name' | 'color' | 'avatarUrl'>> = {
+            ...memberPatch,
+            ...(latestSelf.name !== undefined ? { name: latestSelf.name } : {}),
+            ...(latestSelf.color !== undefined ? { color: latestSelf.color } : {}),
+            ...(latestSelf.avatarUrl !== undefined ? { avatarUrl: latestSelf.avatarUrl } : {}),
+          };
+          if (isHost) {
+            setRoomMembers((curr) => {
+              const next = curr.map((m) =>
+                m.id === TAB_CLIENT_ID ? { ...m, ...payloadPatch } : m
+              );
+              saveRoomRoster(roomCode, next);
+              broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
+              return next;
+            });
+          } else {
+            broadcastRoomMessage(roomCode, {
+              type: 'MEMBER_UPDATE',
+              memberId: TAB_CLIENT_ID,
+              patch: payloadPatch,
+            });
+          }
+        }, syncDelay);
       }
     }
-    if (inOnlineQueue && !target?.isAI && index === 0 && queueSessionRef.current) {
+    if (inOnlineQueue && !target.isAI && index === 0 && queueSessionRef.current) {
       const qPatch: Partial<Pick<OnlineQueueMember, 'name' | 'color' | 'avatarUrl'>> = {};
       if (patch.name !== undefined) qPatch.name = patch.name;
       if (patch.color !== undefined) qPatch.color = patch.color;
@@ -238,9 +309,23 @@ export function Play() {
           }
           setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
         } else if (msg.type === 'LOBBY_ROSTER') {
-          setRoomMembers(msg.members);
-          saveRoomRoster(roomCode, msg.members);
-          const me = msg.members.find((m) => m.id === TAB_CLIENT_ID);
+          // Preserve local user's recently edited name/color/avatar so MQTT echoes never overwrite typing backwards
+          const draft = selfLocalDraftRef.current;
+          const recentlyEdited = Date.now() - draft.dirtyAt < 2500;
+          const mergedMembers = msg.members.map((m) => {
+            if (m.id === TAB_CLIENT_ID && recentlyEdited) {
+              return {
+                ...m,
+                ...(draft.name !== undefined ? { name: draft.name } : {}),
+                ...(draft.color !== undefined ? { color: draft.color } : {}),
+                ...(draft.avatarUrl !== undefined ? { avatarUrl: draft.avatarUrl } : {}),
+              };
+            }
+            return m;
+          });
+          setRoomMembers(mergedMembers);
+          saveRoomRoster(roomCode, mergedMembers);
+          const me = mergedMembers.find((m) => m.id === TAB_CLIENT_ID);
           if (me) {
             setJoinedRoom(true);
             setMyReady(Boolean(me.isReady));
@@ -258,17 +343,31 @@ export function Play() {
             });
             return;
           }
-          const sanitizedMember: FriendLobbyMember = {
-            ...msg.member,
-            isHost: false,
-            isReady: Boolean(msg.member.isReady),
-          };
           setRoomMembers((prev) => {
-            const exists = prev.some((m) => m.id === sanitizedMember.id);
-            const next = exists
+            const existingMember = prev.find((m) => m.id === msg.member.id);
+            const otherColors = prev
+              .filter((m) => m.id !== msg.member.id)
+              .map((m) => m.color);
+            const colorTaken = otherColors.some(
+              (c) => c.toLowerCase() === msg.member.color.toLowerCase()
+            );
+            const resolvedColor = existingMember?.color
+              ? (otherColors.some((c) => c.toLowerCase() === existingMember.color.toLowerCase())
+                  ? pickAvailablePlayerColor(otherColors)
+                  : existingMember.color)
+              : colorTaken
+                ? pickAvailablePlayerColor(otherColors)
+                : msg.member.color;
+            const sanitizedMember: FriendLobbyMember = {
+              ...msg.member,
+              color: resolvedColor,
+              isHost: false,
+              isReady: Boolean(msg.member.isReady),
+            };
+            const next = existingMember
               ? prev.map((m) =>
                   m.id === sanitizedMember.id
-                    ? { ...m, name: sanitizedMember.name, color: sanitizedMember.color }
+                    ? { ...m, name: sanitizedMember.name, color: resolvedColor }
                     : m
                 )
               : [...prev, sanitizedMember];
@@ -294,8 +393,15 @@ export function Play() {
           });
         } else if (msg.type === 'MEMBER_UPDATE' && isHost) {
           setRoomMembers((prev) => {
+            const otherColors = prev
+              .filter((m) => m.id !== msg.memberId)
+              .map((m) => m.color.toLowerCase());
+            const safePatch = { ...msg.patch };
+            if (safePatch.color && otherColors.includes(safePatch.color.toLowerCase())) {
+              delete safePatch.color;
+            }
             const next = prev.map((m) =>
-              m.id === msg.memberId ? { ...m, ...msg.patch } : m
+              m.id === msg.memberId ? { ...m, ...safePatch } : m
             );
             saveRoomRoster(roomCode, next);
             broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
@@ -376,29 +482,52 @@ export function Play() {
       const existingAIs = prev.filter(
         (p) => p.isAI && !roomMembers.some((m) => m.id === p.clientId)
       );
+      const draft = selfLocalDraftRef.current;
+      const keepSelfDraft = Date.now() - draft.dirtyAt < 2500;
+      const adminName =
+        adminMember.id === TAB_CLIENT_ID && keepSelfDraft && draft.name !== undefined
+          ? draft.name
+          : adminMember.name;
+      const adminColor =
+        adminMember.id === TAB_CLIENT_ID && keepSelfDraft && draft.color !== undefined
+          ? draft.color
+          : adminMember.color;
       const adminSlot: LocalPlayerConfig = {
-        name: adminMember.name,
+        name: adminName,
         isAI: false,
-        color: adminMember.color,
+        color: adminColor,
         clientId: adminMember.id,
         avatarUrl: adminMember.avatarUrl,
       };
-      const friendSlots: LocalPlayerConfig[] = guestMembers.map((m) => ({
-        name: m.name,
-        isAI: false,
-        color: m.color,
-        clientId: m.id,
-        avatarUrl: m.avatarUrl,
-      }));
+      const friendSlots: LocalPlayerConfig[] = guestMembers.map((m) => {
+        const useDraft = m.id === TAB_CLIENT_ID && keepSelfDraft;
+        return {
+          name: useDraft && draft.name !== undefined ? draft.name : m.name,
+          isAI: false,
+          color: useDraft && draft.color !== undefined ? draft.color : m.color,
+          clientId: m.id,
+          avatarUrl: useDraft && draft.avatarUrl !== undefined ? draft.avatarUrl : m.avatarUrl,
+        };
+      });
+      const usedByHumans: string[] = [adminSlot.color!, ...friendSlots.map((f) => f.color!)];
       const humanCount = 1 + friendSlots.length;
       const aiSlotsNeeded = Math.max(0, Math.min(existingAIs.length, 6 - humanCount));
-      const merged = [adminSlot, ...friendSlots, ...existingAIs.slice(0, aiSlotsNeeded)];
+      const cleanAIs: LocalPlayerConfig[] = [];
+      for (const ai of existingAIs.slice(0, aiSlotsNeeded)) {
+        const aiHex =
+          ai.color && !usedByHumans.some((c) => c.toLowerCase() === ai.color!.toLowerCase())
+            ? ai.color
+            : pickAvailablePlayerColor(usedByHumans);
+        usedByHumans.push(aiHex);
+        cleanAIs.push({ ...ai, color: aiHex });
+      }
+      const merged = [adminSlot, ...friendSlots, ...cleanAIs];
       if (merged.length < 2) {
         merged.push({
           name: pickRandomAIName(merged.map((p) => p.name)),
           isAI: true,
           aiDifficulty: AIDifficulty.MEDIUM,
-          color: '#F59E0B',
+          color: pickAvailablePlayerColor(usedByHumans),
         });
       }
       return merged.slice(0, 6);
@@ -505,18 +634,20 @@ export function Play() {
     } catch {
       // ignore
     }
+    const existing = roomMembers.length > 0 ? roomMembers : loadRoomRoster(cleanCode);
+    const takenColors = existing.filter((m) => m.id !== TAB_CLIENT_ID).map((m) => m.color);
+    const chosenColor = pickAvailablePlayerColor(takenColors);
     const myMember: FriendLobbyMember = {
       id: TAB_CLIENT_ID,
       name: myName,
-      color: PLAYER_COLOR_CATALOG[roomMembers.length % PLAYER_COLOR_CATALOG.length].hex,
+      color: chosenColor,
       avatarUrl: getStoredAvatar() || undefined,
       isHost: false,
       isReady: false,
       joinedAt: Date.now(),
     };
-    const existing = roomMembers.length > 0 ? roomMembers : loadRoomRoster(cleanCode);
     const nextRoster = existing.some((m) => m.id === myMember.id)
-      ? existing.map((m) => (m.id === myMember.id ? { ...m, name: myMember.name } : m))
+      ? existing.map((m) => (m.id === myMember.id ? { ...m, name: myMember.name, color: chosenColor } : m))
       : [...existing, myMember];
     markRoomHost(cleanCode, false);
     setRoomCode(cleanCode);
@@ -614,7 +745,7 @@ export function Play() {
     } catch {
       // ignore
     }
-    const myColor = players[0]?.color || '#10B981';
+    const myColor = pickAvailablePlayerColor(queueMembers.map((m) => m.color));
     const myAvatar = players[0]?.avatarUrl || getStoredAvatar() || undefined;
     setInOnlineQueue(true);
     setQueueReady(false);
@@ -876,7 +1007,7 @@ export function Play() {
               GREEDSTREET MATCH SETUP
             </h1>
             <p className="font-['Fredoka',sans-serif] text-xs sm:text-sm text-slate-200">
-              Pick your world city, squad up (2–6 players), and roll out!
+              Choose how you want to play: <strong>Solo vs AI</strong> below, <strong>Online Quick Match</strong> worldwide, or <strong>Public / Private Friend Rooms</strong>.
             </p>
           </div>
           <div className="flex items-center gap-2.5">
@@ -1057,9 +1188,14 @@ export function Play() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-sky-300" />
-                <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300">
-                  Play With Friends (Private &amp; Custom Rooms)
-                </h2>
+                <div>
+                  <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300 leading-tight">
+                    Play With Friends (Public &amp; Private Rooms)
+                  </h2>
+                  <p className="text-[11px] text-slate-300">
+                    Create an open Public lobby or a password-protected Private table &amp; share your invite link!
+                  </p>
+                </div>
               </div>
               {!roomCode ? (
                 <button
@@ -1567,21 +1703,26 @@ export function Play() {
                             <button
                               key={swatch.hex}
                               type="button"
-                              title={takenBy ? `${swatch.name} (Used by ${takenBy.name})` : swatch.name}
+                              disabled={Boolean(takenBy)}
+                              title={takenBy ? `${swatch.name} (Locked — used by ${takenBy.name})` : swatch.name}
                               onClick={() => {
                                 updatePlayer(index, { color: swatch.hex });
                                 setOpenColorPickerIdx(null);
                               }}
-                              className={`w-8 h-8 rounded-full border-2 flex items-center justify-center transition-transform hover:scale-110 ${
+                              className={`relative w-8 h-8 rounded-full border-2 flex items-center justify-center transition-transform ${
                                 isSelected
                                   ? 'border-white ring-2 ring-amber-300 scale-110'
                                   : takenBy
-                                    ? 'border-white/40 opacity-55'
-                                    : 'border-white/80'
+                                    ? 'border-rose-300/60 opacity-30 cursor-not-allowed'
+                                    : 'border-white/80 hover:scale-110'
                               }`}
                               style={{ backgroundColor: swatch.hex }}
                             >
-                              {isSelected && <Check className="w-4 h-4 text-white drop-shadow" />}
+                              {isSelected ? (
+                                <Check className="w-4 h-4 text-white drop-shadow" />
+                              ) : takenBy ? (
+                                <span className="text-[9px] font-black text-white drop-shadow">✕</span>
+                              ) : null}
                             </button>
                           );
                         })}

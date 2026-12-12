@@ -619,4 +619,69 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(screen.getAllByTitle('3 House(s)').length).toBeGreaterThanOrEqual(2);
     expect(container.querySelectorAll('.tile-house-row svg').length).toBeGreaterThanOrEqual(6);
   });
+
+  it('prevents stale STATE_SYNC from reducing bids or wallet spend, records auction winner, and protects buy-only privacy', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Player 1', isAI: false },
+      { name: 'Player 2', isAI: false },
+    ]);
+    const base = useGameStore.getState().gameState!;
+    const p1 = base.players[0];
+    const p2 = base.players[1];
+    const targetProp = base.board.find((p) => p.boardPosition === 1)!;
+
+    // 1. Buy decision (!isOpenBidding) should NOT open Buy popup for non-active remote viewer
+    useGameStore.setState({ activeRoomCode: 'GR-SYNC1' });
+    const decisionState = {
+      ...base,
+      phase: GamePhase.AUCTION,
+      currentPlayerIndex: 1,
+      players: [
+        { ...p1, clientId: 'other-device' },
+        { ...p2, clientId: 'remote-friend' },
+      ],
+      activeAuction: {
+        id: 'auc-1',
+        propertyId: targetProp.id,
+        currentBid: 0,
+        currentBidderId: null,
+        bidders: [p1.id, p2.id],
+        isOpenBidding: false,
+        startedAt: Date.now(),
+        endsAt: Date.now() + 25000,
+        status: 'active' as const,
+      },
+    };
+    useGameStore.getState().applyRemoteGameState(decisionState);
+    expect(useGameStore.getState().showAuctionModal).toBe(false);
+
+    // 2. Open bidding syncs modal, rejects stale lower bid packets, and announces winner in lastAuctionResult
+    const openBidState = {
+      ...decisionState,
+      activeAuction: {
+        ...decisionState.activeAuction,
+        isOpenBidding: true,
+        currentBid: 80,
+        currentBidderId: p1.id,
+      },
+    };
+    useGameStore.getState().applyRemoteGameState(openBidState);
+    expect(useGameStore.getState().showAuctionModal).toBe(true);
+    expect(useGameStore.getState().activeAuction?.currentBid).toBe(80);
+
+    // Attempt stale rollback to bid $30 -> must be ignored!
+    const staleBidState = {
+      ...openBidState,
+      activeAuction: { ...openBidState.activeAuction, currentBid: 30, currentBidderId: p2.id },
+    };
+    useGameStore.getState().applyRemoteGameState(staleBidState);
+    expect(useGameStore.getState().activeAuction?.currentBid).toBe(80);
+
+    // Finalize auction -> winner recorded cleanly and money deducted
+    await useGameStore.getState().passAuction(true);
+    const afterWin = useGameStore.getState().gameState!;
+    expect(afterWin.lastAuctionResult?.winnerName).toBe(p1.name);
+    expect(afterWin.lastAuctionResult?.amount).toBe(80);
+    expect(afterWin.players[0].money).toBe(1420);
+  });
 });

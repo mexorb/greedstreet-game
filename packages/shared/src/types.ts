@@ -127,6 +127,7 @@ export interface Auction {
   currentBid: number;
   currentBidderId: UUID | null;
   bidders: UUID[]; // Players still in auction
+  isOpenBidding?: boolean;
   startedAt: number;
   endsAt: number;
   status: 'active' | 'completed' | 'cancelled';
@@ -173,6 +174,15 @@ export interface GameState {
     visitorId: UUID;
     visitorName: string;
     ownerId: UUID;
+    amount: number;
+    timestamp: number;
+  };
+  lastAuctionResult?: {
+    id: string;
+    propertyId: UUID;
+    propertyName: string;
+    winnerId: UUID | null;
+    winnerName: string | null;
     amount: number;
     timestamp: number;
   };
