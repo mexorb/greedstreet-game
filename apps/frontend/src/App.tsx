@@ -70,19 +70,22 @@ const PageWrapper = ({ children }: { children: React.ReactNode }) => {
 
 export default function App() {
   const { initializeAuth } = useAuth();
+  const location = useLocation();
   useEffect(() => {
     void initializeAuth();
   }, [initializeAuth]);
 
   return (
-    <Layout>
-      <Routes>
-        <Route path="/" element={<PageWrapper><LandingPage /></PageWrapper>} />
-        <Route path="/play" element={<PageWrapper><PlayPage /></PageWrapper>} />
-        <Route path="/game/:gameId" element={<PageWrapper><GamePage /></PageWrapper>} />
-        <Route path="/settings" element={<PageWrapper><SettingsPage /></PageWrapper>} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Layout>
+    <RouteErrorBoundary resetKey={location.pathname}>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<PageWrapper><LandingPage /></PageWrapper>} />
+          <Route path="/play" element={<PageWrapper><PlayPage /></PageWrapper>} />
+          <Route path="/game/:gameId" element={<PageWrapper><GamePage /></PageWrapper>} />
+          <Route path="/settings" element={<PageWrapper><SettingsPage /></PageWrapper>} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Layout>
+    </RouteErrorBoundary>
   );
 }

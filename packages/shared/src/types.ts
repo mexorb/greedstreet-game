@@ -188,6 +188,8 @@ export interface RentEventRecord {
   collected?: boolean;
   acknowledged?: boolean;
   expired?: boolean;
+  expiresAt?: number;
+  status?: 'pending' | 'collected' | 'expired';
   timestamp: number;
 }
 

@@ -370,6 +370,9 @@ export const Modal: React.FC<ModalProps> = ({
   closeOnOverlayClick = true,
   showCloseButton = true,
 }) => {
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!isOpen || typeof document === 'undefined') return;
     openModalCount++;
@@ -381,7 +384,7 @@ export const Modal: React.FC<ModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -389,10 +392,10 @@ export const Modal: React.FC<ModalProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
       openModalCount = Math.max(0, openModalCount - 1);
       if (openModalCount === 0) {
-        document.body.style.overflow = prevOverflow || '';
+        document.body.style.overflow = prevOverflow === 'hidden' ? '' : prevOverflow || '';
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

@@ -1022,11 +1022,7 @@ export function Play() {
       <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
 
       <div className="relative z-10 max-w-6xl mx-auto space-y-3.5">
-        <motion.div
-          className="flex flex-wrap items-center justify-between gap-3"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="font-['Lilita_One',sans-serif] text-3xl sm:text-4xl tracking-wide text-amber-300 drop-shadow-[0_3px_0_#0f172a]">
               GREEDSTREET MATCH SETUP
@@ -1086,7 +1082,7 @@ export function Play() {
               </span>
             )}
           </div>
-        </motion.div>
+        </div>
 
         <div className="grid lg:grid-cols-12 gap-3.5 items-start">
           {/* Left Flow: Compact Online Multiplayer + Play With Friends + House Rules */}

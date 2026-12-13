@@ -13,6 +13,7 @@ import {
   GamePhase,
   PlayerAction,
   DEFAULT_RULES_CONFIG,
+  cloneGameState,
   createInitialGameState,
   generateUUID,
 } from '@monopoly/shared';
@@ -630,6 +631,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         aiTradeStatusMsg: null,
       });
       syncFromEngine(engine);
+      void saveGameOffline(gameId, engine.getState() as GameState).catch(() => {});
       return gameId;
     },
 
@@ -992,8 +994,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       const { engine, activeRoomCode, makeMove } = get();
       if (!engine) return;
       const state = engine.getState() as GameState;
-      const rentEv = state.lastRentEvent;
-      if (!rentEv || rentEv.acknowledged || rentEv.expired) return;
+      const rentEv =
+        (rentId ? state.rentEvents?.find((r) => r.id === rentId) : undefined) ??
+        state.lastRentEvent;
+      if (!rentEv || rentEv.collected || rentEv.expired) return;
       if (rentId && rentEv.id !== rentId) return;
       const owner = state.players.find((p) => p.id === rentEv.ownerId);
       if (!owner || owner.isBankrupt) return;
@@ -1018,8 +1022,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       const { engine, makeMove } = get();
       if (!engine) return;
       const state = engine.getState() as GameState;
-      const rentEv = state.lastRentEvent;
-      if (!rentEv || rentEv.acknowledged || rentEv.expired) return;
+      const rentEv =
+        (rentId ? state.rentEvents?.find((r) => r.id === rentId) : undefined) ??
+        state.lastRentEvent;
+      if (!rentEv || rentEv.collected || rentEv.expired) return;
       if (rentId && rentEv.id !== rentId) return;
       await makeMove({
         playerId: rentEv.ownerId,
@@ -1060,7 +1066,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
 
       // Off-turn self-bankruptcy: return properties to bank, clean active auction/trade, and keep match going
-      const nextState: GameState = structuredClone(engine.getState() as GameState);
+      const nextState: GameState = cloneGameState(engine.getState() as GameState);
       const target = nextState.players.find((p) => p.id === targetId);
       if (!target || target.isBankrupt) return;
       target.isBankrupt = true;

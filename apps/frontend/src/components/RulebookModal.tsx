@@ -86,16 +86,16 @@ function buildRuleSections(cfg: RulesConfig): RuleSection[] {
       id: 'rent',
       icon: Landmark,
       color: 'from-emerald-400 to-green-600',
-      title: '3. Buying, Auctions & Immediate Rent Settlement',
-      keywords: 'buy auction rent immediate human ai street railroad 25 50 100 200 utility 4x 10x mortgaged',
+      title: '3. Buying, Auctions & Rent Collection',
+      keywords: 'buy auction rent collect human ai street railroad 25 50 100 200 utility 4x 10x mortgaged',
       points: [
         cfg.auctionOnDecline
           ? 'When landing on an unowned property, buy at printed price or decline to open a Live Auction where all active players may bid.'
           : 'Auction on Decline is disabled in this match; declined properties remain unowned.',
-        'Immediate Rent Settlement: Whenever a player lands on another player’s unmortgaged property, rent is debited from the visitor and credited to the owner immediately (same for Human and AI owners).',
+        'Human Rent Collection: When a visitor lands on a human-owned unmortgaged property, a 16-second COLLECT RENT popup appears beside that space; clicking COLLECT RENT deducts from the visitor and credits the owner atomically (while pending rent cash is reserved against spending). AI owners collect automatically on landing.',
         'Streets: Base rent normally; 2× base rent with a complete unbuilt color set; printed house/hotel rent once improved.',
         'Railroads: $25 (1), $50 (2), $100 (3), $200 (4). Utilities: 4× dice total (1) or 10× dice total (both). Chance cards use 2× Railroad and 10× Utility multipliers.',
-        'Mortgaged properties collect $0 rent. Owners in Jail still collect rent immediately.',
+        'Mortgaged properties collect $0 rent. Owners in Jail still collect rent normally.',
       ],
       table: {
         headers: ['Asset Type', 'Condition', 'Rent / Example'],
@@ -165,7 +165,7 @@ function buildRuleSections(cfg: RulesConfig): RuleSection[] {
   ];
 }
 
-export const RulebookModal: React.FC<RulebookModalProps> = ({ open, onClose, rulesConfig }) => {
+export const RulebookModal: React.FC<RulebookModalProps> = React.memo(({ open, onClose, rulesConfig }) => {
   const effectiveConfig = useMemo<RulesConfig>(
     () => ({ ...DEFAULT_RULES_CONFIG, ...rulesConfig }),
     [rulesConfig]
@@ -426,4 +426,4 @@ export const RulebookModal: React.FC<RulebookModalProps> = ({ open, onClose, rul
           </div>
         </div>
   );
-};
+});

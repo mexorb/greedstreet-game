@@ -116,6 +116,19 @@ export const BOARD_THEMES: Array<{
     },
   ];
 
+export interface BoardRentAlert {
+  id: string;
+  propertyId: UUID;
+  boardPosition: number;
+  visitorName: string;
+  ownerId?: string;
+  ownerName: string;
+  ownerIsAI?: boolean;
+  amount: number;
+  isExpiring?: boolean;
+  canCollect?: boolean;
+}
+
 interface BoardProps {
   gameState: GameState;
   currentPlayer: Player;
@@ -138,17 +151,11 @@ interface BoardProps {
   isMyTurn?: boolean;
   boardNotification?: { id: string; text: string; tone: 'chance' | 'chest' | 'tax' } | null;
   onDismissNotification?: () => void;
-  activeRentAlert?: {
-    id: string;
-    propertyId: UUID;
-    boardPosition: number;
-    visitorName: string;
-    ownerName: string;
-    amount: number;
-    isExpiring?: boolean;
-  } | null;
+  activeRentAlert?: BoardRentAlert | null;
+  activeRentAlerts?: BoardRentAlert[];
   canCollectRent?: boolean;
-  onDismissRentAlert?: () => void;
+  onDismissRentAlert?: (rentId?: string) => void;
+  onCollectRent?: (rentId: string) => void;
   boardTheme?: BoardThemeId;
   activeEmotes?: Record<string, { emoji: string; ts: number }>;
 }
@@ -561,7 +568,20 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
       </div>
     </button>
   );
-});
+}, (prev, next) =>
+  prev.property.id === next.property.id &&
+  prev.property.name === next.property.name &&
+  prev.property.ownerId === next.property.ownerId &&
+  prev.property.houses === next.property.houses &&
+  prev.property.isMortgaged === next.property.isMortgaged &&
+  prev.ownerColor === next.ownerColor &&
+  prev.ownerName === next.ownerName &&
+  prev.freeParkingJackpot === next.freeParkingJackpot &&
+  prev.highlighted === next.highlighted &&
+  prev.isStanding === next.isStanding &&
+  prev.boardTheme === next.boardTheme &&
+  prev.onSelect === next.onSelect
+);
 
 export const Board: React.FC<BoardProps> = React.memo(({
   gameState,
@@ -585,8 +605,10 @@ export const Board: React.FC<BoardProps> = React.memo(({
   boardNotification = null,
   onDismissNotification,
   activeRentAlert = null,
+  activeRentAlerts,
   canCollectRent = true,
   onDismissRentAlert,
+  onCollectRent,
   boardTheme = 'mint-classic',
   activeEmotes,
 }) => {
@@ -612,6 +634,14 @@ export const Board: React.FC<BoardProps> = React.memo(({
       })),
     [gameState.board]
   );
+
+  const playersById = useMemo(() => {
+    const map: Record<string, Player> = {};
+    for (const pl of gameState.players) {
+      map[pl.id] = pl;
+    }
+    return map;
+  }, [gameState.players]);
 
   const tileClickRef = React.useRef<(property: Property) => void>(() => { });
   tileClickRef.current = (property: Property) => {
@@ -916,9 +946,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
           const isStanding =
             property.boardPosition === activePos ||
             gameState.activeAuction?.propertyId === property.id;
-          const tileOwner = property.ownerId
-            ? gameState.players.find((pl) => pl.id === property.ownerId)
-            : undefined;
+          const tileOwner = property.ownerId ? playersById[property.ownerId] : undefined;
           return (
             <div
               key={property.id}
@@ -1001,58 +1029,100 @@ export const Board: React.FC<BoardProps> = React.memo(({
           {jailBarsElement}
         </div>
 
-        {/* 15s Yellow "COLLECT RENT" Popup Beside the Visited Property */}
-        {activeRentAlert && (() => {
-          const pos = activeRentAlert.boardPosition;
-          const { xPct, yPct } = getTokenBoardPercent(pos, false, 0, 1);
-          const pointerDir =
-            pos >= 0 && pos <= 10
-              ? 'bottom'
-              : pos > 10 && pos < 20
-                ? 'left'
-                : pos >= 20 && pos <= 30
-                  ? 'top'
-                  : 'right';
+        {/* 16s Yellow "COLLECT RENT" Popups (Multi-Visitor Stacked & Non-Overlapping) */}
+        {(() => {
+          const alertsToRender: BoardRentAlert[] =
+            activeRentAlerts && activeRentAlerts.length > 0
+              ? activeRentAlerts
+              : activeRentAlert
+                ? [activeRentAlert]
+                : [];
+          if (alertsToRender.length === 0) return null;
 
-          const inwardX =
-            pointerDir === 'left'
-              ? 20.5
-              : pointerDir === 'right'
-                ? 79.5
-                : Math.min(82, Math.max(18, xPct));
-          const inwardY =
-            pointerDir === 'bottom'
-              ? 81.5
-              : pointerDir === 'top'
-                ? 18.5
-                : Math.min(85, Math.max(15, yPct));
+          const perTileCounts: Record<number, number> = {};
+          return alertsToRender.map((alert) => {
+            const pos = alert.boardPosition;
+            const stackIdx = perTileCounts[pos] ?? 0;
+            perTileCounts[pos] = stackIdx + 1;
 
-          return (
-            <button
-              key={activeRentAlert.id}
-              type="button"
-              disabled={!canCollectRent}
-              onClick={() => {
-                if (canCollectRent) onDismissRentAlert?.();
-              }}
-              style={{ left: `${inwardX}%`, top: `${inwardY}%` }}
-              className={`board-rent-popup is-dir-${pointerDir} ${activeRentAlert.isExpiring ? 'is-expiring' : ''
-                } ${!canCollectRent ? 'is-locked' : ''}`}
-              title={
-                canCollectRent
-                  ? 'Rent credited automatically — click to dismiss'
-                  : `Rent settled to ${activeRentAlert.ownerName}`
-              }
-            >
-              <span className="board-rent-popup-tag">
-                {canCollectRent ? 'COLLECT RENT' : `PAID ${activeRentAlert.ownerName.toUpperCase()}`}
-              </span>
-              <span className="board-rent-popup-detail">
-                {canCollectRent ? '+' : '-'}
-                {formatMoney(activeRentAlert.amount)} • {activeRentAlert.visitorName}
-              </span>
-            </button>
-          );
+            const { xPct, yPct } = getTokenBoardPercent(pos, false, 0, 1);
+            const pointerDir =
+              pos >= 0 && pos <= 10
+                ? 'bottom'
+                : pos > 10 && pos < 20
+                  ? 'left'
+                  : pos >= 20 && pos <= 30
+                    ? 'top'
+                    : 'right';
+
+            const baseX =
+              pointerDir === 'left'
+                ? 20.5
+                : pointerDir === 'right'
+                  ? 79.5
+                  : Math.min(82, Math.max(18, xPct));
+            const baseY =
+              pointerDir === 'bottom'
+                ? 81.5
+                : pointerDir === 'top'
+                  ? 18.5
+                  : Math.min(85, Math.max(15, yPct));
+
+            // Stack multiple visitors on the same tile smoothly without hiding older cards
+            const inwardX =
+              pointerDir === 'left'
+                ? Math.min(44, baseX + stackIdx * 4.5)
+                : pointerDir === 'right'
+                  ? Math.max(56, baseX - stackIdx * 4.5)
+                  : baseX;
+            const inwardY =
+              pointerDir === 'bottom'
+                ? Math.max(54, baseY - stackIdx * 6.8)
+                : pointerDir === 'top'
+                  ? Math.min(46, baseY + stackIdx * 6.8)
+                  : baseY < 50
+                    ? Math.min(82, baseY + stackIdx * 6.4)
+                    : Math.max(18, baseY - stackIdx * 6.4);
+
+            const itemCanCollect = alert.canCollect ?? canCollectRent;
+            const ownerUpper = alert.ownerName.toUpperCase();
+            const isAlreadyPaidViewer = !itemCanCollect && alert.ownerIsAI !== false;
+
+            return (
+              <button
+                key={alert.id}
+                type="button"
+                disabled={!itemCanCollect}
+                onClick={() => {
+                  if (!itemCanCollect) return;
+                  if (onCollectRent) onCollectRent(alert.id);
+                  else onDismissRentAlert?.(alert.id);
+                }}
+                style={{ left: `${inwardX}%`, top: `${inwardY}%`, zIndex: 36 + stackIdx }}
+                className={`board-rent-popup is-dir-${pointerDir} ${alert.isExpiring ? 'is-expiring' : ''
+                  } ${!itemCanCollect ? 'is-locked' : ''}`}
+                title={
+                  itemCanCollect
+                    ? `Click to collect ${formatMoney(alert.amount)} rent from ${alert.visitorName}`
+                    : isAlreadyPaidViewer
+                      ? `Rent paid to ${alert.ownerName}`
+                      : `Waiting for ${alert.ownerName} to collect rent`
+                }
+              >
+                <span className="board-rent-popup-tag">
+                  {itemCanCollect
+                    ? 'COLLECT RENT'
+                    : isAlreadyPaidViewer
+                      ? `PAID ${ownerUpper}`
+                      : `DUE ${ownerUpper}`}
+                </span>
+                <span className="board-rent-popup-detail">
+                  {itemCanCollect ? '+' : isAlreadyPaidViewer ? '-' : ''}
+                  {formatMoney(alert.amount)} • {alert.visitorName}
+                </span>
+              </button>
+            );
+          });
         })()}
       </div>
     </div>
@@ -1146,10 +1216,14 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
               p.id !== property.ownerId &&
               p.position === property.boardPosition
           );
+          const activePropertyRents = (gameState.rentEvents ?? []).filter(
+            (r) => r.propertyId === property.id && !r.collected && !r.expired
+          );
           const recentRent =
-            gameState.lastRentEvent?.propertyId === property.id
+            activePropertyRents[activePropertyRents.length - 1] ??
+            (gameState.lastRentEvent?.propertyId === property.id && !gameState.lastRentEvent.expired
               ? gameState.lastRentEvent
-              : undefined;
+              : undefined);
           if (visitorsHere.length === 0 && !recentRent) return null;
           return (
             <div className="rounded-lg bg-amber-300/90 border-2 border-slate-950 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 flex items-center justify-between gap-2 shadow">
@@ -1162,8 +1236,12 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
               {recentRent && (
                 <span className="px-1.5 py-0.5 rounded-full bg-slate-950 text-amber-300 text-[10px]">
                   {isOwner
-                    ? `COLLECT RENT +${formatMoney(recentRent.amount)}`
-                    : `PAID RENT -${formatMoney(recentRent.amount)}`}
+                    ? recentRent.collected
+                      ? `COLLECTED +${formatMoney(recentRent.amount)}`
+                      : `COLLECT RENT +${formatMoney(recentRent.amount)}`
+                    : recentRent.collected
+                      ? `PAID RENT -${formatMoney(recentRent.amount)}`
+                      : `RENT DUE ${formatMoney(recentRent.amount)}`}
                 </span>
               )}
             </div>

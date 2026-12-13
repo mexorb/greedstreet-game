@@ -43,7 +43,7 @@ function createTestEngine(playerCount = 3) {
 }
 
 describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
-  it('settles rent immediately and atomically across Human->Human, Human->AI, AI->Human, AI->AI without pending escrow', () => {
+  it('settles AI rent immediately on landing and click-to-collects human rent atomically without duplication', () => {
     const base = createTestEngine(2).getState();
     const p1 = base.players[0]; // Human
     const p2 = base.players[1]; // AI
@@ -72,23 +72,45 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
       const afterLand = engine.applyMove(createRollDiceMove(p1.id));
       rng.mockRestore();
 
-      expect(afterLand.players[0].money).toBe(1496);
-      expect(afterLand.players[1].money).toBe(1504);
-      expect(afterLand.lastRentEvent?.collected).toBe(true);
-      expect(afterLand.lastRentEvent?.pendingCredit).toBe(0);
+      if (pair.ownerAI) {
+        expect(afterLand.players[0].money).toBe(1496);
+        expect(afterLand.players[1].money).toBe(1504);
+        expect(afterLand.lastRentEvent?.collected).toBe(true);
+        expect(afterLand.lastRentEvent?.pendingCredit).toBe(0);
+      } else {
+        // Human owner: pending claim until COLLECT_RENT is clicked
+        expect(afterLand.players[0].money).toBe(1500);
+        expect(afterLand.players[1].money).toBe(1500);
+        expect(afterLand.lastRentEvent?.collected).toBe(false);
+        expect(afterLand.lastRentEvent?.pendingCredit).toBe(4);
+        expect(afterLand.lastRentEvent?.status).toBe('pending');
+      }
 
-      // Acknowledge & expire must never move money again
-      const afterAck = engine.applyMove({
+      // Click COLLECT_RENT as owner -> human owner now deducts visitor & credits owner; AI stays idempotent
+      const afterCollect = engine.applyMove({
         playerId: p2.id,
         turn: afterLand.turn,
         phase: afterLand.phase,
         action: PlayerAction.COLLECT_RENT,
         data: { rentId: afterLand.lastRentEvent!.id },
       });
-      expect(afterAck.players[0].money).toBe(1496);
-      expect(afterAck.players[1].money).toBe(1504);
-      expect(afterAck.transactions?.some((t) => t.status === 'completed' && t.completedAt > 0)).toBe(true);
-      expect(afterAck.rentEvents?.length).toBeGreaterThanOrEqual(1);
+      expect(afterCollect.players[0].money).toBe(1496);
+      expect(afterCollect.players[1].money).toBe(1504);
+      expect(afterCollect.lastRentEvent?.collected).toBe(true);
+      expect(afterCollect.lastRentEvent?.pendingCredit).toBe(0);
+
+      // Re-submitting COLLECT_RENT or EXPIRE_RENT must never duplicate or reverse cash
+      const afterRepeat = engine.applyMove({
+        playerId: p2.id,
+        turn: afterCollect.turn,
+        phase: afterCollect.phase,
+        action: PlayerAction.COLLECT_RENT,
+        data: { rentId: afterCollect.lastRentEvent!.id },
+      });
+      expect(afterRepeat.players[0].money).toBe(1496);
+      expect(afterRepeat.players[1].money).toBe(1504);
+      expect(afterRepeat.transactions?.some((t) => t.status === 'completed' && t.completedAt > 0)).toBe(true);
+      expect(afterRepeat.rentEvents?.length).toBeGreaterThanOrEqual(1);
     }
 
     // Stale-turn roll request must be rejected cleanly
@@ -200,5 +222,82 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
     expect(afterRoll.players[0].inJail).toBe(true);
     expect(afterRoll.players[0].jailTurns).toBe(1);
     expect(PropertyType.STREET).toBe('street');
+  });
+
+  it('preserves multiple concurrent pending human rents on the same property and reserves visitor cash against rent evasion', () => {
+    const base = createTestEngine(3).getState();
+    const owner = base.players[0]; // Human owner
+    const v1 = { ...base.players[1], isAI: false, name: 'Visitor A', position: 0, money: 1500 };
+    const v2 = { ...base.players[2], isAI: false, name: 'Visitor B', position: 0, money: 52 };
+    const sharedProp = base.board.find((p) => p.boardPosition === 39)!; // Rent $50
+    const nextProp = base.board.find((p) => p.boardPosition === 1)!; // Price $60
+
+    const multiEngine = new GameEngine({
+      ...base,
+      currentPlayerIndex: 1,
+      board: base.board.map((p) => (p.id === sharedProp.id ? { ...p, ownerId: owner.id } : p)),
+      players: [{ ...owner, money: 1500, properties: [sharedProp.id] }, v1, v2],
+    });
+
+    // Visitor A lands on position 39 (from 36 + roll 3 = 39)
+    const stateA = multiEngine.getState();
+    const prepA = new GameEngine({
+      ...stateA,
+      players: stateA.players.map((p, idx) => (idx === 1 ? { ...p, position: 36 } : p)),
+    });
+    const r1 = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3 -> 39
+    const afterV1 = prepA.applyMove(createRollDiceMove(v1.id));
+    r1.mockRestore();
+    prepA.applyMove(createEndTurnMove(v1.id));
+
+    // Visitor B (turn ends up at idx 2) ALSO lands on position 39!
+    const afterEnd1 = prepA.getState();
+    const prepB = new GameEngine({
+      ...afterEnd1,
+      currentPlayerIndex: 2,
+      players: afterEnd1.players.map((p, idx) => (idx === 2 ? { ...p, position: 36 } : p)),
+    });
+    const r2 = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2);
+    const afterV2 = prepB.applyMove(createRollDiceMove(v2.id));
+    r2.mockRestore();
+
+    expect(afterV1.rentEvents?.length).toBe(1);
+    expect(afterV2.rentEvents?.length).toBe(2);
+    expect(afterV2.rentEvents?.every((r) => !r.collected && !r.expired)).toBe(true);
+
+    // Visitor B has $52 total with $50 pending rent owed -> spendable cash is $2 -> cannot bid $20 on an auction or spend reserved cash
+    const rentIdA = afterV2.rentEvents![0].id;
+    const rentIdB = afterV2.rentEvents![1].id;
+    expect(() =>
+      prepB.applyMove({
+        playerId: v2.id,
+        turn: afterV2.turn,
+        phase: GamePhase.PLAYING,
+        action: PlayerAction.BUY_PROPERTY,
+        data: { propertyId: nextProp.id },
+      })
+    ).toThrow();
+
+    // Collecting Visitor A's rent first leaves Visitor B's claim intact, then collecting B settles both!
+    const afterCollectA = prepB.applyMove({
+      playerId: owner.id,
+      turn: afterV2.turn,
+      phase: afterV2.phase,
+      action: PlayerAction.COLLECT_RENT,
+      data: { rentId: rentIdA },
+    });
+    expect(afterCollectA.players[0].money).toBe(1550);
+    expect(afterCollectA.players[1].money).toBe(1450);
+    expect(afterCollectA.rentEvents?.find((r) => r.id === rentIdB)?.collected).toBe(false);
+
+    const afterCollectB = prepB.applyMove({
+      playerId: owner.id,
+      turn: afterCollectA.turn,
+      phase: afterCollectA.phase,
+      action: PlayerAction.COLLECT_RENT,
+      data: { rentId: rentIdB },
+    });
+    expect(afterCollectB.players[0].money).toBe(1600);
+    expect(afterCollectB.players[2].money).toBe(2);
   });
 });

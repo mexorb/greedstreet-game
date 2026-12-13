@@ -119,6 +119,28 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     navigate(`/#${sectionId}`);
   };
 
+  // Measure active link inside desktop pill bar so the colored pill glides smoothly across all tabs.
+  // Must stay before conditional early returns so React hook count never changes on route switches.
+  useEffect(() => {
+    if (isInGameRoute) return;
+    const navEl = desktopNavRef.current;
+    if (!navEl) return;
+    const measure = () => {
+      const activeEl = navEl.querySelector<HTMLElement>('.gs-nav-pill-active');
+      if (activeEl && activeEl.offsetWidth > 0) {
+        setPillRect({ left: activeEl.offsetLeft, width: activeEl.offsetWidth });
+      } else {
+        setPillRect(null);
+      }
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [isInGameRoute, location.pathname, activeSection, currentGameId]);
+
+  const basePrefix =
+    (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || '/';
+
   // During active gameplay, let Game.tsx own the full viewport without extra chrome
   if (isInGameRoute) {
     return (
@@ -144,24 +166,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     { label: 'Editions', id: 'editions' },
     { label: 'FAQ', id: 'faq' },
   ];
-
-  // Measure active link inside desktop pill bar so the colored pill glides smoothly across all tabs
-  useEffect(() => {
-    if (isInGameRoute) return;
-    const navEl = desktopNavRef.current;
-    if (!navEl) return;
-    const measure = () => {
-      const activeEl = navEl.querySelector<HTMLElement>('.gs-nav-pill-active');
-      if (activeEl && activeEl.offsetWidth > 0) {
-        setPillRect({ left: activeEl.offsetLeft, width: activeEl.offsetWidth });
-      } else {
-        setPillRect(null);
-      }
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [isInGameRoute, location.pathname, activeSection, currentGameId]);
 
   return (
     <div className="gs-app-shell min-h-screen bg-[radial-gradient(ellipse_at_top,_#123524_0%,_#081710_55%,_#040c08_100%)] text-white flex flex-col">
@@ -221,7 +225,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                     return (
                       <a
                         key={sec.id}
-                        href={`/#${sec.id}`}
+                        href={`${basePrefix}#${sec.id}`}
                         onClick={(e) => {
                           e.preventDefault();
                           handleSectionNavigate(sec.id);
@@ -386,7 +390,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                 return (
                   <a
                     key={sec.id}
-                    href={`/#${sec.id}`}
+                    href={`${basePrefix}#${sec.id}`}
                     onClick={(e) => {
                       e.preventDefault();
                       handleSectionNavigate(sec.id);

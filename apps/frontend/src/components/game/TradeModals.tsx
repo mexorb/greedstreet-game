@@ -39,7 +39,7 @@ interface TradeCenterModalProps {
  * Unified Trade Center Modal with "Propose Trade" and "Active Trades" tabs.
  * Prevents self-trading by always filtering against `localPlayer.id`.
  */
-export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
+export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
   open,
   initialTab = 'propose',
   gameState,
@@ -535,4 +535,4 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = ({
         </div>
       </Modal>
   );
-};
+});

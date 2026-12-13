@@ -491,7 +491,7 @@ export class GameEngine {
     this.moveRelatedPropertyId = property.id;
     if (property.ownerId === null) {
       // Unowned - offer to buy (or auction on decline)
-      if (player.money >= property.price) {
+      if (this.getSpendableCash(state, player) >= property.price) {
         this.moveEvents.push(`Landed on ${property.name} (${formatMoney(property.price)})`);
         state.phase = GamePhaseEnum.AUCTION;
         state.activeAuction = {
@@ -529,46 +529,78 @@ export class GameEngine {
         const owner = state.players.find((p) => p.id === property.ownerId && !p.isBankrupt);
         if (!owner) return;
 
-        // Immediate atomic settlement for BOTH Human and AI owners:
-        // pays available cash right away and records explicit DebtObligation if short.
-        const tx = this.applyFinancialTransfer(state, {
-          from: player.id,
-          to: owner.id,
-          amount: rent,
-          reason: 'rent',
-          description: `Rent on ${property.name}`,
-          propertyId: property.id,
-          allowDebt: true,
-        });
+        const now = Date.now();
+        if (owner.isAI) {
+          // AI owners collect rent immediately and atomically on landing
+          const tx = this.applyFinancialTransfer(state, {
+            from: player.id,
+            to: owner.id,
+            amount: rent,
+            reason: 'rent',
+            description: `Rent on ${property.name}`,
+            propertyId: property.id,
+            allowDebt: true,
+          });
 
-        this.moveEvents.push(
-          tx.debtCreated > 0
-            ? `Landed on ${property.name} — Paid ${formatMoney(tx.actualAmount)} to ${owner.name} (${formatMoney(tx.debtCreated)} debt owed)`
-            : `Landed on ${property.name} — Paid ${formatMoney(tx.actualAmount)} rent to ${owner.name}`
-        );
+          this.moveEvents.push(
+            tx.debtCreated > 0
+              ? `Landed on ${property.name} — Paid ${formatMoney(tx.actualAmount)} to ${owner.name} (${formatMoney(tx.debtCreated)} debt owed)`
+              : `Landed on ${property.name} — Paid ${formatMoney(tx.actualAmount)} rent to ${owner.name}`
+          );
 
-        const rentRecord = {
-          id: generateUUID(),
-          propertyId: property.id,
-          propertyName: property.name,
-          boardPosition: property.boardPosition,
-          visitorId: player.id,
-          visitorName: player.name,
-          ownerId: property.ownerId,
-          amount: rent,
-          pendingCredit: 0,
-          collected: true,
-          acknowledged: false,
-          timestamp: Date.now(),
-        };
-        state.lastRentEvent = rentRecord;
-        if (!state.rentEvents) state.rentEvents = [];
-        state.rentEvents.push({ ...rentRecord });
-        if (state.rentEvents.length > 40) {
-          state.rentEvents.splice(0, state.rentEvents.length - 40);
+          const rentRecord = {
+            id: generateUUID(),
+            propertyId: property.id,
+            propertyName: property.name,
+            boardPosition: property.boardPosition,
+            visitorId: player.id,
+            visitorName: player.name,
+            ownerId: property.ownerId,
+            amount: rent,
+            pendingCredit: 0,
+            collected: true,
+            acknowledged: true,
+            expired: false,
+            status: 'collected' as const,
+            timestamp: now,
+          };
+          state.lastRentEvent = rentRecord;
+          if (!state.rentEvents) state.rentEvents = [];
+          state.rentEvents.push({ ...rentRecord });
+          if (state.rentEvents.length > 40) {
+            state.rentEvents.splice(0, state.rentEvents.length - 40);
+          }
+
+          this.autoBankruptIfNoAssets(state, player.id, owner.id);
+        } else {
+          // Human owner: issue a 16-second pending claim; cash transfers atomically when owner clicks COLLECT RENT
+          const rentRecord = {
+            id: generateUUID(),
+            propertyId: property.id,
+            propertyName: property.name,
+            boardPosition: property.boardPosition,
+            visitorId: player.id,
+            visitorName: player.name,
+            ownerId: property.ownerId,
+            amount: rent,
+            pendingCredit: rent,
+            collected: false,
+            acknowledged: false,
+            expired: false,
+            expiresAt: now + 16000,
+            status: 'pending' as const,
+            timestamp: now,
+          };
+          state.lastRentEvent = rentRecord;
+          if (!state.rentEvents) state.rentEvents = [];
+          state.rentEvents.push({ ...rentRecord });
+          if (state.rentEvents.length > 40) {
+            state.rentEvents.splice(0, state.rentEvents.length - 40);
+          }
+          this.moveEvents.push(
+            `Landed on ${property.name} — ${owner.name} can collect ${formatMoney(rent)} rent from ${player.name}`
+          );
         }
-
-        this.autoBankruptIfNoAssets(state, player.id, owner.id);
       }
     } else {
       this.moveEvents.push(`Visited own property ${property.name}`);
@@ -947,6 +979,11 @@ export class GameEngine {
       throw new InvalidGamePhaseError(state.id, state.phase, 'directBuy');
     }
 
+    const spendable = this.getSpendableCash(state, player);
+    if (spendable < property.price) {
+      throw new InsufficientFundsError(player.id, property.price, spendable);
+    }
+
     // Buy property through centralized atomic transaction
     this.applyFinancialTransfer(state, {
       from: player.id,
@@ -983,7 +1020,8 @@ export class GameEngine {
     }
     if (!Number.isFinite(amount) || amount < 10) throw new InvalidBidError('Minimum bid is $10');
     if (amount <= auction.currentBid) throw new InvalidBidError('Bid must be higher than current bid');
-    if (player.money < amount) throw new InsufficientFundsError(player.id, amount, player.money);
+    const spendable = this.getSpendableCash(state, player);
+    if (spendable < amount) throw new InsufficientFundsError(player.id, amount, spendable);
 
     auction.isOpenBidding = true;
     auction.currentBid = Math.floor(amount);
@@ -1067,7 +1105,8 @@ export class GameEngine {
       }
     }
 
-    if (player.money < houseCost) throw new InsufficientFundsError(player.id, houseCost, player.money);
+    const spendable = this.getSpendableCash(state, player);
+    if (spendable < houseCost) throw new InsufficientFundsError(player.id, houseCost, spendable);
 
     // Check Bank house/hotel supply limits (32 houses total, 12 hotels total)
     const totalHouses = state.board.reduce((sum, p) => sum + (p.houses >= 1 && p.houses <= 4 ? p.houses : 0), 0);
@@ -1183,6 +1222,10 @@ export class GameEngine {
 
     const player = state.players[state.currentPlayerIndex];
     const unmortgageCost = Math.ceil(property.mortgageValue * (1 + state.rulesConfig.mortgageInterestRate));
+    const spendable = this.getSpendableCash(state, player);
+    if (spendable < unmortgageCost) {
+      throw new InsufficientFundsError(player.id, unmortgageCost, spendable);
+    }
 
     this.applyFinancialTransfer(state, {
       from: player.id,
@@ -1243,11 +1286,13 @@ export class GameEngine {
     if (tradeData.offeredMoney < 0 || tradeData.requestedMoney < 0) {
       throw new InvalidTradeError('Trade cash amounts must be non-negative');
     }
-    if (tradeData.offeredMoney > fromPlayer.money) {
-      throw new InsufficientFundsError(fromPlayer.id, tradeData.offeredMoney, fromPlayer.money);
+    const fromSpendable = this.getSpendableCash(state, fromPlayer);
+    if (tradeData.offeredMoney > fromSpendable) {
+      throw new InsufficientFundsError(fromPlayer.id, tradeData.offeredMoney, fromSpendable);
     }
-    if (tradeData.requestedMoney > toPlayer.money) {
-      throw new InsufficientFundsError(toPlayer.id, tradeData.requestedMoney, toPlayer.money);
+    const toSpendable = this.getSpendableCash(state, toPlayer);
+    if (tradeData.requestedMoney > toSpendable) {
+      throw new InsufficientFundsError(toPlayer.id, tradeData.requestedMoney, toSpendable);
     }
     if (
       tradeData.offeredMoney === 0 &&
@@ -1300,11 +1345,13 @@ export class GameEngine {
     }
 
     // Re-validate cash, cards, property ownership, and buildings at accept time (§10)
-    if (fromPlayer.money < trade.offeredMoney) {
-      throw new InsufficientFundsError(fromPlayer.id, trade.offeredMoney, fromPlayer.money);
+    const fromSpendable = this.getSpendableCash(state, fromPlayer);
+    if (fromSpendable < trade.offeredMoney) {
+      throw new InsufficientFundsError(fromPlayer.id, trade.offeredMoney, fromSpendable);
     }
-    if (toPlayer.money < trade.requestedMoney) {
-      throw new InsufficientFundsError(toPlayer.id, trade.requestedMoney, toPlayer.money);
+    const toSpendable = this.getSpendableCash(state, toPlayer);
+    if (toSpendable < trade.requestedMoney) {
+      throw new InsufficientFundsError(toPlayer.id, trade.requestedMoney, toSpendable);
     }
     if (fromPlayer.getOutOfJailFreeCards < trade.offeredGetOutOfJailFree) {
       throw new InvalidTradeError('Offering player no longer has enough Get Out of Jail Free cards');
@@ -1502,6 +1549,7 @@ export class GameEngine {
       ? state.players.find(p => p.id === creditorId && !p.isBankrupt && p.id !== player.id)
       : undefined;
 
+    this.settleOrExpirePendingRentsForPlayer(state, player);
     player.isBankrupt = true;
 
     if (creditor) {
@@ -1637,19 +1685,48 @@ export class GameEngine {
     if (rentEv.ownerId !== move.playerId) {
       throw new NotYourTurnError(state.id, move.playerId, rentEv.ownerId);
     }
-    // Immediate rent settlement already transferred the cash on landing;
-    // this action only acknowledges & dismisses the board notification.
-    rentEv.collected = true;
-    rentEv.acknowledged = true;
-    rentEv.pendingCredit = 0;
-    if (state.lastRentEvent && state.lastRentEvent.id === rentEv.id) {
-      state.lastRentEvent.collected = true;
-      state.lastRentEvent.acknowledged = true;
-      state.lastRentEvent.pendingCredit = 0;
+    if (rentEv.collected || rentEv.expired) return;
+
+    const visitor = state.players.find(p => p.id === rentEv.visitorId && !p.isBankrupt);
+    const owner = state.players.find(p => p.id === rentEv.ownerId && !p.isBankrupt);
+    let actualCollected = 0;
+    let debtCreated = 0;
+
+    if (visitor && owner && rentEv.amount > 0) {
+      const tx = this.applyFinancialTransfer(state, {
+        from: visitor.id,
+        to: owner.id,
+        amount: rentEv.amount,
+        reason: 'rent',
+        description: `Rent on ${rentEv.propertyName}`,
+        propertyId: rentEv.propertyId,
+        allowDebt: true,
+        idempotencyKey: `collect-rent:${rentEv.id}`,
+      });
+      actualCollected = tx.actualAmount;
+      debtCreated = tx.debtCreated;
     }
+
+    const markCollected = (rec: typeof rentEv) => {
+      rec.collected = true;
+      rec.acknowledged = true;
+      rec.pendingCredit = 0;
+      rec.status = 'collected';
+    };
+    markCollected(rentEv);
+    if (state.lastRentEvent && state.lastRentEvent.id === rentEv.id) {
+      markCollected(state.lastRentEvent);
+    }
+
+    if (visitor && owner && debtCreated > 0) {
+      this.autoBankruptIfNoAssets(state, visitor.id, owner.id);
+    }
+
     this.moveRelatedPropertyId = rentEv.propertyId;
     this.moveEvents.push(
-      `Acknowledged ${formatMoney(rentEv.amount)} rent from ${rentEv.visitorName} on ${rentEv.propertyName}`
+      debtCreated > 0
+        ? `Collected ${formatMoney(actualCollected)} rent from ${rentEv.visitorName} on ${rentEv.propertyName} (${formatMoney(debtCreated)} debt owed)`
+        : `Collected ${formatMoney(actualCollected)} rent from ${rentEv.visitorName} on ${rentEv.propertyName}`
     );
   }
 
@@ -1661,16 +1738,18 @@ export class GameEngine {
         ? state.lastRentEvent
         : undefined);
     if (!rentEv) return;
-    if (rentEv.acknowledged || rentEv.expired) return;
+    if (rentEv.collected || rentEv.acknowledged || rentEv.expired) return;
 
-    // Never refund or alter money on notification expiration — settlement was already confirmed on landing!
     rentEv.expired = true;
     rentEv.pendingCredit = 0;
+    rentEv.status = 'expired';
     if (state.lastRentEvent && state.lastRentEvent.id === rentEv.id) {
       state.lastRentEvent.expired = true;
       state.lastRentEvent.pendingCredit = 0;
+      state.lastRentEvent.status = 'expired';
     }
     this.moveRelatedPropertyId = rentEv.propertyId;
+    this.moveEvents.push(`Rent window expired for ${rentEv.visitorName} on ${rentEv.propertyName}`);
   }
 
   private advanceAfterBankruptcy(state: GameState): void {
@@ -1700,6 +1779,16 @@ export class GameEngine {
   // ============================================
   // Centralized Atomic Transaction & Debt Ledger
   // ============================================
+
+  private getPendingRentReservedForPlayer(state: GameState, playerId: UUID): number {
+    return (state.rentEvents ?? [])
+      .filter(r => r.visitorId === playerId && !r.collected && !r.expired)
+      .reduce((sum, r) => sum + Math.max(0, r.amount), 0);
+  }
+
+  private getSpendableCash(state: GameState, player: Player): number {
+    return Math.max(0, player.money - this.getPendingRentReservedForPlayer(state, player.id));
+  }
 
   private applyFinancialTransfer(
     state: GameState,
@@ -1874,6 +1963,54 @@ export class GameEngine {
     }
   }
 
+  private settleOrExpirePendingRentsForPlayer(state: GameState, player: Player): void {
+    if (!state.rentEvents?.length) return;
+    for (const r of state.rentEvents) {
+      if (!r.collected && !r.expired && r.visitorId === player.id) {
+        const rentOwner = state.players.find(
+          o => o.id === r.ownerId && !o.isBankrupt && o.id !== player.id
+        );
+        if (rentOwner && r.amount > 0 && player.money > 0) {
+          const payAmt = Math.min(player.money, r.amount);
+          this.applyFinancialTransfer(state, {
+            from: player.id,
+            to: rentOwner.id,
+            amount: payAmt,
+            reason: 'rent',
+            description: `Pending rent on ${r.propertyName} settled on bankruptcy`,
+            propertyId: r.propertyId,
+            allowDebt: false,
+            idempotencyKey: `collect-rent:${r.id}`,
+          });
+          r.collected = true;
+          r.acknowledged = true;
+          r.pendingCredit = 0;
+          r.status = 'collected';
+        } else {
+          r.expired = true;
+          r.pendingCredit = 0;
+          r.status = 'expired';
+        }
+      } else if (!r.collected && !r.expired && r.ownerId === player.id) {
+        r.expired = true;
+        r.pendingCredit = 0;
+        r.status = 'expired';
+      }
+    }
+    if (state.lastRentEvent && !state.lastRentEvent.collected && !state.lastRentEvent.expired) {
+      if (state.lastRentEvent.visitorId === player.id || state.lastRentEvent.ownerId === player.id) {
+        const synced = state.rentEvents.find(r => r.id === state.lastRentEvent!.id);
+        if (synced) {
+          state.lastRentEvent = { ...synced };
+        } else {
+          state.lastRentEvent.expired = true;
+          state.lastRentEvent.pendingCredit = 0;
+          state.lastRentEvent.status = 'expired';
+        }
+      }
+    }
+  }
+
   private autoBankruptIfNoAssets(state: GameState, playerId: UUID, creditorId: UUID | null): void {
     const player = state.players.find(p => p.id === playerId);
     if (!player || player.isBankrupt) return;
@@ -1892,6 +2029,7 @@ export class GameEngine {
       player.properties.length === 0 &&
       player.getOutOfJailFreeCards === 0
     ) {
+      this.settleOrExpirePendingRentsForPlayer(state, player);
       player.isBankrupt = true;
       if (state.activeDebt?.debtorId === playerId) {
         state.activeDebt.status = 'bankrupt';

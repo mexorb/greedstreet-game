@@ -82,7 +82,7 @@ const AuctionCountdownBar: React.FC<{
 /**
  * Modular Buy Property & Live Human/AI Auction Modal with quick-pop leading bidder badge.
  */
-export const AuctionModal: React.FC<AuctionModalProps> = ({
+export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
   open,
   gameState,
   currentPlayer,
@@ -375,4 +375,4 @@ export const AuctionModal: React.FC<AuctionModalProps> = ({
         </div>
       </Modal>
   );
-};
+});

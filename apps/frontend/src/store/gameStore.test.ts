@@ -855,7 +855,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(screen.getByText('PAID BOT')).toBeInTheDocument();
     expect(screen.getByText(/-\$4/)).toBeInTheDocument();
 
-    // Case B: Bot lands on Human's property -> rent is settled IMMEDIATELY for both sides (no pending escrow!)
+    // Case B: Bot lands on Human's property -> pending COLLECT RENT alert until owner clicks COLLECT_RENT (which debits Bot and credits Human atomically)
     const humanOwnerState = {
       ...base,
       currentPlayerIndex: 1,
@@ -869,13 +869,12 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const afterBotPays = engineBotPay.applyMove(rollBot);
     rng2.mockRestore();
 
-    expect(afterBotPays.players[1].money).toBe(1496);
-    expect(afterBotPays.players[0].money).toBe(1504);
-    expect(afterBotPays.lastRentEvent?.collected).toBe(true);
-    expect(afterBotPays.lastRentEvent?.acknowledged).toBe(false);
-    expect(afterBotPays.lastRentEvent?.pendingCredit).toBe(0);
+    expect(afterBotPays.players[1].money).toBe(1500);
+    expect(afterBotPays.players[0].money).toBe(1500);
+    expect(afterBotPays.lastRentEvent?.collected).toBe(false);
+    expect(afterBotPays.lastRentEvent?.pendingCredit).toBe(4);
 
-    // COLLECT_RENT strictly acknowledges/dismisses the alert without duplicating credit
+    // COLLECT_RENT transfers $4 from Bot visitor to Human owner atomically
     const afterCollect = engineBotPay.applyMove({
       playerId: human.id,
       turn: afterBotPays.turn,
@@ -883,6 +882,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
       action: PlayerAction.COLLECT_RENT,
       data: { rentId: afterBotPays.lastRentEvent!.id },
     });
+    expect(afterCollect.players[1].money).toBe(1496);
     expect(afterCollect.players[0].money).toBe(1504);
     expect(afterCollect.lastRentEvent?.collected).toBe(true);
     expect(afterCollect.lastRentEvent?.acknowledged).toBe(true);
@@ -904,6 +904,42 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     );
     expect(screen.getByText('COLLECT RENT')).toBeInTheDocument();
     expect(screen.getByText(/\+\$4/)).toBeInTheDocument();
+
+    // Multiple simultaneous visitors on the same property render stacked independent alerts
+    const onCollectSpy = vi.fn();
+    rerender(
+      React.createElement(Board, {
+        gameState: afterBotPays,
+        currentPlayer: afterBotPays.players[0],
+        onCollectRent: onCollectSpy,
+        activeRentAlerts: [
+          {
+            id: 'rent-1',
+            propertyId: prop.id,
+            boardPosition: 3,
+            visitorName: 'Visitor One',
+            ownerName: 'Human',
+            amount: 4,
+            canCollect: true,
+          },
+          {
+            id: 'rent-2',
+            propertyId: prop.id,
+            boardPosition: 3,
+            visitorName: 'Visitor Two',
+            ownerName: 'Human',
+            amount: 4,
+            canCollect: true,
+          },
+        ],
+      })
+    );
+    const rentButtons = screen.getAllByText('COLLECT RENT');
+    expect(rentButtons.length).toBe(2);
+    fireEvent.click(rentButtons[0].closest('button')!);
+    expect(onCollectSpy).toHaveBeenCalledWith('rent-1');
+    fireEvent.click(rentButtons[1].closest('button')!);
+    expect(onCollectSpy).toHaveBeenCalledWith('rent-2');
   });
 
   it('charges 10x dice roll when a player owns both Utilities', async () => {
@@ -1177,7 +1213,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     await useGameStore.getState().endTurn();
     expect(useGameStore.getState().gameState!.currentPlayerIndex).toBe(1);
 
-    // 2. EXPIRE_RENT dismisses the alert cleanly without reversing immediate rent settlement
+    // 2. EXPIRE_RENT expires an uncollected human-owner alert cleanly with $0 transferred
     const s2 = useGameStore.getState().gameState!;
     const p1 = s2.players[0];
     const p2 = s2.players[1];
@@ -1192,8 +1228,8 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const rngExp = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2);
     const landed = expireEngine.applyMove(createRollDiceMove(p2.id));
     rngExp.mockRestore();
-    expect(landed.players[1].money).toBe(1496);
-    expect(landed.players[0].money).toBe(1504);
+    expect(landed.players[1].money).toBe(1500);
+    expect(landed.players[0].money).toBe(1500);
     const expired = expireEngine.applyMove({
       playerId: p1.id,
       turn: landed.turn,
@@ -1201,9 +1237,19 @@ describe('Local Browser Monopoly GameStore & Board', () => {
       action: PlayerAction.EXPIRE_RENT,
       data: { rentId: landed.lastRentEvent!.id },
     });
-    expect(expired.players[1].money).toBe(1496);
-    expect(expired.players[0].money).toBe(1504);
+    expect(expired.players[1].money).toBe(1500);
+    expect(expired.players[0].money).toBe(1500);
     expect(expired.lastRentEvent?.expired).toBe(true);
+    // Collecting after expiration must be a no-op
+    const afterLateCollect = expireEngine.applyMove({
+      playerId: p1.id,
+      turn: expired.turn,
+      phase: expired.phase,
+      action: PlayerAction.COLLECT_RENT,
+      data: { rentId: landed.lastRentEvent!.id },
+    });
+    expect(afterLateCollect.players[1].money).toBe(1500);
+    expect(afterLateCollect.players[0].money).toBe(1500);
 
     // 3. Mortgaged deed trade charges 10% Bank fee to receiver
     const mortgagedProp = s2.board.find((p) => p.boardPosition === 6)!; // price 100, mortgage 50 -> fee 5

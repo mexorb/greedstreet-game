@@ -50,6 +50,7 @@ import {
   BOARD_THEMES,
   GreedyCashLoader,
   type BoardThemeId,
+  type BoardRentAlert,
   type FlippedBoardCardType,
 } from '@monopoly/ui-components';
 import { AuctionModal } from '../components/game/AuctionModal';
@@ -147,6 +148,39 @@ const TurnCountdownBar: React.FC<{
     />
   </div>
 ));
+
+/** Isolated so typing chat messages never re-renders the Board or Player HUD */
+const TableChatForm: React.FC<{ onSend: (text: string) => void }> = React.memo(({ onSend }) => {
+  const [text, setText] = useState('');
+  return (
+    <form
+      className="flex items-center gap-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const trimmed = text.trim();
+        if (!trimmed) return;
+        setText('');
+        onSend(trimmed);
+      }}
+    >
+      <input
+        type="text"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Message players..."
+        maxLength={140}
+        className="flex-1 min-w-0 px-3 py-1.5 rounded-full bg-black/35 border border-white/20 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
+      />
+      <button
+        type="submit"
+        aria-label="Send chat message"
+        className="w-7 h-7 rounded-full bg-sky-400 hover:bg-sky-300 text-slate-950 flex items-center justify-center flex-shrink-0"
+      >
+        <Send className="w-3.5 h-3.5" />
+      </button>
+    </form>
+  );
+});
 
 export function Game() {
   const { gameId } = useParams<{ gameId: string }>();
@@ -264,7 +298,6 @@ export function Game() {
   const [chatMessages, setChatMessages] = useState<
     Array<{ id: string; playerName: string; color: string; text: string; ts: number }>
   >([]);
-  const [chatInput, setChatInput] = useState('');
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [appTheme, setAppTheme] = useAppTheme();
   const [animationsEnabled, setAnimationsEnabled] = useState(
@@ -297,26 +330,17 @@ export function Game() {
   const [floatingCashEvents, setFloatingCashEvents] = useState<{ id: string; text: string; tone?: 'gain' | 'loss' }[]>([]);
   const [animatedPositions, setAnimatedPositions] = useState<Record<string, number>>({});
   const [isPawnMoving, setIsPawnMoving] = useState<boolean>(false);
-  const [activeRentAlert, setActiveRentAlert] = useState<{
-    id: string;
-    propertyId: string;
-    boardPosition: number;
-    visitorName: string;
-    ownerId: string;
-    ownerName: string;
-    ownerIsAI: boolean;
-    amount: number;
-    isExpiring?: boolean;
-  } | null>(null);
-  const rentTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const [activeRentAlerts, setActiveRentAlerts] = useState<BoardRentAlert[]>([]);
+  const rentAlertTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>[]>>({});
   const prevMoneyMapRef = useRef<Record<string, number>>({});
   const prevPosMapRef = useRef<Record<string, number>>({});
   const prevInJailMapRef = useRef<Record<string, boolean>>({});
   const prevPropCountMapRef = useRef<Record<string, number>>({});
   const prevChanceCountRef = useRef<number | null>(null);
   const prevChestCountRef = useRef<number | null>(null);
-  const lastSeenRentIdRef = useRef<string | null>(null);
+  const seenRentIdsRef = useRef<Set<string>>(new Set());
   const moveFinishAtRef = useRef<number>(0);
+  const lastCashChimeAtRef = useRef<number>(0);
   const lastPeerSyncAtRef = useRef<number>(Date.now());
   const missedTurnsRef = useRef<Record<string, number>>({});
   const pawnMoveTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -363,12 +387,15 @@ export function Game() {
   animationsEnabledRef.current = animationsEnabled && !reduceMotion;
 
   const boardHandlersRef = useRef({
-    onCollectRent: () => { },
+    onCollectRent: (_rentId?: string) => { },
     onFlippedDeckChange: (_deck: FlippedBoardCardType | null) => { },
     onActionClick: (_action: string, _data?: any) => { },
     onPropertyClick: (_property: any) => { },
   });
-  const stableOnCollectRent = useCallback(() => boardHandlersRef.current.onCollectRent(), []);
+  const stableOnCollectRent = useCallback(
+    (rentId?: string) => boardHandlersRef.current.onCollectRent(rentId),
+    []
+  );
   const stableOnFlippedDeckChange = useCallback(
     (deck: FlippedBoardCardType | null) => boardHandlersRef.current.onFlippedDeckChange(deck),
     []
@@ -397,12 +424,20 @@ export function Game() {
   const setActiveRoomCode = useGameStore((s) => s.setActiveRoomCode);
   const applyRemoteGameState = useGameStore((s) => s.applyRemoteGameState);
 
+  const pendingLeaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
+    if (pendingLeaveTimerRef.current) {
+      clearTimeout(pendingLeaveTimerRef.current);
+      pendingLeaveTimerRef.current = null;
+    }
     if (gameId) {
       joinGame(gameId);
     }
     return () => {
-      leaveGame();
+      pendingLeaveTimerRef.current = setTimeout(() => {
+        pendingLeaveTimerRef.current = null;
+        leaveGame();
+      }, 60);
     };
   }, [gameId, joinGame, leaveGame]);
 
@@ -488,110 +523,172 @@ export function Game() {
     return () => clearInterval(timer);
   }, [roomCode, gameState?.id, gameState?.phase, navigate]);
 
-  // 16-second yellow rent notification beside the visited property (immediate settlement confirmed on landing; button dismisses/acknowledges cleanly)
+  const clearTimersForRent = useCallback((rentId: string) => {
+    const timers = rentAlertTimersRef.current[rentId];
+    if (timers) {
+      timers.forEach(clearTimeout);
+      delete rentAlertTimersRef.current[rentId];
+    }
+  }, []);
+
+  // Reset per-match rent trackers cleanly if starting/switching to a different match
+  const trackedRentGameIdRef = useRef<string | null>(null);
   useEffect(() => {
-    const rentEv = gameState?.lastRentEvent;
-    if (!gameState || !rentEv || lastSeenRentIdRef.current === rentEv.id) return;
-    lastSeenRentIdRef.current = rentEv.id;
+    const gid = gameState?.id ?? null;
+    if (trackedRentGameIdRef.current !== gid) {
+      trackedRentGameIdRef.current = gid;
+      Object.values(rentAlertTimersRef.current).flat().forEach(clearTimeout);
+      rentAlertTimersRef.current = {};
+      seenRentIdsRef.current.clear();
+      setActiveRentAlerts([]);
+    }
+  }, [gameState?.id]);
 
-    if (rentEv.acknowledged || rentEv.expired) return;
+  // 16-second concurrent yellow "COLLECT RENT" popups beside visited properties
+  // Multiple visitors landing on the same or different properties track and collect independently
+  useEffect(() => {
+    if (!gameState) return;
+    const rawEvents = [
+      ...(gameState.rentEvents ?? []),
+      ...(gameState.lastRentEvent &&
+      !(gameState.rentEvents ?? []).some((r) => r.id === gameState.lastRentEvent!.id)
+        ? [gameState.lastRentEvent]
+        : []),
+    ];
+    if (rawEvents.length === 0) return;
 
-    rentTimersRef.current.forEach(clearTimeout);
-    rentTimersRef.current = [];
-
-    const owner = gameState.players.find((p) => p.id === rentEv.ownerId);
-    const waitMs = Math.max(0, moveFinishAtRef.current - Date.now());
-
-    rentTimersRef.current.push(
-      setTimeout(() => {
-        setActiveRentAlert({
-          id: rentEv.id,
-          propertyId: rentEv.propertyId,
-          boardPosition: rentEv.boardPosition,
-          visitorName: rentEv.visitorName,
-          ownerId: rentEv.ownerId,
-          ownerName: owner?.name ?? 'Owner',
-          ownerIsAI: Boolean(owner?.isAI),
-          amount: rentEv.amount,
-          isExpiring: false,
-        });
-        setRentPopPlayerId(rentEv.ownerId);
-        rentTimersRef.current.push(
-          setTimeout(() => setRentPopPlayerId((curr) => (curr === rentEv.ownerId ? null : curr)), 950)
-        );
-        showBoardNotification({
-          id: `rent-${rentEv.id}`,
-          tone: owner?.isAI ? 'tax' : 'chance',
-          text: `${rentEv.visitorName} paid ${formatMoney(rentEv.amount)} rent on ${rentEv.propertyName} to ${owner?.name ?? 'Owner'}`,
-        });
-        if (owner?.isAI) {
-          playTaxSound(mutedRef.current);
-        } else {
-          playCashChimeSound(mutedRef.current);
-        }
-      }, waitMs)
-    );
-
-    if (owner?.isAI) {
-      rentTimersRef.current.push(
-        setTimeout(() => {
-          setActiveRentAlert((prev) => (prev && prev.id === rentEv.id ? null : prev));
-        }, waitMs + 2400)
+    const resolvedIds = new Set<string>();
+    for (const ev of rawEvents) {
+      const owner = gameState.players.find((p) => p.id === ev.ownerId);
+      // Human-owned rent alerts disappear only once collected or expired; AI alerts expire normally
+      if (ev.expired || (!owner?.isAI && (ev.collected || ev.acknowledged))) {
+        resolvedIds.add(ev.id);
+        clearTimersForRent(ev.id);
+      }
+    }
+    if (resolvedIds.size > 0) {
+      setActiveRentAlerts((prev) =>
+        prev.some((a) => resolvedIds.has(a.id))
+          ? prev.filter((a) => !resolvedIds.has(a.id))
+          : prev
       );
     }
 
-    // Turn badge muted during final 3 seconds before auto-hiding at 16s
-    rentTimersRef.current.push(
-      setTimeout(() => {
-        setActiveRentAlert((prev) =>
-          prev && prev.id === rentEv.id ? { ...prev, isExpiring: true } : prev
+    const baseWaitMs = Math.max(0, moveFinishAtRef.current - Date.now());
+    for (const rentEv of rawEvents) {
+      if (seenRentIdsRef.current.has(rentEv.id)) continue;
+      seenRentIdsRef.current.add(rentEv.id);
+
+      const owner = gameState.players.find((p) => p.id === rentEv.ownerId);
+      const isAI = Boolean(owner?.isAI);
+      if (rentEv.expired) continue;
+      if (!isAI && (rentEv.collected || rentEv.acknowledged)) continue;
+      if (isAI && Date.now() - rentEv.timestamp > 6000) continue;
+
+      const ownerCanCollect = Boolean(
+        owner && !owner.isAI && (!roomCode || !owner.clientId || owner.clientId === TAB_CLIENT_ID)
+      );
+      const alertObj: BoardRentAlert = {
+        id: rentEv.id,
+        propertyId: rentEv.propertyId,
+        boardPosition: rentEv.boardPosition,
+        visitorName: rentEv.visitorName,
+        ownerId: rentEv.ownerId,
+        ownerName: owner?.name ?? 'Owner',
+        ownerIsAI: isAI,
+        amount: rentEv.amount,
+        canCollect: ownerCanCollect,
+        isExpiring: false,
+      };
+
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      timers.push(
+        setTimeout(() => {
+          setActiveRentAlerts((prev) =>
+            prev.some((a) => a.id === rentEv.id) ? prev : [...prev, alertObj]
+          );
+          if (isAI) {
+            setRentPopPlayerId(rentEv.ownerId);
+            const popT = setTimeout(
+              () => setRentPopPlayerId((curr) => (curr === rentEv.ownerId ? null : curr)),
+              950
+            );
+            rentAlertTimersRef.current[`pop-${rentEv.id}`] = [popT];
+            playTaxSound(mutedRef.current);
+            showBoardNotification({
+              id: `rent-${rentEv.id}`,
+              tone: 'tax',
+              text: `${rentEv.visitorName} paid ${formatMoney(rentEv.amount)} rent on ${rentEv.propertyName} to ${owner?.name ?? 'Owner'}`,
+            });
+          } else {
+            lastCashChimeAtRef.current = Date.now();
+            playCashChimeSound(mutedRef.current);
+            showBoardNotification({
+              id: `rent-${rentEv.id}`,
+              tone: 'chance',
+              text: `${rentEv.visitorName} stopped on ${rentEv.propertyName} — Collect ${formatMoney(rentEv.amount)} rent!`,
+            });
+          }
+        }, baseWaitMs)
+      );
+
+      if (isAI) {
+        timers.push(
+          setTimeout(() => {
+            setActiveRentAlerts((prev) => prev.filter((a) => a.id !== rentEv.id));
+            clearTimersForRent(rentEv.id);
+          }, baseWaitMs + 2400)
         );
-      }, waitMs + 13000)
-    );
+      } else {
+        const windowMs = rentEv.expiresAt ? Math.max(1500, rentEv.expiresAt - Date.now()) : 16000;
+        const expireAtMs = Math.max(baseWaitMs + 1500, windowMs);
+        const grayAtMs = Math.max(baseWaitMs + 500, expireAtMs - 3000);
 
-    rentTimersRef.current.push(
-      setTimeout(() => {
-        setActiveRentAlert((prev) => (prev && prev.id === rentEv.id ? null : prev));
-        if (!owner?.isAI) {
-          void expireRent(rentEv.id);
-        }
-      }, waitMs + 16000)
-    );
-  }, [gameState?.lastRentEvent?.id, expireRent, showBoardNotification]);
+        timers.push(
+          setTimeout(() => {
+            setActiveRentAlerts((prev) =>
+              prev.map((a) => (a.id === rentEv.id ? { ...a, isExpiring: true } : a))
+            );
+          }, grayAtMs)
+        );
 
-  useEffect(() => {
-    const rentEv = gameState?.lastRentEvent;
-    if (rentEv && (rentEv.acknowledged || rentEv.expired)) {
-      setActiveRentAlert((prev) => (prev && prev.id === rentEv.id ? null : prev));
+        timers.push(
+          setTimeout(() => {
+            setActiveRentAlerts((prev) => prev.filter((a) => a.id !== rentEv.id));
+            clearTimersForRent(rentEv.id);
+            void expireRent(rentEv.id);
+          }, expireAtMs)
+        );
+      }
+
+      rentAlertTimersRef.current[rentEv.id] = timers;
     }
-  }, [gameState?.lastRentEvent?.id, gameState?.lastRentEvent?.acknowledged, gameState?.lastRentEvent?.expired]);
+  }, [gameState?.id, gameState?.rentEvents, gameState?.lastRentEvent, roomCode, expireRent, showBoardNotification, clearTimersForRent]);
 
-  const activeRentOwner = activeRentAlert
-    ? gameState?.players.find((p) => p.id === activeRentAlert.ownerId)
-    : undefined;
-  const canCollectActiveRent = Boolean(
-    activeRentAlert &&
-    !activeRentAlert.ownerIsAI &&
-    (roomCode
-      ? !activeRentOwner?.clientId || activeRentOwner.clientId === TAB_CLIENT_ID
-      : true)
-  );
-
-  const handleCollectRent = () => {
-    if (!activeRentAlert || !canCollectActiveRent) return;
+  const handleCollectRent = (rentId?: string) => {
+    const targetAlert = rentId
+      ? activeRentAlerts.find((a) => a.id === rentId)
+      : activeRentAlerts.find((a) => a.canCollect);
+    if (!targetAlert || !targetAlert.canCollect) return;
+    lastCashChimeAtRef.current = Date.now();
     playCashChimeSound(muted);
-    const collectorId = activeRentAlert.ownerId;
-    const alertId = activeRentAlert.id;
-    setRentPopPlayerId(collectorId);
-    rentTimersRef.current.push(
-      setTimeout(() => setRentPopPlayerId((curr) => (curr === collectorId ? null : curr)), 950)
-    );
+    const collectorId = targetAlert.ownerId;
+    const alertId = targetAlert.id;
+    clearTimersForRent(alertId);
+    if (collectorId) {
+      setRentPopPlayerId(collectorId);
+      const popTimer = setTimeout(
+        () => setRentPopPlayerId((curr) => (curr === collectorId ? null : curr)),
+        950
+      );
+      rentAlertTimersRef.current[`pop-${alertId}`] = [popTimer];
+    }
     showBoardNotification({
       id: `rent-collected-${alertId}`,
       tone: 'chance',
-      text: `${activeRentAlert.ownerName} received ${formatMoney(activeRentAlert.amount)} rent from ${activeRentAlert.visitorName}!`,
+      text: `${targetAlert.ownerName} collected ${formatMoney(targetAlert.amount)} rent from ${targetAlert.visitorName}!`,
     });
-    setActiveRentAlert(null);
+    setActiveRentAlerts((prev) => prev.filter((a) => a.id !== alertId));
     void collectRent(alertId);
   };
 
@@ -693,7 +790,8 @@ export function Game() {
         text: `${p.name} ${sign}${formatMoney(Math.abs(diff))}`,
         tone,
       });
-      if (diff > 0 && p.id === localOwnerId) {
+      if (diff > 0 && p.id === localOwnerId && Date.now() - lastCashChimeAtRef.current > 250) {
+        lastCashChimeAtRef.current = Date.now();
         playCashChimeSound(mutedRef.current);
       }
     }
@@ -714,7 +812,8 @@ export function Game() {
     return () => {
       pawnMoveTimersRef.current.forEach(clearTimeout);
       chanceTimersRef.current.forEach(clearTimeout);
-      rentTimersRef.current.forEach(clearTimeout);
+      Object.values(rentAlertTimersRef.current).flat().forEach(clearTimeout);
+      rentAlertTimersRef.current = {};
       chatTimersRef.current.forEach(clearTimeout);
       if (boardNotificationTimerRef.current) clearTimeout(boardNotificationTimerRef.current);
       if (floatingCashTimerRef.current) clearTimeout(floatingCashTimerRef.current);
@@ -1190,16 +1289,17 @@ export function Game() {
     setShowEmoteBar(false);
   };
 
-  const handleSendChat = () => {
-    const trimmed = chatInput.trim();
+  const handleSendChat = useCallback((trimmed: string) => {
     if (!trimmed) return;
+    const latestState = useGameStore.getState().gameState;
+    const activeCurr = latestState?.players[latestState.currentPlayerIndex];
     const senderPlayer =
-      gameState?.players.find((p) => p.clientId === TAB_CLIENT_ID) ??
-      gameState?.players.find((p) => !p.isAI) ??
-      currentPlayer;
+      latestState?.players.find((p) => p.clientId === TAB_CLIENT_ID) ??
+      latestState?.players.find((p) => !p.isAI) ??
+      activeCurr;
     if (!senderPlayer) return;
     const ts = Date.now();
-    playChatMessageSound(muted);
+    playChatMessageSound(mutedRef.current);
     setChatMessages((prev) => [
       ...prev.slice(-49),
       {
@@ -1210,7 +1310,6 @@ export function Game() {
         ts,
       },
     ]);
-    setChatInput('');
     if (roomCode) {
       broadcastRoomMessage(roomCode, {
         type: 'CHAT',
@@ -1224,15 +1323,15 @@ export function Game() {
     }
 
     // Dynamic sarcastic/funny AI chat responses (when AI players are in the match)
-    if (gameState && (!roomCode || isLocalRoomHost(roomCode))) {
-      const latestLog = gameState.moveLog[gameState.moveLog.length - 1];
+    if (latestState && (!roomCode || isLocalRoomHost(roomCode))) {
+      const latestLog = latestState.moveLog[latestState.moveLog.length - 1];
       const latestSummary =
         latestLog?.data && typeof (latestLog.data as Record<string, unknown>).summary === 'string'
           ? String((latestLog.data as Record<string, unknown>).summary)
           : undefined;
       const replies = generateAIChatReplies(
         trimmed,
-        gameState.players,
+        latestState.players,
         senderPlayer.name,
         chatMessages.slice(-6),
         latestSummary
@@ -1267,7 +1366,7 @@ export function Game() {
         chatTimersRef.current.push(ct);
       }
     }
-  };
+  }, [roomCode, chatMessages]);
 
   const handleRollWithSound = () => {
     if (diceRolling || gameState?.diceRoll) return;
@@ -1279,12 +1378,19 @@ export function Game() {
 
   if (!gameState || !currentPlayer) {
     return (
-      <div className="min-h-screen bg-[#071510] flex items-center justify-center">
-        <div className="text-center space-y-3 gs-modal-pop-in">
+      <div className="gs-game-shell min-h-screen bg-[#071510] flex items-center justify-center p-4">
+        <div className="text-center space-y-4 gs-modal-pop-in">
           <GreedyCashLoader size={92} />
           <p className="text-amber-200 font-['Fredoka',sans-serif] text-base font-bold">
             Counting the cash &amp; setting up the board...
           </p>
+          <button
+            type="button"
+            onClick={() => navigate('/play')}
+            className="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-xs font-bold text-slate-200"
+          >
+            Back to Match Setup
+          </button>
         </div>
       </div>
     );
@@ -1929,29 +2035,7 @@ export function Game() {
                       ))
                     )}
                   </div>
-                  <form
-                    className="flex items-center gap-1.5"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      handleSendChat();
-                    }}
-                  >
-                    <input
-                      type="text"
-                      value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
-                      placeholder="Message players..."
-                      maxLength={140}
-                      className="flex-1 min-w-0 px-3 py-1.5 rounded-full bg-black/35 border border-white/20 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
-                    />
-                    <button
-                      type="submit"
-                      aria-label="Send chat message"
-                      className="w-7 h-7 rounded-full bg-sky-400 hover:bg-sky-300 text-slate-950 flex items-center justify-center flex-shrink-0"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                    </button>
-                  </form>
+                  <TableChatForm onSend={handleSendChat} />
                 </div>
               )}
             </div>
@@ -2035,9 +2119,8 @@ export function Game() {
               isMyTurn={isMyTurn}
               boardNotification={boardNotification}
               onDismissNotification={dismissBoardNotification}
-              activeRentAlert={activeRentAlert}
-              canCollectRent={canCollectActiveRent}
-              onDismissRentAlert={stableOnCollectRent}
+              activeRentAlerts={activeRentAlerts}
+              onCollectRent={stableOnCollectRent}
               boardTheme={boardTheme}
               activeEmotes={activeEmotes}
             />
@@ -2379,11 +2462,19 @@ export function Game() {
                             p.id !== prop.ownerId &&
                             (animatedPositions[p.id] ?? p.position) === prop.boardPosition
                         );
-                        const isRecentRent = activeRentAlert?.propertyId === prop.id;
+                        const matchingAlerts = activeRentAlerts.filter(
+                          (a) => a.propertyId === prop.id && !a.ownerIsAI
+                        );
+                        const primaryAlert = matchingAlerts[0];
+                        const isRecentRent = matchingAlerts.length > 0;
                         const visitorLabel =
                           visitors.length > 0
                             ? visitors.map((v) => v.name).join(', ')
-                            : activeRentAlert?.visitorName;
+                            : matchingAlerts.map((a) => a.visitorName).join(', ');
+                        const totalPendingAmount = matchingAlerts.reduce(
+                          (sum, a) => sum + a.amount,
+                          0
+                        );
 
                         const { owned, total, fullSet } = getGroupProgress(prop);
 
@@ -2436,7 +2527,7 @@ export function Game() {
                                 {(visitors.length > 0 || isRecentRent) && (
                                   <div className="mt-1 px-2 py-0.5 rounded-full bg-amber-300 border border-slate-950/30 text-slate-950 text-[9px] font-black flex items-center justify-between gap-1">
                                     <span className="truncate">Visitor: {visitorLabel}</span>
-                                    {isRecentRent && <span>+{formatMoney(activeRentAlert.amount)}</span>}
+                                    {primaryAlert && <span>+{formatMoney(totalPendingAmount)}</span>}
                                   </div>
                                 )}
                               </div>
@@ -2487,8 +2578,8 @@ export function Game() {
                               {(visitors.length > 0 || isRecentRent) && (
                                 <div className="mt-1 px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[9px] font-black flex items-center justify-between gap-1 shadow">
                                   <span className="truncate">Visitor: {visitorLabel}</span>
-                                  {isRecentRent && (
-                                    <span>+{formatMoney(activeRentAlert.amount)}</span>
+                                  {primaryAlert && (
+                                    <span>+{formatMoney(totalPendingAmount)}</span>
                                   )}
                                 </div>
                               )}
@@ -2584,11 +2675,13 @@ export function Game() {
       </div>
 
       {/* Unified GreedStreet Rule Book */}
-      <RulebookModal
-        open={showRules}
-        onClose={() => setShowRules(false)}
-        rulesConfig={gameState.rulesConfig}
-      />
+      {showRules && (
+        <RulebookModal
+          open={true}
+          onClose={() => setShowRules(false)}
+          rulesConfig={gameState.rulesConfig}
+        />
+      )}
 
       {/* Modern Build & Portfolio Manager Modal */}
       {showBuildModal && (
