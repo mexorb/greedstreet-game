@@ -344,6 +344,9 @@ export class GameEngine {
   // ============================================
 
   private executeRollDice(state: GameState, move: Move): void {
+    if (typeof move.turn === 'number' && move.turn > 0 && move.turn !== state.turn) {
+      throw new InvalidGamePhaseError(state.id, `turn:${move.turn}`, `turn:${state.turn}`);
+    }
     const player = state.players[state.currentPlayerIndex];
     state.lastTaxPaid = undefined;
     state.lastRentEvent = undefined;
@@ -544,7 +547,7 @@ export class GameEngine {
             : `Landed on ${property.name} — Paid ${formatMoney(tx.actualAmount)} rent to ${owner.name}`
         );
 
-        state.lastRentEvent = {
+        const rentRecord = {
           id: generateUUID(),
           propertyId: property.id,
           propertyName: property.name,
@@ -558,6 +561,12 @@ export class GameEngine {
           acknowledged: false,
           timestamp: Date.now(),
         };
+        state.lastRentEvent = rentRecord;
+        if (!state.rentEvents) state.rentEvents = [];
+        state.rentEvents.push({ ...rentRecord });
+        if (state.rentEvents.length > 40) {
+          state.rentEvents.splice(0, state.rentEvents.length - 40);
+        }
 
         this.autoBankruptIfNoAssets(state, player.id, owner.id);
       }
@@ -1618,9 +1627,13 @@ export class GameEngine {
   }
 
   private executeCollectRent(state: GameState, move: Move): void {
-    const rentEv = state.lastRentEvent;
     const { rentId } = (move.data ?? {}) as { rentId?: string };
-    if (!rentEv || (rentId && rentEv.id !== rentId)) return;
+    const rentEv =
+      (rentId ? state.rentEvents?.find(r => r.id === rentId) : undefined) ??
+      (state.lastRentEvent && (!rentId || state.lastRentEvent.id === rentId)
+        ? state.lastRentEvent
+        : undefined);
+    if (!rentEv) return;
     if (rentEv.ownerId !== move.playerId) {
       throw new NotYourTurnError(state.id, move.playerId, rentEv.ownerId);
     }
@@ -1629,6 +1642,11 @@ export class GameEngine {
     rentEv.collected = true;
     rentEv.acknowledged = true;
     rentEv.pendingCredit = 0;
+    if (state.lastRentEvent && state.lastRentEvent.id === rentEv.id) {
+      state.lastRentEvent.collected = true;
+      state.lastRentEvent.acknowledged = true;
+      state.lastRentEvent.pendingCredit = 0;
+    }
     this.moveRelatedPropertyId = rentEv.propertyId;
     this.moveEvents.push(
       `Acknowledged ${formatMoney(rentEv.amount)} rent from ${rentEv.visitorName} on ${rentEv.propertyName}`
@@ -1636,14 +1654,22 @@ export class GameEngine {
   }
 
   private executeExpireRent(state: GameState, move: Move): void {
-    const rentEv = state.lastRentEvent;
     const { rentId } = (move.data ?? {}) as { rentId?: string };
-    if (!rentEv || (rentId && rentEv.id !== rentId)) return;
+    const rentEv =
+      (rentId ? state.rentEvents?.find(r => r.id === rentId) : undefined) ??
+      (state.lastRentEvent && (!rentId || state.lastRentEvent.id === rentId)
+        ? state.lastRentEvent
+        : undefined);
+    if (!rentEv) return;
     if (rentEv.acknowledged || rentEv.expired) return;
 
     // Never refund or alter money on notification expiration — settlement was already confirmed on landing!
     rentEv.expired = true;
     rentEv.pendingCredit = 0;
+    if (state.lastRentEvent && state.lastRentEvent.id === rentEv.id) {
+      state.lastRentEvent.expired = true;
+      state.lastRentEvent.pendingCredit = 0;
+    }
     this.moveRelatedPropertyId = rentEv.propertyId;
   }
 
@@ -1753,6 +1779,7 @@ export class GameEngine {
       }
     }
 
+    const now = Date.now();
     const tx: FinancialTransaction = {
       id: generateUUID(),
       idempotencyKey: params.idempotencyKey,
@@ -1761,11 +1788,13 @@ export class GameEngine {
       requestedAmount,
       actualAmount,
       debtCreated,
+      status: debtCreated > 0 ? 'partial' : 'completed',
       reason: params.reason,
       description: params.description,
       propertyId: params.propertyId,
       turn: state.turn,
-      timestamp: Date.now(),
+      timestamp: now,
+      completedAt: now,
     };
 
     state.transactions.push(tx);

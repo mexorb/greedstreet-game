@@ -87,7 +87,22 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
       });
       expect(afterAck.players[0].money).toBe(1496);
       expect(afterAck.players[1].money).toBe(1504);
+      expect(afterAck.transactions?.some((t) => t.status === 'completed' && t.completedAt > 0)).toBe(true);
+      expect(afterAck.rentEvents?.length).toBeGreaterThanOrEqual(1);
     }
+
+    // Stale-turn roll request must be rejected cleanly
+    const turnEngine = createTestEngine(2);
+    const curState = turnEngine.getState();
+    expect(() =>
+      turnEngine.applyMove({
+        playerId: curState.players[0].id,
+        turn: 99,
+        phase: GamePhase.PLAYING,
+        action: PlayerAction.ROLL_DICE,
+        data: {},
+      })
+    ).toThrow();
   });
 
   it('tracks explicit debt on shortfall, blocks spending/endTurn, auto-settles via mortgage/sell/trade, and respects bank/player bankruptcy', () => {

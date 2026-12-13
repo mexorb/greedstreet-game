@@ -166,10 +166,28 @@ export interface FinancialTransaction {
   requestedAmount: number;
   actualAmount: number;
   debtCreated: number;
+  status: 'completed' | 'partial';
   reason: TransactionReason;
   description: string;
   propertyId?: UUID;
   turn: number;
+  timestamp: number;
+  completedAt: number;
+}
+
+export interface RentEventRecord {
+  id: string;
+  propertyId: UUID;
+  propertyName: string;
+  boardPosition: number;
+  visitorId: UUID;
+  visitorName: string;
+  ownerId: UUID;
+  amount: number;
+  pendingCredit?: number;
+  collected?: boolean;
+  acknowledged?: boolean;
+  expired?: boolean;
   timestamp: number;
 }
 
@@ -225,21 +243,8 @@ export interface GameState {
     amount: number;
     toFreeParking: boolean;
   };
-  lastRentEvent?: {
-    id: string;
-    propertyId: UUID;
-    propertyName: string;
-    boardPosition: number;
-    visitorId: UUID;
-    visitorName: string;
-    ownerId: UUID;
-    amount: number;
-    pendingCredit?: number;
-    collected?: boolean;
-    acknowledged?: boolean;
-    expired?: boolean;
-    timestamp: number;
-  };
+  lastRentEvent?: RentEventRecord;
+  rentEvents?: RentEventRecord[];
   lastAuctionResult?: {
     id: string;
     propertyId: UUID;

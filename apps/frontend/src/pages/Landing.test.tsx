@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -68,6 +68,22 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     // Opening How to Play / Rule Book modal works cleanly
     fireEvent.click(screen.getByRole('button', { name: /^HOW TO PLAY$/i }));
     expect(screen.getByText(/Official GreedStreet Classic Rules/i)).toBeInTheDocument();
+
+    // Moving colored pill highlight across Home, About, Features, How to Play, Editions, FAQ
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const homeLink = within(primaryNav).getByRole('link', { name: /^Home$/i });
+    expect(homeLink.className).toContain('gs-nav-pill-active');
+
+    for (const label of ['About', 'Features', 'How to Play', 'Editions', 'FAQ']) {
+      const link = within(primaryNav).getByRole('link', { name: label });
+      fireEvent.click(link);
+      expect(link.className).toContain('gs-nav-pill-active');
+      expect(homeLink.className).not.toContain('gs-nav-pill-active');
+    }
+
+    fireEvent.click(homeLink);
+    expect(homeLink.className).toContain('gs-nav-pill-active');
   });
 
   it('prerenders full static crawlable HTML with GitHub Pages base path', () => {

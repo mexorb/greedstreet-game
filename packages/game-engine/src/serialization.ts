@@ -30,6 +30,7 @@ export interface SerializedGameState {
   transactions?: GameState['transactions'];
   lastTaxPaid?: GameState['lastTaxPaid'];
   lastRentEvent?: GameState['lastRentEvent'];
+  rentEvents?: GameState['rentEvents'];
   lastAuctionResult?: GameState['lastAuctionResult'];
   activeTrade?: SerializedTradeOffer;
   activeAuction?: SerializedAuction;
@@ -184,6 +185,7 @@ export function serializeGameState(state: GameState): SerializedGameState {
     transactions: state.transactions?.map(t => ({ ...t })),
     lastTaxPaid: state.lastTaxPaid ? { ...state.lastTaxPaid } : undefined,
     lastRentEvent: state.lastRentEvent ? { ...state.lastRentEvent } : undefined,
+    rentEvents: state.rentEvents?.map(r => ({ ...r })),
     lastAuctionResult: state.lastAuctionResult ? { ...state.lastAuctionResult } : undefined,
     activeTrade: state.activeTrade ? serializeTradeOffer(state.activeTrade) : undefined,
     activeAuction: state.activeAuction ? serializeAuction(state.activeAuction) : undefined,
@@ -223,6 +225,7 @@ export function deserializeGameState(data: SerializedGameState): GameState {
     transactions: data.transactions?.map(t => ({ ...t })) ?? [],
     lastTaxPaid: data.lastTaxPaid ? { ...data.lastTaxPaid } : undefined,
     lastRentEvent: data.lastRentEvent ? { ...data.lastRentEvent } : undefined,
+    rentEvents: data.rentEvents?.map(r => ({ ...r })) ?? [],
     lastAuctionResult: data.lastAuctionResult ? { ...data.lastAuctionResult } : undefined,
     activeTrade: data.activeTrade ? deserializeTradeOffer(data.activeTrade) : undefined,
     activeAuction: data.activeAuction ? deserializeAuction(data.activeAuction) : undefined,

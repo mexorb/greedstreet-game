@@ -142,6 +142,7 @@ export function createInitialGameState(
       : 0,
     pendingDebts: [],
     transactions: [],
+    rentEvents: [],
     processedActionKeys: [],
     moveLog: [],
     createdAt: Date.now(),
@@ -314,6 +315,7 @@ export function cloneGameState(state: GameState): GameState {
         }
       : undefined,
     lastRentEvent: state.lastRentEvent ? { ...state.lastRentEvent } : undefined,
+    rentEvents: state.rentEvents ? state.rentEvents.map((r) => ({ ...r })) : [],
     lastTaxPaid: state.lastTaxPaid ? { ...state.lastTaxPaid } : undefined,
     lastAuctionResult: state.lastAuctionResult ? { ...state.lastAuctionResult } : undefined,
   };

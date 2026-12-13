@@ -778,12 +778,14 @@
 :root[data-app-theme='light'] .gs-app-shell .bg-gradient-to-b .text-amber-200,
 :root[data-app-theme='light'] .gs-app-shell .bg-sky-500,
 :root[data-app-theme='light'] .gs-app-shell .bg-sky-500.text-white,
-:root[data-app-theme='light'] .gs-app-shell .bg-emerald-500,
-:root[data-app-shell='light'] .gs-app-shell .bg-emerald-500.text-white,
-:root[data-app-theme='light'] .gs-app-header .bg-gradient-to-r.text-white,
-:root[data-app-theme='light'] .gs-app-header .bg-gradient-to-br .text-amber-200 {
-  color: #ffffff !important;
-}
+  :root[data-app-theme='light'] .gs-app-shell .bg-emerald-500,
+  :root[data-app-theme='light'] .gs-app-shell .bg-emerald-500.text-white,
+  :root[data-app-theme='light'] .gs-app-header .bg-gradient-to-r.text-white,
+  :root[data-app-theme='light'] .gs-app-header .gs-nav-pill-active,
+  :root[data-app-theme='light'] .gs-app-header .gs-nav-pill-active span,
+  :root[data-app-theme='light'] .gs-app-header .bg-gradient-to-br .text-amber-200 {
+    color: #ffffff !important;
+  }
 
 :root[data-app-theme='light'] .gs-app-shell .bg-white\/10,
 :root[data-app-theme='light'] .gs-app-shell .bg-white\/15 {

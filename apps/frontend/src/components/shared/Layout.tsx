@@ -1,5 +1,5 @@
 // Game Shell Layout
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Home,
@@ -34,10 +34,23 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [guestName, setGuestName] = useState(() => user?.username || '');
+  const [activeSection, setActiveSection] = useState<string>(() =>
+    location.pathname === '/' && location.hash ? location.hash.slice(1) : ''
+  );
+  const manualScrollUntilRef = useRef<number>(0);
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const [pillRect, setPillRect] = useState<{ left: number; width: number } | null>(null);
   const isInGameRoute = location.pathname.startsWith('/game/');
 
   useEffect(() => {
     setMobileMenuOpen(false);
+    if (location.pathname !== '/') {
+      setActiveSection('');
+    } else if (location.hash) {
+      setActiveSection(location.hash.slice(1));
+    } else {
+      setActiveSection('');
+    }
   }, [location.pathname, location.hash]);
 
   useEffect(() => {
@@ -45,18 +58,63 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     const id = location.hash.slice(1);
     const el = document.getElementById(id);
     if (el) {
+      manualScrollUntilRef.current = Date.now() + 900;
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }, [location.pathname, location.hash]);
 
+  // Scroll-spy so the colored pill glides across Home / About / Features / How to Play / Editions / FAQ
+  useEffect(() => {
+    if (location.pathname !== '/' || typeof window === 'undefined') return;
+    const trackedIds = ['about', 'features', 'how-to-play', 'editions', 'faq'];
+    const updateActiveFromScroll = () => {
+      if (Date.now() < manualScrollUntilRef.current) return;
+      if (window.scrollY < 160) {
+        setActiveSection('');
+        return;
+      }
+      const headerOffset = 140;
+      let current = '';
+      for (const id of trackedIds) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= headerOffset) {
+          current = id;
+        }
+      }
+      setActiveSection(current);
+    };
+    window.addEventListener('scroll', updateActiveFromScroll, { passive: true });
+    return () => window.removeEventListener('scroll', updateActiveFromScroll);
+  }, [location.pathname]);
+
+  const handleHomeNavigate = (e?: React.MouseEvent) => {
+    setMobileMenuOpen(false);
+    if (location.pathname === '/') {
+      e?.preventDefault();
+      manualScrollUntilRef.current = Date.now() + 900;
+      setActiveSection('');
+      if (location.hash) {
+        navigate('/', { replace: true });
+      }
+      if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+  };
+
   const handleSectionNavigate = (sectionId: string) => {
     setMobileMenuOpen(false);
     if (location.pathname === '/') {
+      manualScrollUntilRef.current = Date.now() + 900;
+      setActiveSection(sectionId);
       const el = document.getElementById(sectionId);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return;
       }
+      navigate(`/#${sectionId}`, { replace: true });
+      return;
     }
     navigate(`/#${sectionId}`);
   };
@@ -87,6 +145,24 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     { label: 'FAQ', id: 'faq' },
   ];
 
+  // Measure active link inside desktop pill bar so the colored pill glides smoothly across all tabs
+  useEffect(() => {
+    if (isInGameRoute) return;
+    const navEl = desktopNavRef.current;
+    if (!navEl) return;
+    const measure = () => {
+      const activeEl = navEl.querySelector<HTMLElement>('.gs-nav-pill-active');
+      if (activeEl && activeEl.offsetWidth > 0) {
+        setPillRect({ left: activeEl.offsetLeft, width: activeEl.offsetWidth });
+      } else {
+        setPillRect(null);
+      }
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [isInGameRoute, location.pathname, activeSection, currentGameId]);
+
   return (
     <div className="gs-app-shell min-h-screen bg-[radial-gradient(ellipse_at_top,_#123524_0%,_#081710_55%,_#040c08_100%)] text-white flex flex-col">
       {/* Sleek Game Top Bar */}
@@ -106,70 +182,94 @@ export function Layout({ children }: { children?: React.ReactNode }) {
             </div>
           </NavLink>
 
-          <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1 bg-emerald-950/60 border border-emerald-800/40 rounded-full p-1">
-            <NavLink
-              to="/"
-              end
-              className={({ isActive }) =>
-                clsx(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap',
-                  isActive && !location.hash
-                    ? 'bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md'
-                    : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
-                )
-              }
-            >
-              <Home className="w-3.5 h-3.5" />
-              Home
-            </NavLink>
-            {sectionLinks.map((sec) => (
-              <a
-                key={sec.id}
-                href={`/#${sec.id}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleSectionNavigate(sec.id);
+          <nav
+            ref={desktopNavRef}
+            aria-label="Primary navigation"
+            className="relative hidden lg:flex items-center gap-1 bg-emerald-950/60 border border-emerald-800/40 rounded-full p-1"
+          >
+            {pillRect && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-full bg-gradient-to-r from-red-600 to-red-700 shadow-md transition-[transform,width] duration-300 ease-out"
+                style={{
+                  transform: `translate3d(${pillRect.left}px, 0, 0)`,
+                  width: `${pillRect.width}px`,
                 }}
-                className={clsx(
-                  'px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap',
-                  location.pathname === '/' && location.hash === `#${sec.id}`
-                    ? 'bg-emerald-500/25 text-emerald-200'
-                    : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
-                )}
-              >
-                {sec.label}
-              </a>
-            ))}
-            {currentGameId && (
-              <NavLink
-                to={`/game/${currentGameId}`}
-                className={({ isActive }) =>
-                  clsx(
-                    'flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap',
-                    isActive
-                      ? 'bg-amber-400 text-slate-950 shadow'
-                      : 'text-amber-200 hover:bg-emerald-900/40'
-                  )
-                }
-              >
-                <Gamepad2 className="w-3.5 h-3.5" />
-                Resume Game
-              </NavLink>
+              />
             )}
-            <NavLink
-              to="/settings"
-              className={({ isActive }) =>
-                clsx(
-                  'flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap',
-                  isActive
-                    ? 'bg-gradient-to-r from-red-600 to-red-700 text-white shadow-md'
-                    : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
-                )
-              }
-            >
-              <Settings className="w-3.5 h-3.5" />
-              Settings
-            </NavLink>
+            {(() => {
+              const homeActive = location.pathname === '/' && !activeSection;
+              const fallbackPill = !pillRect ? 'bg-gradient-to-r from-red-600 to-red-700 shadow-md' : '';
+              return (
+                <>
+                  <NavLink
+                    to="/"
+                    end
+                    onClick={handleHomeNavigate}
+                    className={clsx(
+                      'relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                      homeActive
+                        ? `gs-nav-pill-active text-white ${fallbackPill}`
+                        : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                    )}
+                  >
+                    <Home className="w-3.5 h-3.5" />
+                    <span>Home</span>
+                  </NavLink>
+                  {sectionLinks.map((sec) => {
+                    const secActive = location.pathname === '/' && activeSection === sec.id;
+                    return (
+                      <a
+                        key={sec.id}
+                        href={`/#${sec.id}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleSectionNavigate(sec.id);
+                        }}
+                        className={clsx(
+                          'relative z-10 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                          secActive
+                            ? `gs-nav-pill-active text-white ${fallbackPill}`
+                            : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                        )}
+                      >
+                        <span>{sec.label}</span>
+                      </a>
+                    );
+                  })}
+                  {currentGameId && (
+                    <NavLink
+                      to={`/game/${currentGameId}`}
+                      className={({ isActive }) =>
+                        clsx(
+                          'relative z-10 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                          isActive
+                            ? 'bg-amber-400 text-slate-950 shadow'
+                            : 'text-amber-200 hover:bg-emerald-900/40'
+                        )
+                      }
+                    >
+                      <Gamepad2 className="w-3.5 h-3.5" />
+                      Resume Game
+                    </NavLink>
+                  )}
+                  <NavLink
+                    to="/settings"
+                    className={({ isActive }) =>
+                      clsx(
+                        'relative z-10 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                        isActive
+                          ? `gs-nav-pill-active text-white ${fallbackPill}`
+                          : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                      )
+                    }
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                    <span>Settings</span>
+                  </NavLink>
+                </>
+              );
+            })()}
           </nav>
 
           <div className="flex items-center gap-2 flex-shrink-0 whitespace-nowrap">
@@ -262,32 +362,46 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                 <NavLink
                   key={item.name}
                   to={item.href}
-                  className={({ isActive }) =>
-                    clsx(
+                  end={item.href === '/'}
+                  onClick={item.href === '/' ? handleHomeNavigate : undefined}
+                  className={({ isActive }) => {
+                    const active =
+                      item.href === '/'
+                        ? isActive && !activeSection
+                        : isActive;
+                    return clsx(
                       'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
-                      isActive
-                        ? 'bg-red-600 text-white border-red-400'
+                      active
+                        ? 'gs-nav-pill-active bg-red-600 text-white border-red-400'
                         : 'bg-white/5 text-slate-200 border-white/15'
-                    )
-                  }
+                    );
+                  }}
                 >
                   <item.icon className="w-3.5 h-3.5" />
                   {item.name}
                 </NavLink>
               ))}
-              {sectionLinks.map((sec) => (
-                <a
-                  key={sec.id}
-                  href={`/#${sec.id}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    handleSectionNavigate(sec.id);
-                  }}
-                  className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 text-slate-200 border border-white/15"
-                >
-                  {sec.label}
-                </a>
-              ))}
+              {sectionLinks.map((sec) => {
+                const secActive = location.pathname === '/' && activeSection === sec.id;
+                return (
+                  <a
+                    key={sec.id}
+                    href={`/#${sec.id}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleSectionNavigate(sec.id);
+                    }}
+                    className={clsx(
+                      'inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
+                      secActive
+                        ? 'gs-nav-pill-active bg-red-600 text-white border-red-400'
+                        : 'bg-white/5 text-slate-200 border-white/15'
+                    )}
+                  >
+                    {sec.label}
+                  </a>
+                );
+              })}
               <Link
                 to="/play"
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide"
