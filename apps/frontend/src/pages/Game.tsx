@@ -503,7 +503,15 @@ export function Game() {
         },
       }
     );
+    const requestSyncNow = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
+    };
+    window.addEventListener('online', requestSyncNow);
+    document.addEventListener('visibilitychange', requestSyncNow);
     return () => {
+      window.removeEventListener('online', requestSyncNow);
+      document.removeEventListener('visibilitychange', requestSyncNow);
       unsubscribe();
       setActiveRoomCode(null);
     };
@@ -1477,14 +1485,21 @@ export function Game() {
         endTurn();
         break;
       case 'inspectCurrentProperty': {
+        if (currentSpace && gameState.declinedPropertyIdThisTurn === currentSpace.id) {
+          break;
+        }
+        const canReopenBuy =
+          isMyTurn &&
+          possibleActions.includes('buyProperty') &&
+          currentSpace &&
+          !currentSpace.ownerId &&
+          (currentSpace.type === 'street' ||
+            currentSpace.type === 'railroad' ||
+            currentSpace.type === 'utility');
         const targetAuction =
           activeAuction ??
           gameState.activeAuction ??
-          (currentSpace &&
-            !currentSpace.ownerId &&
-            (currentSpace.type === 'street' ||
-              currentSpace.type === 'railroad' ||
-              currentSpace.type === 'utility')
+          (canReopenBuy && currentSpace
             ? {
               id: `buy-${currentSpace.id}`,
               propertyId: currentSpace.id,
@@ -2085,27 +2100,6 @@ export function Game() {
 
           {/* CENTER: Straight-On 2.5D Square Board (Right below mobile header for instant playability!) */}
           <div className="order-2 lg:order-2 min-w-0 flex justify-center relative">
-            {/* Rulebook Debt Resolution Banner when active player has negative balance */}
-            {isMyTurn && currentPlayer.money < 0 && gameState.phase !== 'gameOver' && (
-              <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-950/95 border border-rose-400 shadow-xl text-[11px] font-bold text-rose-100 max-w-[92%]">
-                <span>In Debt ({formatMoney(currentPlayer.money)})! Sell/Mortgage or</span>
-                <button
-                  type="button"
-                  onClick={() => setShowBuildModal(true)}
-                  className="px-2.5 py-0.5 rounded-full bg-amber-300 text-slate-950 font-extrabold text-[10px]"
-                >
-                  Raise Cash
-                </button>
-                <button
-                  type="button"
-                  onClick={() => declareBankruptcy(currentPlayer.id)}
-                  className="px-2.5 py-0.5 rounded-full bg-rose-500 text-white font-extrabold text-[10px]"
-                >
-                  Bankrupt
-                </button>
-              </div>
-            )}
-
             {/* Spectating AI Match Banner when all humans are bankrupt */}
             {!gameState.players.some((p) => !p.isAI && !p.isBankrupt) &&
               gameState.phase !== 'gameOver' && (
@@ -2148,86 +2142,93 @@ export function Game() {
                 ((auctionOpenBidding && (Boolean(activeAuction) || Boolean(gameState.activeAuction))) ||
                   (isMyTurn &&
                     !possibleActions.includes('rollDice') &&
-                    (possibleActions.includes('buyProperty') ||
-                      Boolean(
-                        currentSpace &&
+                    Boolean(
+                      currentSpace &&
+                        gameState.declinedPropertyIdThisTurn !== currentSpace.id &&
                         !currentSpace.ownerId &&
                         (currentSpace.type === 'street' ||
                           currentSpace.type === 'railroad' ||
-                          currentSpace.type === 'utility')
-                      ))))
+                          currentSpace.type === 'utility') &&
+                        (Boolean(activeAuction) ||
+                          Boolean(gameState.activeAuction) ||
+                          possibleActions.includes('buyProperty'))
+                    )))
               }
               inspectPropertyLabel={auctionOpenBidding && (activeAuction || gameState.activeAuction) ? 'LIVE AUCTION' : 'BUY / PASS'}
               isMyTurn={isMyTurn}
               boardNotification={boardNotification}
               onDismissNotification={dismissBoardNotification}
+              debtResolutionOverlay={
+                gameState.activeDebt &&
+                gameState.activeDebt.status === 'active' &&
+                gameState.activeDebt.remainingAmount > 0 &&
+                gameState.phase !== 'gameOver'
+                  ? (() => {
+                      const debt = gameState.activeDebt;
+                      const debtor = gameState.players.find((p) => p.id === debt.debtorId);
+                      const creditor = debt.creditorId
+                        ? gameState.players.find((p) => p.id === debt.creditorId)
+                        : null;
+                      const canResolve =
+                        Boolean(debtor && !debtor.isAI) &&
+                        (!roomCode || !debtor?.clientId || debtor.clientId === TAB_CLIENT_ID);
+                      return (
+                        <div className="w-full rounded-2xl bg-rose-950/95 border-2 border-rose-400/85 px-2.5 sm:px-3 py-1.5 sm:py-2 shadow-2xl text-[10px] sm:text-xs text-rose-50 flex flex-col items-center gap-1.5 text-center backdrop-blur-sm">
+                          <div className="leading-tight">
+                            <p className="font-['Fredoka',sans-serif] font-bold text-rose-200 uppercase tracking-wide">
+                              Debt Resolution: {debtor?.name ?? 'Player'} owes{' '}
+                              <span className="text-amber-300">{formatMoney(debt.remainingAmount)}</span> to{' '}
+                              {creditor?.name ?? (debt.toFreeParking ? 'Free Parking' : 'Bank')}
+                            </p>
+                            <p className="text-[9px] sm:text-[10px] text-rose-100/85">
+                              Paid {formatMoney(debt.paidAmount)} / {formatMoney(debt.originalAmount)} • Cash{' '}
+                              {formatMoney(debtor?.money ?? 0)}
+                            </p>
+                          </div>
+                          {canResolve && (
+                            <div className="flex flex-wrap items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setShowBuildModal(true)}
+                                className="px-2.5 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[10px] shadow"
+                              >
+                                Sell / Mortgage
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const firstOpp = gameState.players.find(
+                                    (p) => p.id !== debtor?.id && !p.isBankrupt
+                                  );
+                                  if (firstOpp) setTradeTargetId(firstOpp.id);
+                                  setOfferCash('0');
+                                  setTradeModalTab('propose');
+                                  setShowProposeTrade(true);
+                                }}
+                                className="px-2.5 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-[10px] shadow"
+                              >
+                                Trade for Cash
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isMovePending}
+                                onClick={() => declareBankruptcy(debt.debtorId)}
+                                className="px-2.5 py-1 rounded-full bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-extrabold text-[10px] shadow"
+                              >
+                                Bankrupt
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
+                  : null
+              }
               activeRentAlerts={activeRentAlerts}
               onCollectRent={stableOnCollectRent}
               boardTheme={boardTheme}
               activeEmotes={activeEmotes}
             />
-
-            {gameState.activeDebt &&
-              gameState.activeDebt.status === 'active' &&
-              gameState.activeDebt.remainingAmount > 0 && (() => {
-                const debt = gameState.activeDebt;
-                const debtor = gameState.players.find((p) => p.id === debt.debtorId);
-                const creditor = debt.creditorId
-                  ? gameState.players.find((p) => p.id === debt.creditorId)
-                  : null;
-                const canResolve =
-                  Boolean(debtor && !debtor.isAI) &&
-                  (!roomCode || !debtor?.clientId || debtor.clientId === TAB_CLIENT_ID);
-                return (
-                  <div className="mt-2 rounded-2xl bg-rose-950/90 border-2 border-rose-400/80 px-3.5 py-2.5 shadow-xl text-xs text-rose-50 flex flex-wrap items-center justify-between gap-2">
-                    <div className="space-y-0.5 min-w-0">
-                      <p className="font-['Fredoka',sans-serif] font-bold text-rose-200 uppercase tracking-wider">
-                        Debt Resolution: {debtor?.name ?? 'Player'} owes {formatMoney(debt.remainingAmount)} to{' '}
-                        {creditor?.name ?? (debt.toFreeParking ? 'Free Parking' : 'Bank')}
-                      </p>
-                      <p className="text-[11px] text-rose-100/85">
-                        Original {formatMoney(debt.originalAmount)} • Paid {formatMoney(debt.paidAmount)} • Remaining{' '}
-                        <strong className="text-amber-300">{formatMoney(debt.remainingAmount)}</strong> • Cash{' '}
-                        {formatMoney(debtor?.money ?? 0)}
-                      </p>
-                    </div>
-                    {canResolve && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setShowBuildModal(true)}
-                          className="px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[11px] shadow"
-                        >
-                          Sell / Mortgage
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const firstOpp = gameState.players.find(
-                              (p) => p.id !== debtor?.id && !p.isBankrupt
-                            );
-                            if (firstOpp) setTradeTargetId(firstOpp.id);
-                            setOfferCash('0');
-                            setTradeModalTab('propose');
-                            setShowProposeTrade(true);
-                          }}
-                          className="px-3 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-[11px] shadow"
-                        >
-                          Trade for Cash
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isMovePending}
-                          onClick={() => declareBankruptcy(debt.debtorId)}
-                          className="px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-extrabold text-[11px] shadow"
-                        >
-                          Bankrupt
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
 
             {/* Table Popup for Unbought / Inspected Property (Lightweight CSS Entrance, always closable) */}
             {showPropertyDetail && selectedPropertyId && (
@@ -2331,11 +2332,12 @@ export function Game() {
               <div className="space-y-1.5">
                 <button
                   type="button"
+                  disabled={viewerPlayer.isBankrupt && !activeTrade}
                   onClick={() => {
                     if (activeTrade) {
                       setTradeModalTab('active');
                       setShowTradeModal(true);
-                    } else {
+                    } else if (!viewerPlayer.isBankrupt) {
                       const firstOpponent = gameState.players.find(
                         (p) => p.id !== viewerPlayer.id && !p.isBankrupt
                       );
@@ -2344,7 +2346,8 @@ export function Game() {
                       setShowProposeTrade(true);
                     }
                   }}
-                  className="relative w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-amber-400 to-orange-600 hover:brightness-110 active:scale-[0.98] border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(234,88,12,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-transform"
+                  title={viewerPlayer.isBankrupt ? 'Bankrupt players cannot propose new trades' : 'Open Trade Center'}
+                  className="relative w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-amber-400 to-orange-600 hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98] border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(234,88,12,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-transform"
                 >
                   <ArrowLeftRight className="w-4 h-4" />
                   <span>{activeTrade ? 'ACTIVE TRADES' : 'TRADE'}</span>
@@ -2690,11 +2693,12 @@ export function Game() {
           </button>
           <button
             type="button"
+            disabled={viewerPlayer.isBankrupt && !activeTrade}
             onClick={() => {
               if (activeTrade) {
                 setTradeModalTab('active');
                 setShowTradeModal(true);
-              } else {
+              } else if (!viewerPlayer.isBankrupt) {
                 const firstOpponent = gameState.players.find(
                   (p) => p.id !== viewerPlayer.id && !p.isBankrupt
                 );
@@ -2703,7 +2707,7 @@ export function Game() {
                 setShowProposeTrade(true);
               }
             }}
-            className="flex-1 py-1.5 rounded-full bg-gradient-to-b from-orange-400/90 to-orange-600/90 border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+            className="flex-1 py-1.5 rounded-full bg-gradient-to-b from-orange-400/90 to-orange-600/90 disabled:opacity-45 border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
             <span>{activeTrade ? 'ACTIVE TRADE' : 'TRADE'}</span>

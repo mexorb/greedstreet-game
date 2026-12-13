@@ -301,4 +301,112 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
     expect(afterCollectB.players[0].money).toBe(1600);
     expect(afterCollectB.players[2].money).toBe(2);
   });
+
+  it('gives 1 roll normally (even on doubles), max 2 rolls ONLY from Chance/Community Chest, uses player names in errors, and supports out-of-turn trades', () => {
+    const base = createTestEngine(2).getState();
+    const p1 = { ...base.players[0], name: 'Alice' };
+    const p2 = { ...base.players[1], name: 'Bob' };
+    const engine = new GameEngine({
+      ...base,
+      players: [p1, p2],
+      chanceDeck: [
+        { id: 'c7', type: 'chance', text: 'Bank pays you dividend of $50', action: { type: 'receiveMoney', amount: 50 } },
+        { id: 'c16', type: 'chance', text: 'Loan matures ($150)', action: { type: 'receiveMoney', amount: 150 } },
+      ],
+    });
+
+    // 1. Out-of-turn trade proposal is allowed (does NOT throw "not a player ID's turn")
+    const prop1 = base.board.find((p) => p.boardPosition === 1)!;
+    const outOfTurnTradeState = {
+      ...base,
+      currentPlayerIndex: 0,
+      players: [
+        { ...p1, money: 1500, properties: [] },
+        { ...p2, money: 1500, properties: [prop1.id] },
+      ],
+      board: base.board.map((p) => (p.id === prop1.id ? { ...p, ownerId: p2.id } : p)),
+    };
+    const tradeEngine = new GameEngine(outOfTurnTradeState);
+    const traded = tradeEngine.applyMove({
+      playerId: p2.id,
+      turn: outOfTurnTradeState.turn,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.PROPOSE_TRADE,
+      data: {
+        fromPlayerId: p2.id,
+        toPlayerId: p1.id,
+        offeredMoney: 0,
+        requestedMoney: 80,
+        offeredProperties: [prop1.id],
+        requestedProperties: [],
+        offeredGetOutOfJailFree: 0,
+        requestedGetOutOfJailFree: 0,
+      },
+    });
+    expect(traded.activeTrade?.fromPlayerId).toBe(p2.id);
+
+    // 2. Insufficient funds error uses player's name (Alice), never raw UUID
+    expect(() =>
+      tradeEngine.applyMove({
+        playerId: p1.id,
+        turn: traded.turn,
+        phase: GamePhase.PLAYING,
+        action: PlayerAction.UNMORTGAGE_PROPERTY,
+        data: { propertyId: prop1.id },
+      })
+    ).toThrow();
+    const poorEngine = new GameEngine({
+      ...base,
+      diceRoll: { die1: 1, die2: 0, total: 1, isDouble: false } as any,
+      players: [{ ...p1, position: 1, money: 10 }, p2],
+    });
+    let fundsErrMsg = '';
+    try {
+      poorEngine.applyMove({
+        playerId: p1.id,
+        turn: 1,
+        phase: GamePhase.PLAYING,
+        action: PlayerAction.BUY_PROPERTY,
+        data: { propertyId: prop1.id },
+      });
+    } catch (err: any) {
+      fundsErrMsg = String(err?.message);
+    }
+    expect(fundsErrMsg).toContain('Alice');
+    expect(fundsErrMsg).not.toContain(p1.id);
+
+    // 3. Normal doubles on Roll #1 advances turn to Player 2 on END_TURN (no repetitive roll!)
+    const dblRng = vi.spyOn(Math, 'random').mockReturnValueOnce(0.4).mockReturnValueOnce(0.4); // 3+3=6 (Skyline Rd)
+    const afterDbl = engine.applyMove(createRollDiceMove(p1.id));
+    dblRng.mockRestore();
+    expect(afterDbl.diceRoll?.isDouble).toBe(true);
+    engine.applyMove(createPassAuctionMove(p1.id, true, afterDbl.activeAuction!.id));
+    const afterEndDbl = engine.applyMove(createEndTurnMove(p1.id));
+    expect(afterEndDbl.currentPlayerIndex).toBe(1);
+
+    // 4. Landing on Chance (pos 7) grants ONE bonus roll (max 2 rolls total, even if 2nd roll also hits Chance/CC)
+    const chanceSetup = new GameEngine({
+      ...engine.getState(),
+      currentPlayerIndex: 1,
+      players: engine.getState().players.map((p, i) => (i === 1 ? { ...p, position: 4 } : p)),
+      rollsUsedThisTurn: 0,
+    });
+    const rChance1 = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3 -> pos 7 (Chance)
+    const landedChance1 = chanceSetup.applyMove(createRollDiceMove(p2.id));
+    rChance1.mockRestore();
+    expect(landedChance1.extraRollGrantedThisTurn).toBe(true);
+    const readySecondRoll = chanceSetup.applyMove(createEndTurnMove(p2.id));
+    expect(readySecondRoll.currentPlayerIndex).toBe(1);
+    expect(readySecondRoll.diceRoll).toBeUndefined();
+
+    // 2nd roll from pos 7 + 15 -> pos 22 (another Chance) -> STILL ends turn after 2nd roll!
+    const rChance2 = vi.spyOn(Math, 'random').mockReturnValueOnce(0.99).mockReturnValueOnce(0.99); // 6+6=12 -> pos 19
+    chanceSetup.applyMove(createRollDiceMove(p2.id));
+    rChance2.mockRestore();
+    if (chanceSetup.getState().activeAuction) {
+      chanceSetup.applyMove(createPassAuctionMove(p2.id, true, chanceSetup.getState().activeAuction!.id));
+    }
+    const endedAfterTwo = chanceSetup.applyMove(createEndTurnMove(p2.id));
+    expect(endedAfterTwo.currentPlayerIndex).toBe(0);
+  });
 });

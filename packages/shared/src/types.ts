@@ -229,6 +229,9 @@ export interface GameState {
   turn: number;
   diceRoll?: DiceRoll;
   doublesCount: number;
+  rollsUsedThisTurn?: number;
+  extraRollGrantedThisTurn?: boolean;
+  declinedPropertyIdThisTurn?: UUID;
   gotOutOfJailWithDoubles?: boolean;
   chanceDeck: Card[];
   communityChestDeck: Card[];
@@ -294,10 +297,12 @@ export interface RulesConfig {
   sellHousesAtHalfPrice: boolean;
   mortgageInterestRate: number; // 0.1 = 10%
 
-  // Jail
+  // Jail & Turn Dice Rules
   maxJailTurns: number;
   doubleRollGetsOutOfJail: boolean;
   bailAmount: number;
+  doublesRollAgain?: boolean;
+  chanceChestBonusRoll?: boolean;
 
   // Building
   housesPerHotel: number;
@@ -345,6 +350,8 @@ export const DEFAULT_RULES_CONFIG: RulesConfig = {
   maxJailTurns: 3,
   doubleRollGetsOutOfJail: true,
   bailAmount: 100,
+  doublesRollAgain: false,
+  chanceChestBonusRoll: true,
   housesPerHotel: 4,
   maxHouses: 32,
   maxHotels: 12,

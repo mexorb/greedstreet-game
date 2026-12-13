@@ -152,6 +152,7 @@ interface BoardProps {
   isMyTurn?: boolean;
   boardNotification?: { id: string; text: string; tone: 'chance' | 'chest' | 'tax' } | null;
   onDismissNotification?: () => void;
+  debtResolutionOverlay?: React.ReactNode;
   activeRentAlert?: BoardRentAlert | null;
   activeRentAlerts?: BoardRentAlert[];
   canCollectRent?: boolean;
@@ -605,6 +606,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
   isMyTurn = true,
   boardNotification = null,
   onDismissNotification,
+  debtResolutionOverlay,
   activeRentAlert = null,
   activeRentAlerts,
   canCollectRent = true,
@@ -768,12 +770,17 @@ export const Board: React.FC<BoardProps> = React.memo(({
                   </button>
                 )}
                 {(canRollDice || canEndTurn) && (() => {
-                  const isBonusDoublesRoll =
+                  const isBonusRoll =
                     !canRollDice &&
                     Boolean(
-                      gameState.diceRoll?.isDouble &&
-                      !currentPlayer.inJail &&
-                      !gameState.gotOutOfJailWithDoubles
+                      (gameState.rulesConfig.chanceChestBonusRoll !== false &&
+                        gameState.extraRollGrantedThisTurn &&
+                        !currentPlayer.inJail &&
+                        (gameState.rollsUsedThisTurn ?? 1) < 2) ||
+                        (gameState.rulesConfig.doublesRollAgain &&
+                          gameState.diceRoll?.isDouble &&
+                          !currentPlayer.inJail &&
+                          !gameState.gotOutOfJailWithDoubles)
                     );
                   return (
                     <button
@@ -783,7 +790,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
                         onActionClick?.(canRollDice ? 'rollDice' : 'endTurn')
                       }
                       className={`center-turn-btn ${
-                        canRollDice || isBonusDoublesRoll ? 'is-roll' : 'is-end'
+                        canRollDice || isBonusRoll ? 'is-roll' : 'is-end'
                       } disabled:opacity-60`}
                     >
                       {diceRolling
@@ -792,8 +799,8 @@ export const Board: React.FC<BoardProps> = React.memo(({
                           ? currentPlayer.inJail
                             ? 'ROLL DOUBLES (JAIL)'
                             : 'ROLL DICE'
-                          : isBonusDoublesRoll
-                            ? 'ROLL AGAIN (DOUBLES!)'
+                          : isBonusRoll
+                            ? 'ROLL AGAIN (BONUS!)'
                             : 'END TURN'}
                     </button>
                   );
@@ -864,23 +871,28 @@ export const Board: React.FC<BoardProps> = React.memo(({
             </div>
           </button>
 
-          {/* Dismissible Event Notification Pill Above GREEDSTREET Logo */}
-          {boardNotification && (
-            <div
-              key={boardNotification.id}
-              className={`board-event-toast is-${boardNotification.tone}`}
-              role="status"
-            >
-              <span className="truncate">{boardNotification.text}</span>
-              {onDismissNotification && (
-                <button
-                  type="button"
-                  onClick={onDismissNotification}
-                  className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/20 hover:bg-white/35 text-white text-[10px] font-black leading-none shrink-0"
-                  aria-label="Dismiss notification"
+          {/* Top Inner Overlay Stack: Debt Resolution + Event Notification Pill Above GREEDSTREET Logo */}
+          {(debtResolutionOverlay || boardNotification) && (
+            <div className="center-top-overlay-stack">
+              {debtResolutionOverlay}
+              {boardNotification && (
+                <div
+                  key={boardNotification.id}
+                  className={`board-event-toast is-${boardNotification.tone}`}
+                  role="status"
                 >
-                  ×
-                </button>
+                  <span className="truncate">{boardNotification.text}</span>
+                  {onDismissNotification && (
+                    <button
+                      type="button"
+                      onClick={onDismissNotification}
+                      className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/20 hover:bg-white/35 text-white text-[10px] font-black leading-none shrink-0"
+                      aria-label="Dismiss notification"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           )}

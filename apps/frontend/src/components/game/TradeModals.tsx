@@ -324,7 +324,11 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
             )
           ) : (
             <div className="space-y-4">
-              {opponents.length === 0 ? (
+              {localPlayer.isBankrupt ? (
+                <p className="text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-400/40 rounded-2xl py-4 px-3 text-center">
+                  {localPlayer.name} is bankrupt and out of the match, so trades are closed for you.
+                </p>
+              ) : opponents.length === 0 ? (
                 <p className="text-xs text-slate-300 py-4 text-center">
                   No active opponents available to trade with.
                 </p>

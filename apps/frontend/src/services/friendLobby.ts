@@ -8,7 +8,27 @@ export interface FriendLobbyMember {
   avatarUrl?: string;
   isHost: boolean;
   isReady?: boolean;
+  readyAt?: number;
   joinedAt: number;
+}
+
+export interface RoomAIBotConfig {
+  id?: string;
+  name: string;
+  color: string;
+  aiDifficulty?: string;
+}
+
+export interface RoomLobbyConfig {
+  aiBots: RoomAIBotConfig[];
+  boardEdition?: string;
+  startingMoney?: number;
+  auctionOnDecline?: boolean;
+  freeParkingJackpot?: boolean;
+  freeParkingCollectsTaxes?: boolean;
+  freeParkingJackpotAmount?: number;
+  incomeTaxMode?: 'flat' | 'classic10Percent';
+  bailAmount?: number;
 }
 
 export const ROOM_INACTIVITY_TTL_MS = 30 * 60 * 1000;
@@ -131,9 +151,10 @@ export function verifyRoomPassword(roomCode: string, inputPassword: string): boo
 export type RoomSyncMessage =
   | { type: 'ROOM_META'; meta: RoomMeta }
   | { type: 'LOBBY_ROSTER'; members: FriendLobbyMember[] }
+  | { type: 'ROOM_CONFIG'; config: RoomLobbyConfig }
   | { type: 'JOIN_REQUEST'; member: FriendLobbyMember; password?: string }
   | { type: 'JOIN_REJECTED'; targetId: string; reason: string }
-  | { type: 'READY_TOGGLE'; memberId: string; isReady: boolean }
+  | { type: 'READY_TOGGLE'; memberId: string; isReady: boolean; readyAt?: number }
   | {
       type: 'MEMBER_UPDATE';
       memberId: string;
@@ -216,6 +237,23 @@ export function loadRoomRoster(roomCode: string): FriendLobbyMember[] {
 export function saveRoomRoster(roomCode: string, members: FriendLobbyMember[]): void {
   try {
     localStorage.setItem(`greedstreet_room_${roomCode}`, JSON.stringify(members));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadRoomConfig(roomCode: string): RoomLobbyConfig | null {
+  try {
+    const raw = localStorage.getItem(`greedstreet_room_cfg_${roomCode}`);
+    return raw ? (JSON.parse(raw) as RoomLobbyConfig) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveRoomConfig(roomCode: string, config: RoomLobbyConfig): void {
+  try {
+    localStorage.setItem(`greedstreet_room_cfg_${roomCode}`, JSON.stringify(config));
   } catch {
     // ignore storage quota errors
   }
@@ -323,6 +361,7 @@ const pendingOutgoing = new Map<string, RoomSyncMessage[]>();
 interface RoomSnapshot {
   meta?: RoomMeta;
   members?: FriendLobbyMember[];
+  config?: RoomLobbyConfig;
 }
 
 interface ActiveRoomSession {
@@ -481,7 +520,8 @@ export function closeRoomChannel(roomCode?: string): void {
 function publishRetainedSnapshot(roomCode: string, client: MqttClient): void {
   const meta = loadRoomMeta(roomCode);
   const roster = loadRoomRoster(roomCode);
-  if (!meta && roster.length === 0) return;
+  const config = loadRoomConfig(roomCode) ?? undefined;
+  if (!meta && roster.length === 0 && !config) return;
   const safeMeta: RoomMeta | undefined = meta
     ? {
         ...meta,
@@ -489,7 +529,7 @@ function publishRetainedSnapshot(roomCode: string, client: MqttClient): void {
         playerCount: roster.length || 1,
       }
     : undefined;
-  const snap: RoomSnapshot = { meta: safeMeta, members: roster };
+  const snap: RoomSnapshot = { meta: safeMeta, members: roster, config };
   try {
     client.publish(snapshotTopic(roomCode), JSON.stringify(snap), { retain: true, qos: 0 });
     if (safeMeta?.visibility === 'public') {
@@ -595,7 +635,7 @@ export function openRoomChannel(
       });
       session.client = client;
 
-      // Failover to secondary public WSS broker if primary doesn't connect in 6s
+      // Failover to secondary public WSS broker quickly if primary doesn't connect in 3.5s
       session.failoverTimer = setTimeout(() => {
         if (activeRoomSession === session && !client.connected && brokerIdx < MQTT_BROKERS.length - 1) {
           try {
@@ -605,7 +645,7 @@ export function openRoomChannel(
           }
           connectBroker(brokerIdx + 1);
         }
-      }, 6000);
+      }, 3500);
 
       client.on('connect', () => {
         if (activeRoomSession !== session) {
@@ -641,11 +681,14 @@ export function openRoomChannel(
         if (!text) return;
         try {
           if (topic === snapshotTopic(roomCode)) {
-            if (hostMode) return; // host owns local canonical meta/roster
+            if (hostMode) return; // host owns local canonical meta/roster/config
             const snap = JSON.parse(text) as RoomSnapshot;
             if (snap.meta) emitMessage({ type: 'ROOM_META', meta: snap.meta });
             if (snap.members && snap.members.length > 0) {
               emitMessage({ type: 'LOBBY_ROSTER', members: snap.members });
+            }
+            if (snap.config) {
+              emitMessage({ type: 'ROOM_CONFIG', config: snap.config });
             }
             return;
           }
@@ -726,6 +769,7 @@ export function deleteRoom(roomCode: string): void {
   try {
     localStorage.removeItem(`greedstreet_room_meta_${roomCode}`);
     localStorage.removeItem(`greedstreet_room_${roomCode}`);
+    localStorage.removeItem(`greedstreet_room_cfg_${roomCode}`);
     const nextDir = listRooms().filter((r) => r.code !== roomCode);
     localStorage.setItem('greedstreet_rooms_dir', JSON.stringify(nextDir));
   } catch {
@@ -749,7 +793,7 @@ export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): vo
   if (session && session.roomCode === roomCode && session.client?.connected) {
     try {
       session.client.publish(eventsTopic(roomCode), JSON.stringify(env), { qos: 0 });
-      if (session.isHost && (msg.type === 'LOBBY_ROSTER' || msg.type === 'ROOM_META')) {
+      if (session.isHost && (msg.type === 'LOBBY_ROSTER' || msg.type === 'ROOM_META' || msg.type === 'ROOM_CONFIG')) {
         publishRetainedSnapshot(roomCode, session.client);
       }
       return;

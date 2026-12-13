@@ -1523,9 +1523,10 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const human = base.players[0];
     const ai = base.players[1];
 
-    // 1. 3rd consecutive doubles -> straight to Jail, doublesCount reset to 0, no movement/GO
+    // 1. 3rd consecutive doubles (when doublesRollAgain rule enabled) -> straight to Jail, no movement/GO
     const near3Doubles = {
       ...base,
+      rulesConfig: { ...base.rulesConfig, doublesRollAgain: true },
       currentPlayerIndex: 0,
       doublesCount: 2,
       players: base.players.map((p, i) => (i === 0 ? { ...p, position: 38, money: 1500 } : p)),
@@ -1607,5 +1608,37 @@ describe('Local Browser Monopoly GameStore & Board', () => {
       expect(evalRes.counterOffer.requestedMoney).toBe(0);
       expect(evalRes.counterOffer.offeredMoney).toBeLessThanOrEqual(ai.money);
     }
+  });
+
+  it('blocks buying after passing property and renders debtResolutionOverlay inside Board center', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Hero', isAI: false },
+      { name: 'Rival', isAI: false },
+    ]);
+    const r = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // pos 3
+    await useGameStore.getState().rollDice();
+    r.mockRestore();
+    const afterLand = useGameStore.getState().gameState!;
+    const prop = afterLand.board.find((p) => p.id === afterLand.activeAuction!.propertyId)!;
+
+    // Pass without auction -> sets declinedPropertyIdThisTurn so buyProperty after passing cannot sneak-buy
+    await useGameStore.getState().passAuction(true);
+    const afterPass = useGameStore.getState().gameState!;
+    expect(afterPass.declinedPropertyIdThisTurn).toBe(prop.id);
+
+    await useGameStore.getState().buyProperty(prop.id);
+    expect(useGameStore.getState().gameState?.board.find((p) => p.id === prop.id)?.ownerId).toBeNull();
+    expect(useGameStore.getState().connectionError).toBeTruthy();
+
+    // Board renders debtResolutionOverlay inside .monopoly-center (not beside the board)
+    const { container } = render(
+      React.createElement(Board, {
+        gameState: afterPass,
+        currentPlayer: afterPass.players[0],
+        debtResolutionOverlay: React.createElement('div', null, 'Debt Resolution: Hero owes $100'),
+      })
+    );
+    const center = container.querySelector('.monopoly-center');
+    expect(center?.textContent).toContain('Debt Resolution: Hero owes $100');
   });
 });

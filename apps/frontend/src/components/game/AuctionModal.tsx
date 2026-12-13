@@ -214,14 +214,23 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
               >
                 BUY NOW FOR {formatMoney(auctionProperty.price)}
               </button>
-              {gameState.rulesConfig.auctionOnDecline && (
+              {gameState.rulesConfig.auctionOnDecline ? (
                 <button
                   type="button"
                   disabled={isActionPending}
                   onClick={onStartOpenAuction}
-                  className="w-full py-2 rounded-full bg-gradient-to-b from-amber-400/90 to-orange-500/90 hover:brightness-110 disabled:opacity-50 border border-white/40 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold tracking-wide transition-all"
+                  className="w-full py-2.5 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 hover:brightness-110 disabled:opacity-50 border border-white/40 text-slate-950 font-['Fredoka',sans-serif] text-sm font-bold tracking-wide transition-all"
                 >
-                  DECLINE &amp; PUT TO LIVE AUCTION (AI &amp; PLAYERS BID!)
+                  PASS → START LIVE AUCTION (AI &amp; PLAYERS BID!)
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isActionPending}
+                  onClick={() => onPassAuction(true, humanBidder?.id)}
+                  className={`w-full py-2 rounded-full text-white text-xs font-bold ${glassButtonClass}`}
+                >
+                  Pass / Skip Property
                 </button>
               )}
             </div>
@@ -361,17 +370,29 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
                 </div>
               )}
             </div>
-          ) : (
+          ) : !canBuyOutright ? (
             <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => onPassAuction(true, humanBidder?.id)}
-                className={`px-4 py-2 rounded-full text-white text-xs font-bold ${glassButtonClass}`}
-              >
-                {gameState.rulesConfig.auctionOnDecline ? 'Pass Without Auction' : 'Skip Property'}
-              </button>
+              {gameState.rulesConfig.auctionOnDecline ? (
+                <button
+                  type="button"
+                  disabled={isActionPending}
+                  onClick={onStartOpenAuction}
+                  className="px-4 py-2 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 text-xs font-extrabold border border-white/40"
+                >
+                  Pass → Start Live Auction
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isActionPending}
+                  onClick={() => onPassAuction(true, humanBidder?.id)}
+                  className={`px-4 py-2 rounded-full text-white text-xs font-bold ${glassButtonClass}`}
+                >
+                  Skip Property
+                </button>
+              )}
             </div>
-          )}
+          ) : null}
         </div>
       </Modal>
   );

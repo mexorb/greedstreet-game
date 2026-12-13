@@ -19,6 +19,9 @@ export interface SerializedGameState {
   turn: number;
   diceRoll?: SerializedDiceRoll;
   doublesCount: number;
+  rollsUsedThisTurn?: number;
+  extraRollGrantedThisTurn?: boolean;
+  declinedPropertyIdThisTurn?: string;
   gotOutOfJailWithDoubles?: boolean;
   chanceDeck: string[]; // Card IDs
   communityChestDeck: string[];
@@ -174,6 +177,9 @@ export function serializeGameState(state: GameState): SerializedGameState {
     turn: state.turn,
     diceRoll: state.diceRoll ? serializeDiceRoll(state.diceRoll) : undefined,
     doublesCount: state.doublesCount,
+    rollsUsedThisTurn: state.rollsUsedThisTurn,
+    extraRollGrantedThisTurn: state.extraRollGrantedThisTurn,
+    declinedPropertyIdThisTurn: state.declinedPropertyIdThisTurn,
     gotOutOfJailWithDoubles: state.gotOutOfJailWithDoubles,
     chanceDeck: state.chanceDeck.map(c => c.id),
     communityChestDeck: state.communityChestDeck.map(c => c.id),
@@ -214,6 +220,9 @@ export function deserializeGameState(data: SerializedGameState): GameState {
     turn: data.turn,
     diceRoll: data.diceRoll ? deserializeDiceRoll(data.diceRoll) : undefined,
     doublesCount: data.doublesCount,
+    rollsUsedThisTurn: data.rollsUsedThisTurn,
+    extraRollGrantedThisTurn: data.extraRollGrantedThisTurn,
+    declinedPropertyIdThisTurn: data.declinedPropertyIdThisTurn,
     gotOutOfJailWithDoubles: data.gotOutOfJailWithDoubles,
     chanceDeck: data.chanceDeck.map(id => ({ id, type: 'chance' as const, text: '', action: { type: 'advanceTo' as const, target: 0 } })),
     communityChestDeck: data.communityChestDeck.map(id => ({ id, type: 'communityChest' as const, text: '', action: { type: 'advanceTo' as const, target: 0 } })),

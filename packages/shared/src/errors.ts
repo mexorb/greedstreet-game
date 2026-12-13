@@ -57,10 +57,20 @@ export class InvalidGamePhaseError extends MonopolyError {
 }
 
 export class NotYourTurnError extends MonopolyError {
-  constructor(gameId: string, playerId: string, currentPlayerId: string) {
+  constructor(
+    gameId: string,
+    playerId: string,
+    currentPlayerId: string,
+    playerName?: string,
+    currentPlayerName?: string
+  ) {
+    const actorLabel = playerName ?? 'Player';
+    const currentLabel = currentPlayerName ?? 'the active player';
     super(
       'NOT_YOUR_TURN',
-      `It is not player ${playerId}'s turn`,
+      playerName || currentPlayerName
+        ? `It is ${currentLabel}'s turn, not ${actorLabel}'s turn`
+        : `It is not your turn`,
       400,
       { gameId, playerId, currentPlayerId }
     );
@@ -76,17 +86,23 @@ export class PlayerNotInGameError extends MonopolyError {
 }
 
 export class PlayerBankruptError extends MonopolyError {
-  constructor(playerId: string) {
-    super('PLAYER_BANKRUPT', `Player ${playerId} is bankrupt`, 400, { playerId });
+  constructor(playerId: string, playerName?: string) {
+    super(
+      'PLAYER_BANKRUPT',
+      playerName ? `${playerName} is bankrupt` : `Player is bankrupt`,
+      400,
+      { playerId }
+    );
     this.name = 'PlayerBankruptError';
   }
 }
 
 export class InsufficientFundsError extends MonopolyError {
-  constructor(playerId: string, required: number, available: number) {
+  constructor(playerId: string, required: number, available: number, playerName?: string) {
+    const label = playerName ?? 'Player';
     super(
       'INSUFFICIENT_FUNDS',
-      `Player ${playerId} has insufficient funds (need ${required}, have ${available})`,
+      `${label} has insufficient funds (need $${required}, have $${available})`,
       400,
       { playerId, required, available }
     );
@@ -121,15 +137,25 @@ export class PropertyAlreadyOwnedError extends MonopolyError {
 }
 
 export class PropertyMortgagedError extends MonopolyError {
-  constructor(propertyId: string) {
-    super('PROPERTY_MORTGAGED', `Property ${propertyId} is mortgaged`, 400, { propertyId });
+  constructor(propertyId: string, propertyName?: string) {
+    super(
+      'PROPERTY_MORTGAGED',
+      `${propertyName ?? 'Property'} is mortgaged`,
+      400,
+      { propertyId }
+    );
     this.name = 'PropertyMortgagedError';
   }
 }
 
 export class CannotMortgageWithHousesError extends MonopolyError {
-  constructor(propertyId: string) {
-    super('CANNOT_MORTGAGE_WITH_HOUSES', `Cannot mortgage property ${propertyId} with houses/hotel`, 400, { propertyId });
+  constructor(propertyId: string, propertyName?: string) {
+    super(
+      'CANNOT_MORTGAGE_WITH_HOUSES',
+      `Sell all houses/hotels on ${propertyName ?? 'this color group'} before mortgaging`,
+      400,
+      { propertyId }
+    );
     this.name = 'CannotMortgageWithHousesError';
   }
 }
@@ -205,29 +231,29 @@ export class InvalidBidError extends MonopolyError {
 }
 
 export class NotInJailError extends MonopolyError {
-  constructor(playerId: string) {
-    super('NOT_IN_JAIL', `Player ${playerId} is not in jail`, 400, { playerId });
+  constructor(playerId: string, playerName?: string) {
+    super('NOT_IN_JAIL', `${playerName ?? 'Player'} is not in jail`, 400, { playerId });
     this.name = 'NotInJailError';
   }
 }
 
 export class AlreadyRolledError extends MonopolyError {
-  constructor(playerId: string) {
-    super('ALREADY_ROLLED', `Player ${playerId} has already rolled this turn`, 400, { playerId });
+  constructor(playerId: string, playerName?: string) {
+    super('ALREADY_ROLLED', `${playerName ?? 'Player'} has already rolled this turn`, 400, { playerId });
     this.name = 'AlreadyRolledError';
   }
 }
 
 export class MustResolveJailFirstError extends MonopolyError {
-  constructor(playerId: string) {
-    super('MUST_RESOLVE_JAIL_FIRST', `Player ${playerId} must resolve jail status first`, 400, { playerId });
+  constructor(playerId: string, playerName?: string) {
+    super('MUST_RESOLVE_JAIL_FIRST', `${playerName ?? 'Player'} must resolve jail status first`, 400, { playerId });
     this.name = 'MustResolveJailFirstError';
   }
 }
 
 export class NoGetOutOfJailFreeCardError extends MonopolyError {
-  constructor(playerId: string) {
-    super('NO_GET_OUT_OF_JAIL_FREE_CARD', `Player ${playerId} has no Get Out of Jail Free cards`, 400, { playerId });
+  constructor(playerId: string, playerName?: string) {
+    super('NO_GET_OUT_OF_JAIL_FREE_CARD', `${playerName ?? 'Player'} has no Get Out of Jail Free cards`, 400, { playerId });
     this.name = 'NoGetOutOfJailFreeCardError';
   }
 }

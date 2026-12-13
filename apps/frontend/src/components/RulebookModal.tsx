@@ -72,13 +72,17 @@ function buildRuleSections(cfg: RulesConfig): RuleSection[] {
       id: 'dice',
       icon: Dice5,
       color: 'from-sky-400 to-blue-600',
-      title: '2. Turn, Dice, Doubles & GO Movement',
-      keywords: 'dice roll doubles 3 consecutive go 200 forward backward jail extra turn',
+      title: '2. Turn, Dice, Bonus Rolls & GO Movement',
+      keywords: 'dice roll chance community chest bonus roll twice go 200 forward backward jail',
       points: [
-        'Roll two 6-sided dice and move clockwise by the total; resolve the destination immediately.',
-        'Doubles Rule: Rolling doubles awards one bonus roll after resolving your landing action.',
-        'Rolling three consecutive doubles in one turn sends you directly to Jail without moving or collecting GO salary.',
-        'Leaving Jail by rolling doubles moves you by the rolled total and ends your roll sequence (does NOT grant an extra roll).',
+        'Each turn gives 1 dice roll by default: roll two 6-sided dice, move clockwise, and resolve the destination immediately.',
+        cfg.chanceChestBonusRoll !== false
+          ? 'Chance / Community Chest Bonus Roll: Landing on Chance or Community Chest awards 1 bonus roll (up to 2 rolls maximum in that turn, unless sent to Jail).'
+          : 'Bonus rolls on Chance / Community Chest are disabled in this match.',
+        cfg.doublesRollAgain
+          ? 'Doubles House Rule Active: Rolling doubles awards another roll (3 consecutive doubles send you directly to Jail).'
+          : 'Doubles do not grant unlimited bonus rolls; only Chance & Community Chest unlock a 2nd roll.',
+        'Leaving Jail by rolling doubles moves you by the rolled total and ends your roll sequence.',
         `GO Salary (+${formatMoney(cfg.goSalary)}) triggers once per forward crossing, never when sent to Jail or moving backward.`,
       ],
     },

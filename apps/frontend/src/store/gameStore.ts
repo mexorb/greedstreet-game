@@ -190,6 +190,21 @@ function toExtendedState(state: GameState): GameStateExtended {
   };
 }
 
+function formatFriendlyMoveError(rawMessage: string | undefined, state: GameState): string {
+  let msg = rawMessage?.trim() || 'Action cannot be completed right now.';
+  for (const p of state.players) {
+    if (p.id && msg.includes(p.id)) {
+      msg = msg.split(p.id).join(p.name);
+    }
+  }
+  for (const prop of state.board) {
+    if (prop.id && msg.includes(prop.id)) {
+      msg = msg.split(prop.id).join(prop.name);
+    }
+  }
+  return msg.replace(/\bPlayer\s+([A-Z])/g, '$1');
+}
+
 function getAISpeedConfig(): { turnMult: number; auctionMs: number; tradeMs: number } {
   const speed =
     typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_ai_speed') || 'slowest' : 'slowest';
@@ -883,7 +898,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         }
         set({
           diceRolling: false,
-          connectionError: err?.message || 'Invalid move',
+          connectionError: formatFriendlyMoveError(err?.message, state),
         });
       } finally {
         set({ isMovePending: false });
@@ -920,14 +935,27 @@ export const useGameStore = create<GameStore>((set, get) => {
       const { engine, currentPlayerId, gameState, isMovePending, makeMove } = get();
       if (!engine || !currentPlayerId || !gameState || isMovePending) return;
       const state = engine.getState() as GameState;
-      if (state.phase !== GamePhase.AUCTION || !state.activeAuction) return;
+      const activePlayer = state.players[state.currentPlayerIndex];
+      const landedProp = activePlayer
+        ? state.board.find((p) => p.boardPosition === activePlayer.position)
+        : undefined;
+      const canStartFromPlaying =
+        state.phase === GamePhase.PLAYING &&
+        Boolean(
+          landedProp &&
+            landedProp.ownerId === null &&
+            landedProp.price > 0 &&
+            state.declinedPropertyIdThisTurn !== landedProp.id
+        );
+      if (state.phase !== GamePhase.AUCTION && !canStartFromPlaying) return;
+      if (state.phase === GamePhase.AUCTION && !state.activeAuction) return;
       set({ auctionOpenBidding: true, auctionPassedPlayerIds: [], minimizedAuctionKey: null });
       void makeMove({
         playerId: currentPlayerId,
         turn: state.turn,
-        phase: GamePhase.AUCTION,
+        phase: state.phase,
         action: PlayerAction.START_AUCTION,
-        data: { auctionId: state.activeAuction.id },
+        data: state.activeAuction ? { auctionId: state.activeAuction.id } : {},
       });
     },
 

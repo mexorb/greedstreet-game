@@ -15,6 +15,8 @@ import {
   getRoomShareUrl,
   loadRoomRoster,
   saveRoomRoster,
+  loadRoomConfig,
+  saveRoomConfig,
   saveRoomMeta,
   loadRoomMeta,
   listRooms,
@@ -35,6 +37,7 @@ import {
   type ActiveRoomMatch,
   type FriendLobbyMember,
   type OnlineQueueMember,
+  type RoomLobbyConfig,
   type RoomMeta,
 } from '../services/friendLobby';
 import { saveGameOffline } from '../services/storage';
@@ -104,6 +107,9 @@ export function Play() {
     initialRoom ? loadRoomRoster(initialRoom) : []
   );
   const [remoteRoomMeta, setRemoteRoomMeta] = useState<RoomMeta | null>(null);
+  const [roomConfig, setRoomConfig] = useState<RoomLobbyConfig | null>(() =>
+    initialRoom ? loadRoomConfig(initialRoom) : null
+  );
   const [activeRoomMatchId, setActiveRoomMatchId] = useState<string | null>(() =>
     initialRoom ? loadActiveRoomMatch(initialRoom)?.gameId ?? null : null
   );
@@ -161,6 +167,33 @@ export function Play() {
   const [bailAmount, setBailAmount] = useState<number>(DEFAULT_RULES_CONFIG.bailAmount);
   const [showRulebook, setShowRulebook] = useState(false);
 
+  const publishHostRoomConfig = (
+    playerList: LocalPlayerConfig[] = players,
+    overrides?: Partial<RoomLobbyConfig>
+  ) => {
+    if (!roomCode || !isHost) return;
+    const cfg: RoomLobbyConfig = {
+      aiBots: playerList
+        .filter((p) => p.isAI)
+        .map((p) => ({
+          name: p.name,
+          color: p.color || '#F59E0B',
+          aiDifficulty: p.aiDifficulty || AIDifficulty.MEDIUM,
+        })),
+      boardEdition: overrides?.boardEdition ?? boardEdition,
+      startingMoney: overrides?.startingMoney ?? startingMoney,
+      auctionOnDecline: overrides?.auctionOnDecline ?? auctionOnDecline,
+      freeParkingJackpot: overrides?.freeParkingJackpot ?? freeParkingJackpot,
+      freeParkingCollectsTaxes: overrides?.freeParkingCollectsTaxes ?? freeParkingCollectsTaxes,
+      freeParkingJackpotAmount: overrides?.freeParkingJackpotAmount ?? freeParkingJackpotAmount,
+      incomeTaxMode: overrides?.incomeTaxMode ?? incomeTaxMode,
+      bailAmount: overrides?.bailAmount ?? bailAmount,
+    };
+    saveRoomConfig(roomCode, cfg);
+    setRoomConfig(cfg);
+    broadcastRoomMessage(roomCode, { type: 'ROOM_CONFIG', config: cfg });
+  };
+
   // Sync Guest Sign-In username changes from header or settings into Match Setup & Room inputs
   useEffect(() => {
     const guestName = user?.username?.trim();
@@ -178,7 +211,8 @@ export function Play() {
 
   const addPlayer = () => {
     if (players.length >= 6) return;
-    setPlayers([
+    if (roomCode && !isHost) return;
+    const nextPlayers = [
       ...players,
       {
         name: pickRandomAIName(players.map((p) => p.name)),
@@ -186,12 +220,24 @@ export function Play() {
         aiDifficulty: AIDifficulty.MEDIUM,
         color: pickAvailablePlayerColor(players.map((p) => p.color)),
       },
-    ]);
+    ];
+    setPlayers(nextPlayers);
+    if (roomCode && isHost) {
+      publishHostRoomConfig(nextPlayers);
+    }
   };
 
   const removePlayer = (index: number) => {
     if (players.length <= 2) return;
-    setPlayers(players.filter((_, i) => i !== index));
+    if (roomCode && !isHost) return;
+    const target = players[index];
+    if (!target) return;
+    if (roomCode && !target.isAI) return;
+    const nextPlayers = players.filter((_, i) => i !== index);
+    setPlayers(nextPlayers);
+    if (roomCode && isHost) {
+      publishHostRoomConfig(nextPlayers);
+    }
   };
 
   const updatePlayer = (index: number, patch: Partial<LocalPlayerConfig>) => {
@@ -222,6 +268,9 @@ export function Play() {
     }
 
     setPlayers(nextPlayers);
+    if (roomCode && isHost && target.isAI) {
+      publishHostRoomConfig(nextPlayers);
+    }
 
     const isSelfSlot = Boolean(
       target.clientId === TAB_CLIENT_ID || (!target.isAI && index === 0)
@@ -332,6 +381,17 @@ export function Play() {
             setJoinedRoom(true);
           }
           setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
+        } else if (msg.type === 'ROOM_CONFIG') {
+          saveRoomConfig(roomCode, msg.config);
+          setRoomConfig(msg.config);
+          if (msg.config.boardEdition) setBoardEdition(msg.config.boardEdition as BoardEdition);
+          if (typeof msg.config.startingMoney === 'number') setStartingMoney(msg.config.startingMoney);
+          if (typeof msg.config.auctionOnDecline === 'boolean') setAuctionOnDecline(msg.config.auctionOnDecline);
+          if (typeof msg.config.freeParkingJackpot === 'boolean') setFreeParkingJackpot(msg.config.freeParkingJackpot);
+          if (typeof msg.config.freeParkingCollectsTaxes === 'boolean') setFreeParkingCollectsTaxes(msg.config.freeParkingCollectsTaxes);
+          if (typeof msg.config.freeParkingJackpotAmount === 'number') setFreeParkingJackpotAmount(msg.config.freeParkingJackpotAmount);
+          if (msg.config.incomeTaxMode) setIncomeTaxMode(msg.config.incomeTaxMode);
+          if (typeof msg.config.bailAmount === 'number') setBailAmount(msg.config.bailAmount);
         } else if (msg.type === 'LOBBY_ROSTER') {
           // Preserve local user's recently edited name/color/avatar so MQTT echoes never overwrite typing backwards
           const draft = selfLocalDraftRef.current;
@@ -406,10 +466,20 @@ export function Play() {
             };
             broadcastRoomMessage(roomCode, { type: 'ROOM_META', meta: safeMeta });
           }
+          const latestCfg = loadRoomConfig(roomCode);
+          if (latestCfg) {
+            broadcastRoomMessage(roomCode, { type: 'ROOM_CONFIG', config: latestCfg });
+          }
         } else if (msg.type === 'READY_TOGGLE' && isHost) {
           setRoomMembers((prev) => {
             const next = prev.map((m) =>
-              m.id === msg.memberId ? { ...m, isReady: msg.isReady } : m
+              m.id === msg.memberId
+                ? {
+                    ...m,
+                    isReady: msg.isReady,
+                    readyAt: msg.isReady ? (msg.readyAt || Date.now()) : undefined,
+                  }
+                : m
             );
             saveRoomRoster(roomCode, next);
             broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
@@ -443,6 +513,10 @@ export function Play() {
           const latestRoster = loadRoomRoster(roomCode);
           if (latestRoster.length > 0) {
             broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: latestRoster });
+          }
+          const latestCfg = loadRoomConfig(roomCode);
+          if (latestCfg) {
+            broadcastRoomMessage(roomCode, { type: 'ROOM_CONFIG', config: latestCfg });
           }
         } else if (msg.type === 'JOIN_REJECTED' && msg.targetId === TAB_CLIENT_ID) {
           setJoinedRoom(false);
@@ -495,7 +569,7 @@ export function Play() {
     });
   }, [roomCode, isHost, joinedRoom, peerStatus, joinPasswordInput]);
 
-  // Sync joined room members into the Players list: Admin is Player 1, joined friends replace AI bot slots
+  // Sync joined room members AND Admin AI bots into the Players list cleanly for everyone
   useEffect(() => {
     if (!roomCode || roomMembers.length === 0) return;
     const adminMember = roomMembers.find((m) => m.isHost);
@@ -503,9 +577,15 @@ export function Play() {
     const guestMembers = roomMembers.filter((m) => m.id !== adminMember.id);
 
     setPlayers((prev) => {
-      const existingAIs = prev.filter(
-        (p) => p.isAI && !roomMembers.some((m) => m.id === p.clientId)
-      );
+      const sourceAIs: LocalPlayerConfig[] =
+        !isHost && roomConfig?.aiBots
+          ? roomConfig.aiBots.map((b) => ({
+              name: b.name,
+              isAI: true,
+              aiDifficulty: (b.aiDifficulty as AIDifficulty) || AIDifficulty.MEDIUM,
+              color: b.color,
+            }))
+          : prev.filter((p) => p.isAI && !roomMembers.some((m) => m.id === p.clientId));
       const draft = selfLocalDraftRef.current;
       const keepSelfDraft = Date.now() - draft.dirtyAt < 2500;
       const adminName =
@@ -535,9 +615,9 @@ export function Play() {
       });
       const usedByHumans: string[] = [adminSlot.color!, ...friendSlots.map((f) => f.color!)];
       const humanCount = 1 + friendSlots.length;
-      const aiSlotsNeeded = Math.max(0, Math.min(existingAIs.length, 6 - humanCount));
+      const aiSlotsNeeded = Math.max(0, Math.min(sourceAIs.length, 6 - humanCount));
       const cleanAIs: LocalPlayerConfig[] = [];
-      for (const ai of existingAIs.slice(0, aiSlotsNeeded)) {
+      for (const ai of sourceAIs.slice(0, aiSlotsNeeded)) {
         const aiHex =
           ai.color && !usedByHumans.some((c) => c.toLowerCase() === ai.color!.toLowerCase())
             ? ai.color
@@ -546,7 +626,7 @@ export function Play() {
         cleanAIs.push({ ...ai, color: aiHex });
       }
       const merged = [adminSlot, ...friendSlots, ...cleanAIs];
-      if (merged.length < 2) {
+      if (merged.length < 2 && (isHost || !roomConfig)) {
         merged.push({
           name: pickRandomAIName(merged.map((p) => p.name)),
           isAI: true,
@@ -556,7 +636,7 @@ export function Play() {
       }
       return merged.slice(0, 6);
     });
-  }, [roomCode, roomMembers]);
+  }, [roomCode, roomMembers, roomConfig, isHost]);
 
   const handleCreateFriendRoom = () => {
     setRoomError(null);
@@ -587,15 +667,34 @@ export function Play() {
       color: players[0]?.color || '#10B981',
       avatarUrl: players[0]?.avatarUrl || getStoredAvatar() || undefined,
       isHost: true,
-      isReady: true,
+      isReady: false,
       joinedAt: Date.now(),
     };
     const nextRoster = [hostMember];
+    const initialCfg: RoomLobbyConfig = {
+      aiBots: players
+        .filter((p) => p.isAI)
+        .map((p) => ({
+          name: p.name,
+          color: p.color || '#F59E0B',
+          aiDifficulty: p.aiDifficulty || AIDifficulty.MEDIUM,
+        })),
+      boardEdition,
+      startingMoney,
+      auctionOnDecline,
+      freeParkingJackpot,
+      freeParkingCollectsTaxes,
+      freeParkingJackpotAmount,
+      incomeTaxMode,
+      bailAmount,
+    };
     markRoomHost(code, true);
+    saveRoomConfig(code, initialCfg);
+    setRoomConfig(initialCfg);
     setRoomCode(code);
     setJoinCodeInput(code);
     setIsHost(true);
-    setMyReady(true);
+    setMyReady(false);
     setJoinedRoom(true);
     setShowCreateRoom(false);
     setRoomMembers(nextRoster);
@@ -607,6 +706,7 @@ export function Play() {
     };
     broadcastRoomMessage(code, { type: 'ROOM_META', meta: safeMeta });
     broadcastRoomMessage(code, { type: 'LOBBY_ROSTER', members: nextRoster });
+    broadcastRoomMessage(code, { type: 'ROOM_CONFIG', config: initialCfg });
   };
 
   const handleJoinFriendRoom = (targetCode?: string) => {
@@ -616,10 +716,13 @@ export function Play() {
 
     if (isLocalRoomHost(cleanCode)) {
       const existingRoster = loadRoomRoster(cleanCode);
+      const meHost = existingRoster.find((m) => m.id === TAB_CLIENT_ID);
+      const savedCfg = loadRoomConfig(cleanCode);
+      if (savedCfg) setRoomConfig(savedCfg);
       setRoomCode(cleanCode);
       setJoinCodeInput(cleanCode);
       setIsHost(true);
-      setMyReady(true);
+      setMyReady(Boolean(meHost?.isReady));
       setJoinedRoom(true);
       setRoomMembers(existingRoster);
       setActiveRoomMatchId(loadActiveRoomMatch(cleanCode)?.gameId ?? null);
@@ -844,6 +947,7 @@ export function Play() {
         const coordinator = [...membersSnapshot].sort((a, b) => a.id.localeCompare(b.id))[0];
         if (coordinator?.id === TAB_CLIENT_ID) {
           const matchCode = `QM-${generateRoomCode().slice(3)}`;
+          markRoomHost(matchCode, true);
           const matchPlayers: LocalPlayerConfig[] = membersSnapshot.slice(0, 6).map((m) => ({
             name: m.name,
             isAI: false,
@@ -858,6 +962,7 @@ export function Play() {
             auctionOnDecline,
             freeParkingCollectsTaxes,
             incomeTaxMode,
+            bailAmount,
             boardEdition,
           }).then((gameId) => {
             const createdState = useGameStore.getState().gameState;
@@ -912,11 +1017,12 @@ export function Play() {
   const handleToggleReady = () => {
     if (!roomCode) return;
     const nextReady = !myReady;
+    const readyTs = nextReady ? Date.now() : undefined;
     setMyReady(nextReady);
     if (isHost) {
       setRoomMembers((prev) => {
         const next = prev.map((m) =>
-          m.id === TAB_CLIENT_ID ? { ...m, isReady: nextReady } : m
+          m.id === TAB_CLIENT_ID ? { ...m, isReady: nextReady, readyAt: readyTs } : m
         );
         saveRoomRoster(roomCode, next);
         broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
@@ -925,12 +1031,13 @@ export function Play() {
       return;
     }
     setRoomMembers((prev) =>
-      prev.map((m) => (m.id === TAB_CLIENT_ID ? { ...m, isReady: nextReady } : m))
+      prev.map((m) => (m.id === TAB_CLIENT_ID ? { ...m, isReady: nextReady, readyAt: readyTs } : m))
     );
     broadcastRoomMessage(roomCode, {
       type: 'READY_TOGGLE',
       memberId: TAB_CLIENT_ID,
       isReady: nextReady,
+      readyAt: readyTs,
     });
   };
 
@@ -988,50 +1095,65 @@ export function Play() {
     navigate(`/game/${gameId}`);
   };
 
-  // Auto-start 3s countdown when ALL human players in a multiplayer room (2+) are Ready
+  const handleStartRef = useRef<() => Promise<void>>(handleStart);
+  handleStartRef.current = handleStart;
+
+  const roomAllReady =
+    Boolean(roomCode) &&
+    roomMembers.length >= 2 &&
+    roomMembers.every((m) => Boolean(m.isReady));
+  const latestRoomReadyAt = roomAllReady
+    ? Math.max(...roomMembers.map((m) => m.readyAt || 0))
+    : 0;
+
+  // Auto-start synchronized 60s countdown (both Public & Private rooms) only when ALL joined players explicitly Ready Up
   useEffect(() => {
-    if (!roomCode || roomMembers.length < 2) {
+    if (!roomAllReady) {
       setAutoStartSeconds(null);
       return;
     }
-    const allReady = roomMembers.every((m) => Boolean(m.isReady));
-    if (!allReady) {
-      setAutoStartSeconds(null);
-      return;
-    }
-    setAutoStartSeconds(3);
-    const interval = setInterval(() => {
-      setAutoStartSeconds((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
+    const syncStartAt = (latestRoomReadyAt || Date.now()) + 60_000;
+    let launched = false;
+    let interval: ReturnType<typeof setInterval> | null = null;
+
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((syncStartAt - Date.now()) / 1000));
+      setAutoStartSeconds(remaining);
+      if (remaining === 0 && !launched) {
+        launched = true;
+        if (interval) {
           clearInterval(interval);
-          if (isHost) {
-            void handleStart();
-          }
-          return 0;
+          interval = null;
         }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [roomCode, roomMembers, isHost]);
+        if (isHost) {
+          void handleStartRef.current();
+        }
+      }
+    };
+
+    interval = setInterval(tick, 500);
+    tick();
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [roomAllReady, latestRoomReadyAt, isHost]);
 
   return (
-    <div className="relative min-h-[calc(100vh-64px)] py-4 px-3 sm:px-4 overflow-hidden">
+    <div className="relative min-h-[calc(100vh-64px)] py-4 pb-24 lg:pb-6 px-3 sm:px-4 overflow-hidden">
       <GreedStreetBackdrop />
       <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
 
       <div className="relative z-10 max-w-6xl mx-auto space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-['Lilita_One',sans-serif] text-3xl sm:text-4xl tracking-wide text-amber-300 drop-shadow-[0_3px_0_#0f172a]">
+            <h1 className="font-['Lilita_One',sans-serif] text-2xl sm:text-4xl tracking-wide text-amber-300 drop-shadow-[0_3px_0_#0f172a]">
               GREEDSTREET MATCH SETUP
             </h1>
             <p className="font-['Fredoka',sans-serif] text-xs sm:text-sm text-slate-200">
               Choose how you want to play: <strong>Solo vs AI</strong> below, <strong>Online Quick Match</strong> worldwide, or <strong>Public / Private Friend Rooms</strong>.
             </p>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="hidden lg:flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setShowRulebook(true)}
@@ -1060,7 +1182,7 @@ export function Play() {
                 {inOnlineQueue
                   ? 'ONLINE QUEUE (AUTO-START)'
                   : roomCode && roomMembers.length > 1
-                    ? `START MATCH (${roomMembers.filter((m) => m.isReady || m.isHost).length}/${roomMembers.length} READY)`
+                    ? `START MATCH (${roomMembers.filter((m) => m.isReady).length}/${roomMembers.length} READY)`
                     : 'START MATCH'}
               </button>
             ) : joinedRoom ? (
@@ -1084,11 +1206,11 @@ export function Play() {
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-12 gap-3.5 items-start">
-          {/* Left Flow: Compact Online Multiplayer + Play With Friends + House Rules */}
-          <div className="lg:col-span-5 space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+          {/* Left Flow (Desktop) / Step 1 + Step 4 (Mobile via order-*) */}
+          <div className="contents lg:col-span-5 lg:flex lg:flex-col lg:gap-3">
           {!roomCode && (
-            <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#141c33]/95 border border-white/15 text-[10px] font-bold text-slate-200">
+            <div className="order-1 lg:order-none flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#141c33]/95 border border-white/15 text-[10px] font-bold text-slate-200">
               <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/35">
                 1. Mode / Room
               </span>
@@ -1098,13 +1220,13 @@ export function Play() {
               </span>
               <span className="text-slate-400">→</span>
               <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35">
-                3. Players &amp; Start
+                3. Players &amp; Rules
               </span>
             </div>
           )}
           {/* Worldwide Online Multiplayer Queue (Admin-less Quick Match) */}
           {!roomCode && (
-            <section className="bg-[#162738]/95 border-2 border-emerald-400/40 rounded-3xl p-3 space-y-2 shadow-xl">
+            <section className="order-1 lg:order-none bg-[#162738]/95 border-2 border-emerald-400/40 rounded-3xl p-3 space-y-2 shadow-xl">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Globe2 className="w-4 h-4 text-emerald-300 shrink-0" />
@@ -1220,7 +1342,7 @@ export function Play() {
           )}
 
           {/* Play With Friends (Private / Public Custom Rooms & Share Link) */}
-          <section className="bg-[#1b223d]/95 border-2 border-sky-400/35 rounded-3xl p-3 space-y-2.5 shadow-xl">
+          <section className="order-1 lg:order-none bg-[#1b223d]/95 border-2 border-sky-400/35 rounded-3xl p-3 space-y-2.5 shadow-xl">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Users className="w-4 h-4 text-sky-300 shrink-0" />
@@ -1614,12 +1736,12 @@ export function Play() {
                         {m.name} {m.isHost ? '(Admin)' : ''}
                         <span
                           className={`px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase ${
-                            m.isHost || m.isReady
+                            m.isReady
                               ? 'bg-emerald-400/25 text-emerald-200 border border-emerald-400/40'
                               : 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
                           }`}
                         >
-                          {m.isHost ? 'HOST' : m.isReady ? 'READY' : 'WAITING'}
+                          {m.isReady ? 'READY' : 'WAITING'}
                         </span>
                       </span>
                     ))}
@@ -1670,15 +1792,22 @@ export function Play() {
             ) : null}
           </section>
 
-            <section className="gs-surface bg-[#1b223d]/90 border-2 border-white/20 rounded-3xl p-3 space-y-2 shadow-xl">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-300" />
-                <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-300">
-                  House Rules
-                </h2>
+            <section className={`order-4 lg:order-none gs-surface bg-[#1b223d]/90 border-2 border-white/20 rounded-3xl p-3 space-y-2 shadow-xl ${roomCode && !isHost ? 'opacity-80' : ''}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-300" />
+                  <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-300">
+                    Step 4 • House Rules
+                  </h2>
+                </div>
+                {roomCode && !isHost && (
+                  <span className="text-[10px] font-bold text-slate-300 px-2 py-0.5 rounded-full bg-white/10">
+                    Admin Controlled
+                  </span>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${roomCode && !isHost ? 'pointer-events-none' : ''}`}>
                 <div className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5">
                   <span className="text-[11px] font-semibold text-slate-200">Starting Cash</span>
                   <div className="w-20">
@@ -1688,7 +1817,11 @@ export function Play() {
                       min={500}
                       max={5000}
                       step={100}
-                      onChange={(e) => setStartingMoney(Number(e.target.value) || 1500)}
+                      onChange={(e) => {
+                        const v = Number(e.target.value) || 1500;
+                        setStartingMoney(v);
+                        publishHostRoomConfig(players, { startingMoney: v });
+                      }}
                     />
                   </div>
                 </div>
@@ -1700,7 +1833,10 @@ export function Play() {
                       <button
                         key={amt}
                         type="button"
-                        onClick={() => setBailAmount(amt)}
+                        onClick={() => {
+                          setBailAmount(amt);
+                          publishHostRoomConfig(players, { bailAmount: amt });
+                        }}
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all ${
                           bailAmount === amt
                             ? 'bg-emerald-400 text-slate-950 border-emerald-200'
@@ -1714,13 +1850,16 @@ export function Play() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${roomCode && !isHost ? 'pointer-events-none' : ''}`}>
                 <label className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5 cursor-pointer">
                   <span className="font-['Fredoka',sans-serif] text-[11px] font-semibold text-slate-200">Free Parking Jackpot</span>
                   <input
                     type="checkbox"
                     checked={freeParkingJackpot}
-                    onChange={(e) => setFreeParkingJackpot(e.target.checked)}
+                    onChange={(e) => {
+                      setFreeParkingJackpot(e.target.checked);
+                      publishHostRoomConfig(players, { freeParkingJackpot: e.target.checked });
+                    }}
                     className="w-4 h-4 accent-emerald-500"
                   />
                 </label>
@@ -1730,14 +1869,17 @@ export function Play() {
                   <input
                     type="checkbox"
                     checked={freeParkingCollectsTaxes}
-                    onChange={(e) => setFreeParkingCollectsTaxes(e.target.checked)}
+                    onChange={(e) => {
+                      setFreeParkingCollectsTaxes(e.target.checked);
+                      publishHostRoomConfig(players, { freeParkingCollectsTaxes: e.target.checked });
+                    }}
                     className="w-4 h-4 accent-emerald-500"
                   />
                 </label>
               </div>
 
               {freeParkingJackpot && (
-                <div className="bg-black/30 border border-amber-300/30 rounded-xl px-2.5 py-2 space-y-1.5">
+                <div className={`bg-black/30 border border-amber-300/30 rounded-xl px-2.5 py-2 space-y-1.5 ${roomCode && !isHost ? 'pointer-events-none' : ''}`}>
                   <div className="flex items-center justify-between">
                     <span className="font-['Fredoka',sans-serif] text-[11px] font-semibold text-amber-200">
                       Starting Jackpot Pot
@@ -1751,7 +1893,10 @@ export function Play() {
                       <button
                         key={amt}
                         type="button"
-                        onClick={() => setFreeParkingJackpotAmount(amt)}
+                        onClick={() => {
+                          setFreeParkingJackpotAmount(amt);
+                          publishHostRoomConfig(players, { freeParkingJackpotAmount: amt });
+                        }}
                         className={`py-1 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${
                           freeParkingJackpotAmount === amt
                             ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
@@ -1765,26 +1910,32 @@ export function Play() {
                 </div>
               )}
 
-              <label className="flex items-center justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5 cursor-pointer">
+              <label className={`flex items-center justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5 cursor-pointer ${roomCode && !isHost ? 'pointer-events-none' : ''}`}>
                 <span className="text-[11px] font-semibold text-slate-200">
                   Live Auction on Decline (Official $10+ bidding)
                 </span>
                 <input
                   type="checkbox"
                   checked={auctionOnDecline}
-                  onChange={(e) => setAuctionOnDecline(e.target.checked)}
+                  onChange={(e) => {
+                    setAuctionOnDecline(e.target.checked);
+                    publishHostRoomConfig(players, { auctionOnDecline: e.target.checked });
+                  }}
                   className="w-4 h-4 accent-emerald-500 shrink-0"
                 />
               </label>
 
-              <div className="flex items-center justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5">
+              <div className={`flex items-center justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5 ${roomCode && !isHost ? 'pointer-events-none' : ''}`}>
                 <span className="font-['Fredoka',sans-serif] text-[11px] font-semibold text-slate-200">
                   Income Tax Rule
                 </span>
                 <div className="flex gap-1">
                   <button
                     type="button"
-                    onClick={() => setIncomeTaxMode('flat')}
+                    onClick={() => {
+                      setIncomeTaxMode('flat');
+                      publishHostRoomConfig(players, { incomeTaxMode: 'flat' });
+                    }}
                     className={`py-1 px-2.5 rounded-full font-['Fredoka',sans-serif] text-[10px] font-bold border transition-all ${
                       incomeTaxMode === 'flat'
                         ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
@@ -1795,7 +1946,10 @@ export function Play() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setIncomeTaxMode('classic10Percent')}
+                    onClick={() => {
+                      setIncomeTaxMode('classic10Percent');
+                      publishHostRoomConfig(players, { incomeTaxMode: 'classic10Percent' });
+                    }}
                     className={`py-1 px-2.5 rounded-full font-['Fredoka',sans-serif] text-[10px] font-bold border transition-all ${
                       incomeTaxMode === 'classic10Percent'
                         ? 'bg-amber-400 text-slate-950 border-amber-200 shadow'
@@ -1809,21 +1963,32 @@ export function Play() {
             </section>
           </div>
 
-          {/* Right Flow: Step 3 Board Theme / Edition on top -> Step 2 Players below */}
-          <div className="lg:col-span-7 space-y-3">
-            <section className="bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-3.5 space-y-2.5 shadow-xl">
-              <div className="flex items-center gap-2">
-                <Globe2 className="w-4 h-4 text-sky-300" />
-                <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300">
-                  Step 3 • Board Theme / Edition
-                </h2>
+          {/* Right Flow (Desktop) / Step 2 + Step 3 (Mobile via order-*) */}
+          <div className="contents lg:col-span-7 lg:flex lg:flex-col lg:gap-3">
+            <section className={`order-2 lg:order-none bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-3.5 space-y-2.5 shadow-xl ${roomCode && !isHost ? 'opacity-85' : ''}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Globe2 className="w-4 h-4 text-sky-300" />
+                  <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300">
+                    Step 2 • Board Theme / Edition
+                  </h2>
+                </div>
+                {roomCode && !isHost && (
+                  <span className="text-[10px] font-bold text-slate-300 px-2 py-0.5 rounded-full bg-white/10">
+                    Admin Selected
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {WORLD_EDITIONS.map((ed) => (
                   <button
                     key={ed.id}
                     type="button"
-                    onClick={() => setBoardEdition(ed.id)}
+                    disabled={Boolean(roomCode && !isHost)}
+                    onClick={() => {
+                      setBoardEdition(ed.id);
+                      publishHostRoomConfig(players, { boardEdition: ed.id });
+                    }}
                     className={`p-2 rounded-2xl border-2 text-left transition-all ${
                       boardEdition === ed.id
                         ? 'bg-gradient-to-br from-sky-500/40 to-amber-500/35 border-amber-300 ring-2 ring-amber-300/40'
@@ -1840,20 +2005,22 @@ export function Play() {
               </div>
             </section>
 
-          <section className="bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-3.5 space-y-2.5 shadow-xl">
+          <section className="order-3 lg:order-none bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-3.5 space-y-2.5 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="font-['Fredoka',sans-serif] text-base font-bold uppercase tracking-wider text-amber-300">
-                Step 2 • Players ({players.length}/6)
+                Step 3 • Players ({players.length}/6)
               </h2>
-              <button
-                type="button"
-                onClick={addPlayer}
-                disabled={players.length >= 6}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 disabled:opacity-40 border border-amber-300/60 border-b-2 text-amber-200 font-['Fredoka',sans-serif] text-xs font-bold transition-all"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add Player
-              </button>
+              {(!roomCode || isHost) && (
+                <button
+                  type="button"
+                  onClick={addPlayer}
+                  disabled={players.length >= 6}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 disabled:opacity-40 border border-amber-300/60 border-b-2 text-amber-200 font-['Fredoka',sans-serif] text-xs font-bold transition-all"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {roomCode ? 'Add AI Bot' : 'Add Player'}
+                </button>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -2028,45 +2195,54 @@ export function Play() {
                     );
                   })()}
 
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => updatePlayer(index, { isAI: false })}
-                      className={`px-3 py-1.5 rounded-full text-xs font-['Fredoka',sans-serif] font-bold flex items-center gap-1 border-b-2 transition-all ${
-                        !player.isAI
-                          ? 'bg-emerald-500 border-emerald-700 text-white shadow'
-                          : 'bg-white/10 border-white/15 text-slate-300'
-                      }`}
-                    >
-                      <User className="w-3.5 h-3.5" />
-                      Human
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const isGeneric =
-                          !player.name.trim() || /^(player|ai bot|mr\. bot)/i.test(player.name.trim());
-                        updatePlayer(index, {
-                          isAI: true,
-                          name:
-                            !player.isAI && isGeneric
-                              ? pickRandomAIName(players.map((p) => p.name))
-                              : player.name,
-                          aiDifficulty: player.aiDifficulty || AIDifficulty.MEDIUM,
-                        });
-                      }}
-                      className={`px-3 py-1.5 rounded-full text-xs font-['Fredoka',sans-serif] font-bold flex items-center gap-1 border-b-2 transition-all ${
-                        player.isAI
-                          ? 'bg-sky-500 border-sky-700 text-white shadow'
-                          : 'bg-white/10 border-white/15 text-slate-300'
-                      }`}
-                    >
-                      <Bot className="w-3.5 h-3.5" />
-                      AI
-                    </button>
-                  </div>
+                  {!roomCode && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => updatePlayer(index, { isAI: false })}
+                        className={`px-3 py-1.5 rounded-full text-xs font-['Fredoka',sans-serif] font-bold flex items-center gap-1 border-b-2 transition-all ${
+                          !player.isAI
+                            ? 'bg-emerald-500 border-emerald-700 text-white shadow'
+                            : 'bg-white/10 border-white/15 text-slate-300'
+                        }`}
+                      >
+                        <User className="w-3.5 h-3.5" />
+                        Human
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const isGeneric =
+                            !player.name.trim() || /^(player|ai bot|mr\. bot)/i.test(player.name.trim());
+                          updatePlayer(index, {
+                            isAI: true,
+                            name:
+                              !player.isAI && isGeneric
+                                ? pickRandomAIName(players.map((p) => p.name))
+                                : player.name,
+                            aiDifficulty: player.aiDifficulty || AIDifficulty.MEDIUM,
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-xs font-['Fredoka',sans-serif] font-bold flex items-center gap-1 border-b-2 transition-all ${
+                          player.isAI
+                            ? 'bg-sky-500 border-sky-700 text-white shadow'
+                            : 'bg-white/10 border-white/15 text-slate-300'
+                        }`}
+                      >
+                        <Bot className="w-3.5 h-3.5" />
+                        AI
+                      </button>
+                    </div>
+                  )}
 
-                  {player.isAI && (
+                  {roomCode && player.isAI && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-500/25 border border-sky-300/40 text-sky-200 text-[10px] font-black uppercase">
+                      <Bot className="w-3 h-3" />
+                      AI Bot
+                    </span>
+                  )}
+
+                  {player.isAI && (!roomCode || isHost) && (
                     <select
                       value={player.aiDifficulty || AIDifficulty.MEDIUM}
                       onChange={(e) =>
@@ -2082,7 +2258,7 @@ export function Play() {
                     </select>
                   )}
 
-                  {players.length > 2 && (
+                  {players.length > 2 && (!roomCode || (isHost && player.isAI)) && (
                     <button
                       type="button"
                       onClick={() => removePlayer(index)}
@@ -2099,6 +2275,52 @@ export function Play() {
           </section>
           </div>
         </div>
+      </div>
+
+      {/* Mobile & Tablet Bottom Quick-Action Bar (Rules + Start / Ready without scrolling back up) */}
+      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#0b1020]/95 backdrop-blur-md border-t border-white/15 px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-2 shadow-[0_-10px_28px_rgba(0,0,0,0.55)]">
+        <button
+          type="button"
+          onClick={() => setShowRulebook(true)}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/30 text-white font-['Fredoka',sans-serif] text-xs font-bold shrink-0"
+        >
+          <BookOpen className="w-4 h-4 text-amber-300" />
+          Rules
+        </button>
+        {!roomCode || isHost ? (
+          <button
+            type="button"
+            disabled={inOnlineQueue}
+            onClick={handleStart}
+            className={`flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Lilita_One',sans-serif] text-sm tracking-wide border-2 border-slate-950 border-b-4 shadow-xl ${
+              inOnlineQueue ? 'opacity-45 cursor-not-allowed grayscale' : ''
+            }`}
+          >
+            <PlayIcon className="w-4 h-4 fill-current" />
+            {inOnlineQueue
+              ? 'ONLINE QUEUE (AUTO)'
+              : roomCode && roomMembers.length > 1
+                ? `START (${roomMembers.filter((m) => m.isReady).length}/${roomMembers.length} READY)`
+                : 'START MATCH'}
+          </button>
+        ) : joinedRoom ? (
+          <button
+            type="button"
+            onClick={handleToggleReady}
+            className={`flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full font-['Lilita_One',sans-serif] text-sm tracking-wide border-2 border-slate-950 border-b-4 shadow-xl ${
+              myReady
+                ? 'bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950'
+                : 'bg-gradient-to-r from-amber-300 to-orange-400 text-slate-950'
+            }`}
+          >
+            <Check className="w-4 h-4" />
+            {myReady ? 'READY!' : 'READY UP'}
+          </button>
+        ) : (
+          <span className="flex-1 text-center text-xs font-bold text-amber-200">
+            Enter name above to join room
+          </span>
+        )}
       </div>
     </div>
   );

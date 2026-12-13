@@ -143,7 +143,7 @@ export class GameEngine {
       throw new PlayerNotInGameError(state.id, move.playerId);
     }
     if (player.isBankrupt) {
-      throw new PlayerBankruptError(move.playerId);
+      throw new PlayerBankruptError(move.playerId, player.name);
     }
 
     // Check it's player's turn (except for certain actions)
@@ -160,14 +160,25 @@ export class GameEngine {
       PlayerActionEnum.EXPIRE_RENT,
     ];
 
-    // Allow activeTrade recipient to send a counter-offer during TRADING
+    // Allow any solvent player to propose a trade while no trade/auction blocks it, or counter-offer
+    const isOutOfTurnTradeProposal =
+      move.action === PlayerActionEnum.PROPOSE_TRADE &&
+      !state.activeTrade &&
+      (state.phase === GamePhaseEnum.PLAYING ||
+        state.phase === GamePhaseEnum.TURN_END ||
+        state.phase === GamePhaseEnum.JAIL_DECISION);
     const isTradeCounterOffer =
       state.phase === GamePhaseEnum.TRADING &&
       move.action === PlayerActionEnum.PROPOSE_TRADE &&
       state.activeTrade?.toPlayerId === move.playerId;
 
-    if (!isCurrentPlayer && !outOfTurnActions.includes(move.action) && !isTradeCounterOffer) {
-      throw new NotYourTurnError(state.id, move.playerId, currentPlayer.id);
+    if (
+      !isCurrentPlayer &&
+      !outOfTurnActions.includes(move.action) &&
+      !isTradeCounterOffer &&
+      !isOutOfTurnTradeProposal
+    ) {
+      throw new NotYourTurnError(state.id, move.playerId, currentPlayer.id, player.name, currentPlayer.name);
     }
 
     // While in active debt resolution, block spending/turn-advancing moves until debt is settled or bankrupt
@@ -183,7 +194,7 @@ export class GameEngine {
         PlayerActionEnum.END_TURN,
       ];
       if (blockedWhileInDebt.includes(move.action)) {
-        throw new InsufficientFundsError(move.playerId, debt.remainingAmount, player.money);
+        throw new InsufficientFundsError(move.playerId, debt.remainingAmount, player.money, player.name);
       }
     }
 
@@ -209,6 +220,10 @@ export class GameEngine {
         }
         break;
       case PlayerActionEnum.START_AUCTION:
+        if (phase !== GamePhaseEnum.AUCTION && phase !== GamePhaseEnum.PLAYING) {
+          throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.AUCTION);
+        }
+        break;
       case PlayerActionEnum.PASS_AUCTION:
       case PlayerActionEnum.AUCTION_BID:
         if (phase !== GamePhaseEnum.AUCTION) {
@@ -352,11 +367,14 @@ export class GameEngine {
     state.lastRentEvent = undefined;
     state.lastAuctionResult = undefined;
     state.gotOutOfJailWithDoubles = false;
+    state.extraRollGrantedThisTurn = false;
+    state.declinedPropertyIdThisTurn = undefined;
 
     // Check if already rolled this turn
     if (state.diceRoll) {
-      throw new AlreadyRolledError(player.id);
+      throw new AlreadyRolledError(player.id, player.name);
     }
+    state.rollsUsedThisTurn = (state.rollsUsedThisTurn ?? 0) + 1;
 
     // Roll dice
     const diceRoll = rollDice();
@@ -423,14 +441,18 @@ export class GameEngine {
       return;
     }
 
-    // Handle consecutive doubles (3 doubles -> Go directly to Jail, turn ends)
-    if (diceRoll.isDouble) {
-      state.doublesCount++;
-      if (state.doublesCount >= GAME_CONSTANTS.DOUBLES_MAX) {
-        this.moveEvents.push('3 consecutive doubles — Sent to Jail!');
-        this.sendToJail(state, player);
+    // Handle consecutive doubles (3 doubles -> Jail) only when doublesRollAgain house rule is active
+    if (state.rulesConfig.doublesRollAgain) {
+      if (diceRoll.isDouble) {
+        state.doublesCount++;
+        if (state.doublesCount >= GAME_CONSTANTS.DOUBLES_MAX) {
+          this.moveEvents.push('3 consecutive doubles — Sent to Jail!');
+          this.sendToJail(state, player);
+          state.doublesCount = 0;
+          return;
+        }
+      } else {
         state.doublesCount = 0;
-        return;
       }
     } else {
       state.doublesCount = 0;
@@ -672,6 +694,7 @@ export class GameEngine {
 
     const deckLabel = deckType === 'chance' ? 'Chance' : 'Community Chest';
     this.moveEvents.push(`${deckLabel}: "${card.text}"`);
+    const wasInJail = player.inJail;
 
     const action = card.action;
     switch (action.type) {
@@ -806,6 +829,20 @@ export class GameEngine {
         break;
       }
     }
+
+    // Grant 1 bonus roll ONLY from Chance / Community Chest (max 2 rolls total in a turn)
+    if (
+      state.rulesConfig.chanceChestBonusRoll !== false &&
+      !wasInJail &&
+      !player.inJail &&
+      action.type !== 'goToJail' &&
+      (state.rollsUsedThisTurn ?? 1) < 2
+    ) {
+      state.extraRollGrantedThisTurn = true;
+      this.moveEvents.push(`${deckLabel} bonus roll! Roll once more (max 2 rolls this turn).`);
+    } else if (player.inJail) {
+      state.extraRollGrantedThisTurn = false;
+    }
   }
 
   private sendToJail(state: GameState, player: Player): void {
@@ -833,14 +870,28 @@ export class GameEngine {
     };
   }
 
-  private executeStartAuction(state: GameState, move: Move): void {
-    const auction = state.activeAuction;
-    if (!auction || auction.status !== 'active') throw new AuctionNotFoundError('active');
-    const prop = state.board.find(p => p.id === auction.propertyId);
-    if (!prop || prop.ownerId !== null) throw new PropertyAlreadyOwnedError(auction.propertyId, prop?.ownerId ?? 'owned');
-    auction.isOpenBidding = true;
-    auction.passedPlayerIds = [];
-    auction.bidders = state.players.filter(p => !p.isBankrupt).map(p => p.id);
+  private executeStartAuction(state: GameState, _move: Move): void {
+    let auction = state.activeAuction;
+    if (!auction || auction.status !== 'active') {
+      const player = state.players[state.currentPlayerIndex];
+      const landedProp = getPropertyAtPosition(state.board, player.position);
+      if (
+        !landedProp ||
+        landedProp.ownerId !== null ||
+        landedProp.price <= 0 ||
+        state.declinedPropertyIdThisTurn === landedProp.id
+      ) {
+        throw new AuctionNotFoundError('active');
+      }
+      this.startAuction(state, landedProp);
+      auction = state.activeAuction!;
+    }
+    const prop = state.board.find(p => p.id === auction!.propertyId);
+    if (!prop || prop.ownerId !== null) throw new PropertyAlreadyOwnedError(auction!.propertyId, prop?.ownerId ?? 'owned');
+    state.declinedPropertyIdThisTurn = undefined;
+    auction!.isOpenBidding = true;
+    auction!.passedPlayerIds = [];
+    auction!.bidders = state.players.filter(p => !p.isBankrupt).map(p => p.id);
     this.moveRelatedPropertyId = prop.id;
     this.moveEvents.push(`Opened Live Auction for ${prop.name}`);
   }
@@ -916,6 +967,9 @@ export class GameEngine {
         : `No bids on ${prop?.name ?? 'property'} — remains unowned`
     );
     auction.status = 'completed';
+    if (!awardedWinner && prop) {
+      state.declinedPropertyIdThisTurn = prop.id;
+    }
     state.activeAuction = undefined;
     state.phase = GamePhaseEnum.PLAYING;
   }
@@ -927,6 +981,9 @@ export class GameEngine {
     if (property.ownerId !== null) throw new PropertyAlreadyOwnedError(propertyId, property.ownerId);
 
     const player = state.players[state.currentPlayerIndex];
+    if (state.declinedPropertyIdThisTurn === property.id) {
+      throw new InvalidGamePhaseError(state.id, state.phase, 'notDeclined');
+    }
     if (
       state.phase !== GamePhaseEnum.AUCTION &&
       (!state.diceRoll || property.boardPosition !== player.position)
@@ -939,7 +996,7 @@ export class GameEngine {
 
     const spendable = this.getSpendableCash(state, player);
     if (spendable < property.price) {
-      throw new InsufficientFundsError(player.id, property.price, spendable);
+      throw new InsufficientFundsError(player.id, property.price, spendable, player.name);
     }
 
     // Buy property through centralized atomic transaction
@@ -972,14 +1029,14 @@ export class GameEngine {
 
     const player = state.players.find(p => p.id === move.playerId);
     if (!player) throw new PlayerNotInGameError(state.id, move.playerId);
-    if (player.isBankrupt) throw new PlayerBankruptError(player.id);
+    if (player.isBankrupt) throw new PlayerBankruptError(player.id, player.name);
     if (!auction.bidders.includes(player.id) || auction.passedPlayerIds?.includes(player.id)) {
       throw new InvalidBidError('Player has already passed or is not in auction');
     }
     if (!Number.isFinite(amount) || amount < 10) throw new InvalidBidError('Minimum bid is $10');
     if (amount <= auction.currentBid) throw new InvalidBidError('Bid must be higher than current bid');
     const spendable = this.getSpendableCash(state, player);
-    if (spendable < amount) throw new InsufficientFundsError(player.id, amount, spendable);
+    if (spendable < amount) throw new InsufficientFundsError(player.id, amount, spendable, player.name);
 
     auction.isOpenBidding = true;
     auction.currentBid = Math.floor(amount);
@@ -993,7 +1050,7 @@ export class GameEngine {
 
   private executePayJailBail(state: GameState, move: Move): void {
     const player = state.players[state.currentPlayerIndex];
-    if (!player.inJail) throw new NotInJailError(player.id);
+    if (!player.inJail) throw new NotInJailError(player.id, player.name);
 
     const bail = state.rulesConfig.bailAmount;
     const dest: FinancialParty = state.rulesConfig.freeParkingCollectsTaxes ? 'FREE_PARKING' : 'BANK';
@@ -1019,8 +1076,8 @@ export class GameEngine {
 
   private executeUseGetOutOfJailFree(state: GameState, move: Move): void {
     const player = state.players[state.currentPlayerIndex];
-    if (!player.inJail) throw new NotInJailError(player.id);
-    if (player.getOutOfJailFreeCards <= 0) throw new NoGetOutOfJailFreeCardError(player.id);
+    if (!player.inJail) throw new NotInJailError(player.id, player.name);
+    if (player.getOutOfJailFreeCards <= 0) throw new NoGetOutOfJailFreeCardError(player.id, player.name);
 
     player.getOutOfJailFreeCards--;
     player.inJail = false;
@@ -1040,7 +1097,7 @@ export class GameEngine {
     const property = state.board.find(p => p.id === propertyId);
     if (!property) throw new PropertyNotFoundError(propertyId);
     if (property.ownerId !== move.playerId) throw new PropertyNotOwnedError(propertyId);
-    if (property.isMortgaged) throw new PropertyMortgagedError(propertyId);
+    if (property.isMortgaged) throw new PropertyMortgagedError(propertyId, property.name);
     if (property.houses >= 5) throw new MaxHotelsReachedError();
 
     const player = state.players[state.currentPlayerIndex];
@@ -1052,7 +1109,7 @@ export class GameEngine {
     }
     const groupProps = state.board.filter(p => p.group === property.group && p.type === PropertyType.STREET);
     if (groupProps.some(p => p.isMortgaged)) {
-      throw new PropertyMortgagedError(propertyId);
+      throw new PropertyMortgagedError(propertyId, property.name);
     }
 
     // Check even building rule
@@ -1064,7 +1121,7 @@ export class GameEngine {
     }
 
     const spendable = this.getSpendableCash(state, player);
-    if (spendable < houseCost) throw new InsufficientFundsError(player.id, houseCost, spendable);
+    if (spendable < houseCost) throw new InsufficientFundsError(player.id, houseCost, spendable, player.name);
 
     // Check Bank house/hotel supply limits (32 houses total, 12 hotels total)
     const totalHouses = state.board.reduce((sum, p) => sum + (p.houses >= 1 && p.houses <= 4 ? p.houses : 0), 0);
@@ -1144,13 +1201,13 @@ export class GameEngine {
     if (!property) throw new PropertyNotFoundError(propertyId);
     if (property.ownerId !== move.playerId) throw new PropertyNotOwnedError(propertyId);
     if (property.isMortgaged) throw new InvalidTradeError('Property already mortgaged');
-    if (property.houses > 0) throw new CannotMortgageWithHousesError(propertyId);
+    if (property.houses > 0) throw new CannotMortgageWithHousesError(propertyId, property.name);
     if (property.type === PropertyType.STREET && property.group) {
       const groupHasBuildings = state.board.some(
         p => p.group === property.group && p.houses > 0
       );
       if (groupHasBuildings) {
-        throw new CannotMortgageWithHousesError(propertyId);
+        throw new CannotMortgageWithHousesError(propertyId, property.name);
       }
     }
 
@@ -1182,7 +1239,7 @@ export class GameEngine {
     const unmortgageCost = Math.ceil(property.mortgageValue * (1 + state.rulesConfig.mortgageInterestRate));
     const spendable = this.getSpendableCash(state, player);
     if (spendable < unmortgageCost) {
-      throw new InsufficientFundsError(player.id, unmortgageCost, spendable);
+      throw new InsufficientFundsError(player.id, unmortgageCost, spendable, player.name);
     }
 
     this.applyFinancialTransfer(state, {
@@ -1206,7 +1263,10 @@ export class GameEngine {
 
     if (!fromPlayer || !toPlayer) throw new PlayerNotInGameError(state.id, tradeData.fromPlayerId);
     if (fromPlayer.id === toPlayer.id) throw new InvalidTradeError('Cannot trade with yourself');
-    if (fromPlayer.isBankrupt || toPlayer.isBankrupt) throw new PlayerBankruptError('One player is bankrupt');
+    if (fromPlayer.isBankrupt || toPlayer.isBankrupt) {
+      const bankrupt = fromPlayer.isBankrupt ? fromPlayer : toPlayer;
+      throw new PlayerBankruptError(bankrupt.id, bankrupt.name);
+    }
     if (!state.rulesConfig.allowTrading) throw new InvalidTradeError('Trading is disabled');
     if (!state.rulesConfig.allowTradingWhileInJail && (fromPlayer.inJail || toPlayer.inJail)) {
       throw new InvalidTradeError('Cannot trade while in jail');
@@ -1246,11 +1306,11 @@ export class GameEngine {
     }
     const fromSpendable = this.getSpendableCash(state, fromPlayer);
     if (tradeData.offeredMoney > fromSpendable) {
-      throw new InsufficientFundsError(fromPlayer.id, tradeData.offeredMoney, fromSpendable);
+      throw new InsufficientFundsError(fromPlayer.id, tradeData.offeredMoney, fromSpendable, fromPlayer.name);
     }
     const toSpendable = this.getSpendableCash(state, toPlayer);
     if (tradeData.requestedMoney > toSpendable) {
-      throw new InsufficientFundsError(toPlayer.id, tradeData.requestedMoney, toSpendable);
+      throw new InsufficientFundsError(toPlayer.id, tradeData.requestedMoney, toSpendable, toPlayer.name);
     }
     if (
       tradeData.offeredMoney === 0 &&
@@ -1296,7 +1356,8 @@ export class GameEngine {
     const fromPlayer = state.players.find(p => p.id === trade.fromPlayerId);
     const toPlayer = state.players.find(p => p.id === trade.toPlayerId);
     if (!fromPlayer || !toPlayer || fromPlayer.isBankrupt || toPlayer.isBankrupt) {
-      throw new PlayerBankruptError('One player is no longer active');
+      const gone = !fromPlayer || fromPlayer.isBankrupt ? fromPlayer : toPlayer;
+      throw new PlayerBankruptError(gone?.id ?? trade.fromPlayerId, gone?.name);
     }
     if (toPlayer.id !== move.playerId) {
       throw new InvalidTradeError('Not the intended recipient');
@@ -1305,11 +1366,11 @@ export class GameEngine {
     // Re-validate cash, cards, property ownership, and buildings at accept time (§10)
     const fromSpendable = this.getSpendableCash(state, fromPlayer);
     if (fromSpendable < trade.offeredMoney) {
-      throw new InsufficientFundsError(fromPlayer.id, trade.offeredMoney, fromSpendable);
+      throw new InsufficientFundsError(fromPlayer.id, trade.offeredMoney, fromSpendable, fromPlayer.name);
     }
     const toSpendable = this.getSpendableCash(state, toPlayer);
     if (toSpendable < trade.requestedMoney) {
-      throw new InsufficientFundsError(toPlayer.id, trade.requestedMoney, toSpendable);
+      throw new InsufficientFundsError(toPlayer.id, trade.requestedMoney, toSpendable, toPlayer.name);
     }
     if (fromPlayer.getOutOfJailFreeCards < trade.offeredGetOutOfJailFree) {
       throw new InvalidTradeError('Offering player no longer has enough Get Out of Jail Free cards');
@@ -1450,23 +1511,38 @@ export class GameEngine {
     );
   }
 
-  private executeEndTurn(state: GameState, move: Move): void {
+  private executeEndTurn(state: GameState, _move: Move): void {
     const player = state.players[state.currentPlayerIndex];
 
     // Check if in jail and needs to resolve
     if (player.inJail && state.phase === GamePhaseEnum.JAIL_DECISION) {
-      throw new MustResolveJailFirstError(player.id);
+      throw new MustResolveJailFirstError(player.id, player.name);
     }
 
     // Debt resolution enforcement (§15): cannot end turn while active debt remains
     const debt = this.getActiveDebtForPlayer(state, player.id);
     if (debt) {
-      throw new InsufficientFundsError(player.id, debt.remainingAmount, player.money);
+      throw new InsufficientFundsError(player.id, debt.remainingAmount, player.money, player.name);
     }
 
-    // Check for doubles - if rolled doubles normally (not out of Jail), player gets another roll
-    if (state.diceRoll?.isDouble && !player.inJail && !state.gotOutOfJailWithDoubles) {
+    // Bonus roll: ONLY granted once (max 2 rolls) when landing on Chance or Community Chest,
+    // or if custom house rule doublesRollAgain is explicitly enabled
+    const hasDoublesBonus = Boolean(
+      state.rulesConfig.doublesRollAgain &&
+        state.diceRoll?.isDouble &&
+        !player.inJail &&
+        !state.gotOutOfJailWithDoubles
+    );
+    const hasChanceChestBonus = Boolean(
+      state.rulesConfig.chanceChestBonusRoll !== false &&
+        state.extraRollGrantedThisTurn &&
+        !player.inJail &&
+        (state.rollsUsedThisTurn ?? 1) < 2
+    );
+    if (hasDoublesBonus || hasChanceChestBonus) {
       state.diceRoll = undefined;
+      state.extraRollGrantedThisTurn = false;
+      state.declinedPropertyIdThisTurn = undefined;
       state.lastTaxPaid = undefined;
       state.phase = GamePhaseEnum.PLAYING;
       return;
@@ -1477,6 +1553,9 @@ export class GameEngine {
     state.turn++;
     state.diceRoll = undefined;
     state.doublesCount = 0;
+    state.rollsUsedThisTurn = 0;
+    state.extraRollGrantedThisTurn = false;
+    state.declinedPropertyIdThisTurn = undefined;
     state.gotOutOfJailWithDoubles = false;
     state.lastTaxPaid = undefined;
     state.phase = GamePhaseEnum.PLAYING;
@@ -1641,7 +1720,9 @@ export class GameEngine {
         : undefined);
     if (!rentEv) return;
     if (rentEv.ownerId !== move.playerId) {
-      throw new NotYourTurnError(state.id, move.playerId, rentEv.ownerId);
+      const actor = state.players.find(p => p.id === move.playerId);
+      const expectedOwner = state.players.find(p => p.id === rentEv.ownerId);
+      throw new NotYourTurnError(state.id, move.playerId, rentEv.ownerId, actor?.name, expectedOwner?.name);
     }
     if (rentEv.collected || rentEv.expired) return;
 
@@ -1721,6 +1802,9 @@ export class GameEngine {
       state.turn++;
       state.diceRoll = undefined;
       state.doublesCount = 0;
+      state.rollsUsedThisTurn = 0;
+      state.extraRollGrantedThisTurn = false;
+      state.declinedPropertyIdThisTurn = undefined;
       state.gotOutOfJailWithDoubles = false;
       state.lastTaxPaid = undefined;
       state.activeAuction = undefined;
@@ -1790,7 +1874,7 @@ export class GameEngine {
     } else if (fromPlayer) {
       const spendable = Math.max(0, fromPlayer.money);
       if (!params.allowDebt && spendable < requestedAmount) {
-        throw new InsufficientFundsError(fromPlayer.id, requestedAmount, fromPlayer.money);
+        throw new InsufficientFundsError(fromPlayer.id, requestedAmount, fromPlayer.money, fromPlayer.name);
       }
       actualAmount = Math.min(requestedAmount, spendable);
       fromPlayer.money = spendable - actualAmount;

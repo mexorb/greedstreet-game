@@ -72,9 +72,32 @@ describe('Play Lobby Crash & Join Regression', () => {
       expect(screen.getByText(/Delete Room/i)).toBeInTheDocument();
     });
 
-    // Verify Admin badge and Ready button appear in Players section
+    // Verify Admin badge and unready toggle appear in Players section (no sudden auto-start)
     expect(screen.getByText('ADMIN')).toBeInTheDocument();
+    const hostReadyBtn = screen.getByRole('button', { name: /READY UP/i });
+    fireEvent.click(hostReadyBtn);
     expect(screen.getByRole('button', { name: /✓ READY/i })).toBeInTheDocument();
+    // Host has Add AI Bot button
+    expect(screen.getByRole('button', { name: /Add AI Bot/i })).toBeInTheDocument();
+  });
+
+  it('prevents non-host guests from adding or removing AI bots in Play With Friends rooms', async () => {
+    render(
+      <MemoryRouter initialEntries={['/play?room=GR-GUEST1']}>
+        <Play />
+      </MemoryRouter>
+    );
+
+    const nameInput = screen.getByPlaceholderText(/Your Name to Join/i);
+    fireEvent.change(nameInput, { target: { value: 'GuestFriend' } });
+    fireEvent.click(screen.getByRole('button', { name: /Join as Friend/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Leave Room/i)).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('button', { name: /Add AI Bot/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Remove player/i })).not.toBeInTheDocument();
   });
 
   it('deletes a created room completely and removes it from Open Friend Lobbies', async () => {
