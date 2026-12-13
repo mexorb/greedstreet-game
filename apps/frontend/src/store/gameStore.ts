@@ -28,6 +28,7 @@ import {
 import {
   decideAIMove,
   evaluateAIAuctionBid,
+  evaluateAIRentCollection,
   evaluateAITradeOffer,
   pickFunnyPlayerName,
   pickRandomAIName,
@@ -148,6 +149,16 @@ interface GameStore {
 let aiTimer: ReturnType<typeof setTimeout> | null = null;
 let saveOfflineTimer: ReturnType<typeof setTimeout> | null = null;
 let diceRollTimer: ReturnType<typeof setTimeout> | null = null;
+const aiRentTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const aiSkippedRents = new Set<string>();
+
+function clearAIRentTimers() {
+  for (const t of aiRentTimers.values()) {
+    clearTimeout(t);
+  }
+  aiRentTimers.clear();
+  aiSkippedRents.clear();
+}
 
 function clearDiceRollTimer() {
   if (diceRollTimer) {
@@ -322,6 +333,10 @@ export const useGameStore = create<GameStore>((set, get) => {
         : null;
     const isMinimizedByUser = Boolean(auctionKey && get().minimizedAuctionKey === auctionKey);
 
+    if (!state.diceRoll) {
+      clearDiceRollTimer();
+    }
+
     set({
       engine,
       gameState: toExtendedState(state),
@@ -329,6 +344,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       isMyTurn: isHumanTurn,
       possibleActions: activePlayer ? getPossibleActions(state, activePlayer) : [],
       lastDiceRoll: state.diceRoll ?? null,
+      diceRolling: !state.diceRoll ? false : get().diceRolling,
       showAuctionModal: inAuction && !isMinimizedByUser ? (openBidding ? true : isHumanTurn) : false,
       activeAuction: state.activeAuction ?? null,
       minimizedAuctionKey: inAuction ? get().minimizedAuctionKey : null,
@@ -357,6 +373,75 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     // Schedule AI turn / auction bidding / trade response if needed
     scheduleAIIfNeeded();
+    scheduleAIRentCollectionIfNeeded();
+  };
+
+  const scheduleAIRentCollectionIfNeeded = () => {
+    const { engine, activeRoomCode } = get();
+    if (!engine) return;
+    if (activeRoomCode && !isLocalRoomHost(activeRoomCode)) return;
+    const state = engine.getState() as GameState;
+    if (state.phase === GamePhase.GAME_OVER) {
+      clearAIRentTimers();
+      return;
+    }
+
+    const candidates = [
+      ...(state.rentEvents ?? []),
+      ...(state.lastRentEvent &&
+      !(state.rentEvents ?? []).some((r) => r.id === state.lastRentEvent!.id)
+        ? [state.lastRentEvent]
+        : []),
+    ];
+    for (const r of candidates) {
+      if (r.collected || r.expired) {
+        const existing = aiRentTimers.get(r.id);
+        if (existing) {
+          clearTimeout(existing);
+          aiRentTimers.delete(r.id);
+        }
+        continue;
+      }
+      if (aiRentTimers.has(r.id) || aiSkippedRents.has(r.id)) continue;
+      const aiOwner = state.players.find((p) => p.id === r.ownerId);
+      if (!aiOwner || !aiOwner.isAI || aiOwner.isBankrupt) continue;
+
+      const decision = evaluateAIRentCollection(
+        state,
+        aiOwner,
+        r,
+        getAISpeedConfig().turnMult * 0.55
+      );
+      if (!decision.collect) {
+        aiSkippedRents.add(r.id);
+        continue;
+      }
+
+      const attemptCollect = () => {
+        const store = get();
+        const latestState = store.engine?.getState() as GameState | undefined;
+        if (!latestState || latestState.phase === GamePhase.GAME_OVER) {
+          aiRentTimers.delete(r.id);
+          return;
+        }
+        const liveEv =
+          latestState.rentEvents?.find((ev) => ev.id === r.id) ?? latestState.lastRentEvent;
+        if (!liveEv || liveEv.id !== r.id || liveEv.collected || liveEv.expired) {
+          aiRentTimers.delete(r.id);
+          return;
+        }
+        if (store.isMovePending) {
+          const retryT = setTimeout(attemptCollect, 160);
+          aiRentTimers.set(r.id, retryT);
+          return;
+        }
+        aiRentTimers.delete(r.id);
+        void store.collectRent(r.id);
+      };
+
+      const timer = setTimeout(attemptCollect, decision.delayMs);
+      aiRentTimers.set(r.id, timer);
+    }
   };
 
   const scheduleAIIfNeeded = () => {
@@ -519,6 +604,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           if (decision.tradeId) await get().rejectTrade(decision.tradeId, latestAI.id);
           break;
         case 'proposeTrade':
+        case 'counterTrade':
           if (decision.tradeData) await get().proposeTrade(decision.tradeData, latestAI.id);
           break;
         case 'endTurn':
@@ -557,7 +643,22 @@ export const useGameStore = create<GameStore>((set, get) => {
     isMovePending: false,
     lastDiceRoll: null,
 
-    setActiveRoomCode: (code: string | null) => set({ activeRoomCode: code }),
+    setActiveRoomCode: (code: string | null) => {
+      const { engine } = get();
+      if (!engine) {
+        set({ activeRoomCode: code });
+        return;
+      }
+      const state = engine.getState() as GameState;
+      const activePlayer = state.players[state.currentPlayerIndex] || state.players[0];
+      const isHumanTurn = Boolean(
+        activePlayer &&
+          !activePlayer.isAI &&
+          state.phase !== GamePhase.GAME_OVER &&
+          (!code || !activePlayer.clientId || activePlayer.clientId === TAB_CLIENT_ID)
+      );
+      set({ activeRoomCode: code, isMyTurn: isHumanTurn });
+    },
 
     applyRemoteGameState: (remoteState: GameState) => {
       const localState = get().gameState;
@@ -603,12 +704,23 @@ export const useGameStore = create<GameStore>((set, get) => {
         }
       }
       const updatedEngine = new GameEngine(remoteState);
-      set({ currentGameId: remoteState.id });
+      if (
+        !localState ||
+        remoteState.currentPlayerIndex !== localState.currentPlayerIndex ||
+        remoteState.turn !== localState.turn ||
+        !remoteState.diceRoll
+      ) {
+        clearDiceRollTimer();
+        set({ currentGameId: remoteState.id, diceRolling: false, isMovePending: false });
+      } else {
+        set({ currentGameId: remoteState.id });
+      }
       syncFromEngine(updatedEngine, false);
     },
 
     startLocalGame: async (playerConfigs, rulesOverrides) => {
       clearAITimer();
+      clearAIRentTimers();
       clearDiceRollTimer();
       const rulesConfig: RulesConfig = {
         ...DEFAULT_RULES_CONFIG,
@@ -673,6 +785,7 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     leaveGame: () => {
       clearAITimer();
+      clearAIRentTimers();
       clearDiceRollTimer();
       set({
         engine: null,

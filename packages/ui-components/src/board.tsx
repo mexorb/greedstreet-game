@@ -124,6 +124,7 @@ export interface BoardRentAlert {
   ownerId?: string;
   ownerName: string;
   ownerIsAI?: boolean;
+  collected?: boolean;
   amount: number;
   isExpiring?: boolean;
   canCollect?: boolean;
@@ -1086,7 +1087,8 @@ export const Board: React.FC<BoardProps> = React.memo(({
 
             const itemCanCollect = alert.canCollect ?? canCollectRent;
             const ownerUpper = alert.ownerName.toUpperCase();
-            const isAlreadyPaidViewer = !itemCanCollect && alert.ownerIsAI !== false;
+            const isAlreadyPaidViewer =
+              !itemCanCollect && (alert.collected === true || alert.collected === undefined);
 
             return (
               <button
@@ -1106,7 +1108,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
                     ? `Click to collect ${formatMoney(alert.amount)} rent from ${alert.visitorName}`
                     : isAlreadyPaidViewer
                       ? `Rent paid to ${alert.ownerName}`
-                      : `Waiting for ${alert.ownerName} to collect rent`
+                      : `Waiting for ${alert.ownerName} to decide on rent`
                 }
               >
                 <span className="board-rent-popup-tag">
@@ -1114,7 +1116,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
                     ? 'COLLECT RENT'
                     : isAlreadyPaidViewer
                       ? `PAID ${ownerUpper}`
-                      : `DUE ${ownerUpper}`}
+                      : `COLLECT • ${ownerUpper}`}
                 </span>
                 <span className="board-rent-popup-detail">
                   {itemCanCollect ? '+' : isAlreadyPaidViewer ? '-' : ''}

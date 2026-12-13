@@ -200,6 +200,8 @@ export function Game() {
     auctionOpenBidding,
     auctionPassedPlayerIds,
     aiTradeStatusMsg,
+    connectionError,
+    clearError,
     diceRolling,
     isMovePending,
     joinGame,
@@ -339,11 +341,12 @@ export function Game() {
   const prevChanceCountRef = useRef<number | null>(null);
   const prevChestCountRef = useRef<number | null>(null);
   const seenRentIdsRef = useRef<Set<string>>(new Set());
+  const collectedNotifiedIdsRef = useRef<Set<string>>(new Set());
   const moveFinishAtRef = useRef<number>(0);
   const lastCashChimeAtRef = useRef<number>(0);
   const lastPeerSyncAtRef = useRef<number>(Date.now());
   const missedTurnsRef = useRef<Record<string, number>>({});
-  const pawnMoveTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const pawnMoveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>[]>>({});
   const chanceTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const boardNotificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const floatingCashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -540,11 +543,23 @@ export function Game() {
       Object.values(rentAlertTimersRef.current).flat().forEach(clearTimeout);
       rentAlertTimersRef.current = {};
       seenRentIdsRef.current.clear();
+      collectedNotifiedIdsRef.current.clear();
       setActiveRentAlerts([]);
     }
   }, [gameState?.id]);
 
-  // 16-second concurrent yellow "COLLECT RENT" popups beside visited properties
+  // Surface any rejected move or connection error via board toast cleanly
+  useEffect(() => {
+    if (!connectionError) return;
+    showBoardNotification({
+      id: `err-${Date.now()}`,
+      tone: 'tax',
+      text: connectionError,
+    });
+    clearError();
+  }, [connectionError, clearError, showBoardNotification]);
+
+  // 16-second concurrent yellow "COLLECT RENT" popups for BOTH Human & AI owners
   // Multiple visitors landing on the same or different properties track and collect independently
   useEffect(() => {
     if (!gameState) return;
@@ -559,11 +574,27 @@ export function Game() {
 
     const resolvedIds = new Set<string>();
     for (const ev of rawEvents) {
-      const owner = gameState.players.find((p) => p.id === ev.ownerId);
-      // Human-owned rent alerts disappear only once collected or expired; AI alerts expire normally
-      if (ev.expired || (!owner?.isAI && (ev.collected || ev.acknowledged))) {
+      if (ev.expired || ev.collected || ev.acknowledged) {
         resolvedIds.add(ev.id);
         clearTimersForRent(ev.id);
+        if (ev.collected && !collectedNotifiedIdsRef.current.has(ev.id)) {
+          collectedNotifiedIdsRef.current.add(ev.id);
+          const owner = gameState.players.find((p) => p.id === ev.ownerId);
+          if (owner) {
+            setRentPopPlayerId(owner.id);
+            const popT = setTimeout(
+              () => setRentPopPlayerId((curr) => (curr === owner.id ? null : curr)),
+              950
+            );
+            rentAlertTimersRef.current[`pop-${ev.id}`] = [popT];
+            playCashChimeSound(mutedRef.current);
+            showBoardNotification({
+              id: `rent-collected-${ev.id}`,
+              tone: owner.isAI ? 'tax' : 'chance',
+              text: `${owner.name} collected ${formatMoney(ev.amount)} rent from ${ev.visitorName}!`,
+            });
+          }
+        }
       }
     }
     if (resolvedIds.size > 0) {
@@ -581,9 +612,7 @@ export function Game() {
 
       const owner = gameState.players.find((p) => p.id === rentEv.ownerId);
       const isAI = Boolean(owner?.isAI);
-      if (rentEv.expired) continue;
-      if (!isAI && (rentEv.collected || rentEv.acknowledged)) continue;
-      if (isAI && Date.now() - rentEv.timestamp > 6000) continue;
+      if (rentEv.expired || rentEv.collected || rentEv.acknowledged) continue;
 
       const ownerCanCollect = Boolean(
         owner && !owner.isAI && (!roomCode || !owner.clientId || owner.clientId === TAB_CLIENT_ID)
@@ -601,65 +630,43 @@ export function Game() {
         isExpiring: false,
       };
 
+      const windowMs = rentEv.expiresAt ? Math.max(1500, rentEv.expiresAt - Date.now()) : 16000;
+      const expireAtMs = Math.max(baseWaitMs + 1500, windowMs);
+      const grayAtMs = Math.max(baseWaitMs + 500, expireAtMs - 3000);
+
       const timers: ReturnType<typeof setTimeout>[] = [];
       timers.push(
         setTimeout(() => {
           setActiveRentAlerts((prev) =>
             prev.some((a) => a.id === rentEv.id) ? prev : [...prev, alertObj]
           );
-          if (isAI) {
-            setRentPopPlayerId(rentEv.ownerId);
-            const popT = setTimeout(
-              () => setRentPopPlayerId((curr) => (curr === rentEv.ownerId ? null : curr)),
-              950
-            );
-            rentAlertTimersRef.current[`pop-${rentEv.id}`] = [popT];
-            playTaxSound(mutedRef.current);
-            showBoardNotification({
-              id: `rent-${rentEv.id}`,
-              tone: 'tax',
-              text: `${rentEv.visitorName} paid ${formatMoney(rentEv.amount)} rent on ${rentEv.propertyName} to ${owner?.name ?? 'Owner'}`,
-            });
-          } else {
+          if (ownerCanCollect) {
             lastCashChimeAtRef.current = Date.now();
             playCashChimeSound(mutedRef.current);
-            showBoardNotification({
-              id: `rent-${rentEv.id}`,
-              tone: 'chance',
-              text: `${rentEv.visitorName} stopped on ${rentEv.propertyName} — Collect ${formatMoney(rentEv.amount)} rent!`,
-            });
           }
+          showBoardNotification({
+            id: `rent-${rentEv.id}`,
+            tone: isAI ? 'tax' : 'chance',
+            text: `${rentEv.visitorName} landed on ${rentEv.propertyName} — ${owner?.name ?? 'Owner'} can collect ${formatMoney(rentEv.amount)} rent!`,
+          });
         }, baseWaitMs)
       );
 
-      if (isAI) {
-        timers.push(
-          setTimeout(() => {
-            setActiveRentAlerts((prev) => prev.filter((a) => a.id !== rentEv.id));
-            clearTimersForRent(rentEv.id);
-          }, baseWaitMs + 2400)
-        );
-      } else {
-        const windowMs = rentEv.expiresAt ? Math.max(1500, rentEv.expiresAt - Date.now()) : 16000;
-        const expireAtMs = Math.max(baseWaitMs + 1500, windowMs);
-        const grayAtMs = Math.max(baseWaitMs + 500, expireAtMs - 3000);
+      timers.push(
+        setTimeout(() => {
+          setActiveRentAlerts((prev) =>
+            prev.map((a) => (a.id === rentEv.id ? { ...a, isExpiring: true } : a))
+          );
+        }, grayAtMs)
+      );
 
-        timers.push(
-          setTimeout(() => {
-            setActiveRentAlerts((prev) =>
-              prev.map((a) => (a.id === rentEv.id ? { ...a, isExpiring: true } : a))
-            );
-          }, grayAtMs)
-        );
-
-        timers.push(
-          setTimeout(() => {
-            setActiveRentAlerts((prev) => prev.filter((a) => a.id !== rentEv.id));
-            clearTimersForRent(rentEv.id);
-            void expireRent(rentEv.id);
-          }, expireAtMs)
-        );
-      }
+      timers.push(
+        setTimeout(() => {
+          setActiveRentAlerts((prev) => prev.filter((a) => a.id !== rentEv.id));
+          clearTimersForRent(rentEv.id);
+          void expireRent(rentEv.id);
+        }, expireAtMs)
+      );
 
       rentAlertTimersRef.current[rentEv.id] = timers;
     }
@@ -674,6 +681,7 @@ export function Game() {
     playCashChimeSound(muted);
     const collectorId = targetAlert.ownerId;
     const alertId = targetAlert.id;
+    collectedNotifiedIdsRef.current.add(alertId);
     clearTimersForRent(alertId);
     if (collectorId) {
       setRentPopPlayerId(collectorId);
@@ -810,7 +818,8 @@ export function Game() {
   // Clean up pawn, chance, rent, chat, and board notification timers cleanly on unmount
   useEffect(() => {
     return () => {
-      pawnMoveTimersRef.current.forEach(clearTimeout);
+      Object.values(pawnMoveTimersRef.current).flat().forEach(clearTimeout);
+      pawnMoveTimersRef.current = {};
       chanceTimersRef.current.forEach(clearTimeout);
       Object.values(rentAlertTimersRef.current).flat().forEach(clearTimeout);
       rentAlertTimersRef.current = {};
@@ -820,19 +829,27 @@ export function Game() {
     };
   }, []);
 
-  // Safety guard: never leave Roll Dice locked if it is already the human player's roll phase after movement settles
+  // Safety guard: never leave isPawnMoving or stale animatedPositions blocking a turn transition
   useEffect(() => {
     if (!isPawnMoving) return;
-    const remaining = Math.max(0, moveFinishAtRef.current - Date.now());
+    const remaining = Math.min(1400, Math.max(0, moveFinishAtRef.current - Date.now()));
     const guard = setTimeout(() => {
       setIsPawnMoving(false);
     }, remaining + 80);
     return () => clearTimeout(guard);
   }, [isPawnMoving, gameState?.turn, gameState?.currentPlayerIndex, possibleActions]);
 
-  // Step-by-step marble/pawn movement with hop sound
+  // Step-by-step per-player marble/pawn movement (timers isolated per player so turns never cancel each other)
   useEffect(() => {
     if (!gameState) return;
+
+    const clearPlayerTimers = (pid: string) => {
+      const existing = pawnMoveTimersRef.current[pid];
+      if (existing) {
+        existing.forEach(clearTimeout);
+        delete pawnMoveTimersRef.current[pid];
+      }
+    };
 
     for (const p of gameState.players) {
       const prevPos = prevPosMapRef.current[p.id];
@@ -847,8 +864,8 @@ export function Game() {
       }
 
       if (prevPos !== targetPos) {
-        pawnMoveTimersRef.current.forEach(clearTimeout);
-        pawnMoveTimersRef.current = [];
+        clearPlayerTimers(p.id);
+        const timers: ReturnType<typeof setTimeout>[] = [];
 
         const steps = (targetPos - prevPos + 40) % 40;
         const landedSpace = gameState.board.find((b) => b.boardPosition === targetPos);
@@ -867,7 +884,8 @@ export function Game() {
             tone: 'tax',
             text: `${p.name} was sent directly to JAIL! (Turn ends, no $200 GO salary)`,
           });
-          pawnMoveTimersRef.current.push(setTimeout(() => setIsPawnMoving(false), 260));
+          timers.push(setTimeout(() => setIsPawnMoving(false), 260));
+          pawnMoveTimersRef.current[p.id] = timers;
         } else if (!animationsEnabled || reduceMotion) {
           moveFinishAtRef.current = Date.now();
           setAnimatedPositions((curr) => ({ ...curr, [p.id]: targetPos }));
@@ -895,7 +913,7 @@ export function Game() {
             });
           }
         } else {
-          // Sequence dice spin (~320ms) -> smooth step-by-step pawn travel -> brief settle on landed tile -> show popup
+          // Sequence dice spin (~320ms) -> smooth step-by-step pawn travel -> brief settle on landed tile
           const diceWaitMs = 320;
           const waypoints: number[] = [];
           if (steps <= 12) {
@@ -945,14 +963,37 @@ export function Game() {
                 });
               }
             }, diceWaitMs + idx * stepMs);
-            pawnMoveTimersRef.current.push(t);
+            timers.push(t);
           });
 
-          pawnMoveTimersRef.current.push(setTimeout(() => setIsPawnMoving(false), finishMs));
+          timers.push(
+            setTimeout(() => {
+              delete pawnMoveTimersRef.current[p.id];
+              setIsPawnMoving(false);
+            }, finishMs)
+          );
+          pawnMoveTimersRef.current[p.id] = timers;
         }
       }
     }
   }, [gameState?.players, gameState?.lastTaxPaid]);
+
+  // Whenever a turn advances cleanly, clear lingering isPawnMoving state so human Roll Dice renders immediately
+  useEffect(() => {
+    setIsPawnMoving(false);
+    if (!gameState) return;
+    setAnimatedPositions((curr) => {
+      let changed = false;
+      const next = { ...curr };
+      for (const p of gameState.players) {
+        if (!pawnMoveTimersRef.current[p.id] && next[p.id] !== p.position) {
+          next[p.id] = p.position;
+          changed = true;
+        }
+      }
+      return changed ? next : curr;
+    });
+  }, [gameState?.turn, gameState?.currentPlayerIndex]);
 
   // Reliable Chance & Community Chest draw detector (waits for pawn arrival, works even on movement cards!)
   useEffect(() => {
@@ -1397,6 +1438,7 @@ export function Game() {
   }
 
   const hasPendingPawnMove = gameState.players.some((p) => {
+    if (p.isBankrupt) return false;
     const anim = animatedPositions[p.id];
     return anim !== undefined && anim !== p.position;
   });
@@ -2094,7 +2136,7 @@ export function Game() {
               externalFlippedDeck={flippedDeck}
               onFlippedDeckChange={stableOnFlippedDeckChange}
               animatedPositions={animatedPositions}
-              canRollDice={possibleActions.includes('rollDice') && !blockPopupsForMove}
+              canRollDice={possibleActions.includes('rollDice') && !diceRolling}
               canEndTurn={possibleActions.includes('endTurn') && !blockPopupsForMove}
               canPayBail={possibleActions.includes('payBail') && !blockPopupsForMove}
               bailAmount={gameState.rulesConfig.bailAmount}

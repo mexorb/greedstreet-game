@@ -529,78 +529,36 @@ export class GameEngine {
         const owner = state.players.find((p) => p.id === property.ownerId && !p.isBankrupt);
         if (!owner) return;
 
+        // Unified 16-second COLLECT RENT window for BOTH Human and AI owners:
+        // visitor cash is reserved until the owner clicks COLLECT RENT (or AI dynamically collects/skips),
+        // then visitor is debited and owner is credited atomically.
         const now = Date.now();
-        if (owner.isAI) {
-          // AI owners collect rent immediately and atomically on landing
-          const tx = this.applyFinancialTransfer(state, {
-            from: player.id,
-            to: owner.id,
-            amount: rent,
-            reason: 'rent',
-            description: `Rent on ${property.name}`,
-            propertyId: property.id,
-            allowDebt: true,
-          });
-
-          this.moveEvents.push(
-            tx.debtCreated > 0
-              ? `Landed on ${property.name} — Paid ${formatMoney(tx.actualAmount)} to ${owner.name} (${formatMoney(tx.debtCreated)} debt owed)`
-              : `Landed on ${property.name} — Paid ${formatMoney(tx.actualAmount)} rent to ${owner.name}`
-          );
-
-          const rentRecord = {
-            id: generateUUID(),
-            propertyId: property.id,
-            propertyName: property.name,
-            boardPosition: property.boardPosition,
-            visitorId: player.id,
-            visitorName: player.name,
-            ownerId: property.ownerId,
-            amount: rent,
-            pendingCredit: 0,
-            collected: true,
-            acknowledged: true,
-            expired: false,
-            status: 'collected' as const,
-            timestamp: now,
-          };
-          state.lastRentEvent = rentRecord;
-          if (!state.rentEvents) state.rentEvents = [];
-          state.rentEvents.push({ ...rentRecord });
-          if (state.rentEvents.length > 40) {
-            state.rentEvents.splice(0, state.rentEvents.length - 40);
-          }
-
-          this.autoBankruptIfNoAssets(state, player.id, owner.id);
-        } else {
-          // Human owner: issue a 16-second pending claim; cash transfers atomically when owner clicks COLLECT RENT
-          const rentRecord = {
-            id: generateUUID(),
-            propertyId: property.id,
-            propertyName: property.name,
-            boardPosition: property.boardPosition,
-            visitorId: player.id,
-            visitorName: player.name,
-            ownerId: property.ownerId,
-            amount: rent,
-            pendingCredit: rent,
-            collected: false,
-            acknowledged: false,
-            expired: false,
-            expiresAt: now + 16000,
-            status: 'pending' as const,
-            timestamp: now,
-          };
-          state.lastRentEvent = rentRecord;
-          if (!state.rentEvents) state.rentEvents = [];
-          state.rentEvents.push({ ...rentRecord });
-          if (state.rentEvents.length > 40) {
-            state.rentEvents.splice(0, state.rentEvents.length - 40);
-          }
-          this.moveEvents.push(
-            `Landed on ${property.name} — ${owner.name} can collect ${formatMoney(rent)} rent from ${player.name}`
-          );
+        const rentRecord = {
+          id: generateUUID(),
+          propertyId: property.id,
+          propertyName: property.name,
+          boardPosition: property.boardPosition,
+          visitorId: player.id,
+          visitorName: player.name,
+          ownerId: property.ownerId,
+          amount: rent,
+          pendingCredit: rent,
+          collected: false,
+          acknowledged: false,
+          expired: false,
+          expiresAt: now + 16000,
+          status: 'pending' as const,
+          timestamp: now,
+        };
+        state.lastRentEvent = rentRecord;
+        if (!state.rentEvents) state.rentEvents = [];
+        state.rentEvents.push({ ...rentRecord });
+        if (state.rentEvents.length > 40) {
+          state.rentEvents.splice(0, state.rentEvents.length - 40);
         }
+        this.moveEvents.push(
+          `Landed on ${property.name} — ${owner.name} can collect ${formatMoney(rent)} rent from ${player.name}`
+        );
       }
     } else {
       this.moveEvents.push(`Visited own property ${property.name}`);

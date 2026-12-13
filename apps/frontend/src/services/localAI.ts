@@ -4,6 +4,7 @@ import {
   PlayerAction,
   Property,
   PropertyType,
+  RentEventRecord,
   TradeOffer,
   hasMonopoly,
   type GameState,
@@ -127,6 +128,49 @@ export type AITradeEvaluation =
       reason: string;
       counterOffer: Omit<TradeOffer, 'id' | 'status' | 'createdAt' | 'expiresAt'>;
     };
+
+/** Cash available after subtracting uncollected pending rent owed by this player */
+function getAISpendableCash(state: GameState, aiPlayer: Player): number {
+  const reserved = (state.rentEvents ?? [])
+    .filter((r) => r.visitorId === aiPlayer.id && !r.collected && !r.expired)
+    .reduce((sum, r) => sum + Math.max(0, r.amount), 0);
+  return Math.max(0, aiPlayer.money - reserved);
+}
+
+/**
+ * Dynamic AI decision for whether and how quickly to collect a pending 16s rent popup.
+ */
+export function evaluateAIRentCollection(
+  state: GameState,
+  aiOwner: Player,
+  rentEv: RentEventRecord,
+  speedMult = 1,
+  randomFn: () => number = Math.random
+): { collect: boolean; delayMs: number } {
+  if (aiOwner.isBankrupt || rentEv.collected || rentEv.expired) {
+    return { collect: false, delayMs: 0 };
+  }
+  const difficulty = aiOwner.aiDifficulty ?? 'medium';
+  let attentionProb =
+    difficulty === 'hard' ? 0.96 : difficulty === 'easy' ? 0.74 : 0.88;
+  // Large rents or low cash grab immediate AI attention
+  if (rentEv.amount >= 80 || aiOwner.money < 300) {
+    attentionProb = Math.min(0.99, attentionProb + 0.1);
+  }
+  if (randomFn() > attentionProb) {
+    return { collect: false, delayMs: 0 };
+  }
+
+  const minMs = difficulty === 'hard' ? 1100 : difficulty === 'easy' ? 3200 : 1900;
+  const spreadMs = difficulty === 'hard' ? 1600 : difficulty === 'easy' ? 5200 : 3200;
+  const urgencyFactor = rentEv.amount >= 100 || aiOwner.money < 250 ? 0.7 : 1;
+  const clampedMult = Math.min(1.25, Math.max(0.55, speedMult));
+  const rawDelay = Math.round((minMs + randomFn() * spreadMs) * urgencyFactor * clampedMult);
+  return {
+    collect: true,
+    delayMs: Math.min(12500, Math.max(900, rawDelay)),
+  };
+}
 
 /**
  * Score how much a property is worth to a given player considering set completion & opponent blocking.
@@ -550,6 +594,8 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
     return findBestLiquidationMove(state, aiPlayer, state.rulesConfig.bailAmount);
   }
 
+  const spendable = getAISpendableCash(state, aiPlayer);
+
   // Handle auction / initial buy decision when landing on unowned property
   if (state.phase === GamePhase.AUCTION && state.activeAuction) {
     const property = state.board.find((p) => p.id === state.activeAuction!.propertyId);
@@ -557,7 +603,7 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
       const reserveCash = aiPlayer.aiDifficulty === 'hard' ? 140 : 90;
       // Unpredictably either buy outright (~72% if affordable) OR kick it into an open auction fight!
       const wantsOutright =
-        aiPlayer.money - property.price >= reserveCash && Math.random() > 0.25;
+        spendable - property.price >= reserveCash && Math.random() > 0.25;
       if (wantsOutright) {
         return { type: 'buyProperty', propertyId: property.id };
       }
@@ -611,12 +657,12 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
     }
 
     // 2. Unmortgage mortgaged deeds when flush with cash
-    if (aiPlayer.money > 520) {
+    if (spendable > 520) {
       const mortgaged = state.board.find(
         (prop) =>
           prop.ownerId === aiPlayer.id &&
           prop.isMortgaged &&
-          aiPlayer.money >= Math.ceil(prop.mortgageValue * (1 + state.rulesConfig.mortgageInterestRate)) + 180
+          spendable >= Math.ceil(prop.mortgageValue * (1 + state.rulesConfig.mortgageInterestRate)) + 180
       );
       if (mortgaged) {
         return { type: 'unmortgageProperty', propertyId: mortgaged.id };
@@ -632,7 +678,7 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
         prop.houses >= 5 ||
         !prop.group ||
         !hasMonopoly(state.board, aiPlayer.id, prop.group) ||
-        aiPlayer.money < prop.houseCost + 250
+        spendable < prop.houseCost + 250
       ) {
         return false;
       }
@@ -667,10 +713,6 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
   }
 
   return null;
-}
-
-export function getMoveDescription(action: PlayerAction): string {
-  return action.replace(/([A-Z])/g, ' $1').toLowerCase();
 }
 
 export interface AIChatReply {

@@ -195,11 +195,10 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     asChild,
     ...props
   }, ref) => {
-    const baseStyles = 'btn';
+    const baseStyles = 'btn transition-transform active:scale-[0.98]';
     const variantStyles = `btn-${variant}`;
     const sizeStyles = `btn-${size}`;
     const widthStyles = fullWidth ? 'btn-full' : '';
-    const motionProps = props as React.ComponentProps<typeof motion.button>;
 
     if (asChild && React.isValidElement(children)) {
       return React.cloneElement(children as React.ReactElement<any>, {
@@ -210,23 +209,21 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     }
 
     return (
-      <motion.button
+      <button
         ref={ref}
         className={`${baseStyles} ${variantStyles} ${sizeStyles} ${widthStyles} ${className}`}
         disabled={disabled || loading}
-        whileHover={!disabled && !loading ? { scale: 1.02 } : undefined}
-        whileTap={!disabled && !loading ? { scale: 0.98 } : undefined}
-        {...motionProps}
+        {...props}
       >
         {loading && (
-          <motion.span className="btn-loader">
+          <span className="btn-loader">
             <Loader2 size={16} className="spinning" />
-          </motion.span>
+          </span>
         )}
         {!loading && leftIcon && <span className="btn-icon-left">{leftIcon}</span>}
         <span className="btn-text">{children}</span>
         {!loading && rightIcon && <span className="btn-icon-right">{rightIcon}</span>}
-      </motion.button>
+      </button>
     );
   }
 );

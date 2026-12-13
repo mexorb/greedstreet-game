@@ -11,6 +11,7 @@ import { saveRoomMeta, loadRoomMeta, verifyRoomPassword } from '../services/frie
 import {
   decideAIMove,
   evaluateAIAuctionBid,
+  evaluateAIRentCollection,
   evaluateAITradeOffer,
   findBestLiquidationMove,
 } from '../services/localAI';
@@ -520,7 +521,8 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(nextState.lastRentEvent).toBeDefined();
     expect(nextState.lastRentEvent?.visitorName).toBe('Player 1');
     expect(nextState.lastRentEvent?.amount).toBe(4);
-    expect(nextState.players[1].money).toBe(1504);
+    expect(nextState.lastRentEvent?.collected).toBe(false);
+    expect(nextState.players[1].money).toBe(1500);
 
     render(
       React.createElement(Board, {
@@ -820,7 +822,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const bot = base.players[1];
     const prop = base.board.find((p) => p.boardPosition === 3)!; // Rent $4
 
-    // Case A: Human lands on Bot's property -> Human loses $4, Bot gains $4
+    // Case A: Human lands on Bot's property -> pending 16s COLLECT • BOT alert until Bot collects dynamically
     const botOwnerState = {
       ...base,
       currentPlayerIndex: 0,
@@ -830,14 +832,56 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const rng1 = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3
     const rollHuman = createRollDiceMove(human.id);
     rollHuman.turn = botOwnerState.turn;
-    const afterHumanPays = new GameEngine(botOwnerState).applyMove(rollHuman);
+    const botOwnerEngine = new GameEngine(botOwnerState);
+    const afterHumanLands = botOwnerEngine.applyMove(rollHuman);
     rng1.mockRestore();
 
+    expect(afterHumanLands.players[0].money).toBe(1500);
+    expect(afterHumanLands.players[1].money).toBe(1500);
+    expect(afterHumanLands.lastRentEvent?.collected).toBe(false);
+
+    // Payer perspective while AI decides: COLLECT • BOT / $4
+    const { rerender } = render(
+      React.createElement(Board, {
+        gameState: afterHumanLands,
+        currentPlayer: afterHumanLands.players[0],
+        canCollectRent: false,
+        activeRentAlert: {
+          id: afterHumanLands.lastRentEvent!.id,
+          propertyId: prop.id,
+          boardPosition: 3,
+          visitorName: 'Human',
+          ownerName: 'Bot',
+          ownerIsAI: true,
+          collected: false,
+          amount: 4,
+        },
+      })
+    );
+    expect(screen.getByText('COLLECT • BOT')).toBeInTheDocument();
+
+    // AI evaluates dynamically and triggers COLLECT_RENT -> deducts Human $4, credits Bot $4
+    const aiDecision = evaluateAIRentCollection(
+      afterHumanLands,
+      afterHumanLands.players[1],
+      afterHumanLands.lastRentEvent!,
+      1,
+      () => 0.1
+    );
+    expect(aiDecision.collect).toBe(true);
+    expect(aiDecision.delayMs).toBeGreaterThanOrEqual(900);
+    const afterHumanPays = botOwnerEngine.applyMove({
+      playerId: bot.id,
+      turn: afterHumanLands.turn,
+      phase: afterHumanLands.phase,
+      action: PlayerAction.COLLECT_RENT,
+      data: { rentId: afterHumanLands.lastRentEvent!.id },
+    });
     expect(afterHumanPays.players[0].money).toBe(1496);
     expect(afterHumanPays.players[1].money).toBe(1504);
 
-    // Payer perspective on Board: PAID BOT / -$4
-    const { rerender } = render(
+    // Collected view: PAID BOT / -$4
+    rerender(
       React.createElement(Board, {
         gameState: afterHumanPays,
         currentPlayer: afterHumanPays.players[0],
@@ -848,6 +892,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
           boardPosition: 3,
           visitorName: 'Human',
           ownerName: 'Bot',
+          collected: true,
           amount: 4,
         },
       })
@@ -1187,8 +1232,16 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const rngBroke = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3
     const roll = createRollDiceMove(p1.id);
     roll.turn = brokeState.turn;
-    const afterBroke = new GameEngine(brokeState).applyMove(roll);
+    const brokeEngine = new GameEngine(brokeState);
+    const afterBrokeLand = brokeEngine.applyMove(roll);
     rngBroke.mockRestore();
+    const afterBroke = brokeEngine.applyMove({
+      playerId: p2.id,
+      turn: afterBrokeLand.turn,
+      phase: afterBrokeLand.phase,
+      action: PlayerAction.COLLECT_RENT,
+      data: { rentId: afterBrokeLand.lastRentEvent!.id },
+    });
     expect(afterBroke.players[0].isBankrupt).toBe(true);
     expect(afterBroke.phase).toBe(GamePhase.GAME_OVER);
     expect(afterBroke.winnerId).toBe(p2.id);
@@ -1331,8 +1384,20 @@ describe('Local Browser Monopoly GameStore & Board', () => {
 
     const engine = new GameEngine(debtScenarioState);
     const rng = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0); // 1+1=2 -> lands on 39 ($100 rent!)
-    const afterRent = engine.applyMove(createRollDiceMove(debtor.id));
+    const afterLanding = engine.applyMove(createRollDiceMove(debtor.id));
     rng.mockRestore();
+
+    const pendingRent = (afterLanding.rentEvents ?? []).find((r) => r.status === 'pending');
+    expect(pendingRent?.amount).toBe(100);
+
+    // Creditor collects rent (same 16s prompt flow for AI & human owners) -> triggers debt creation
+    const afterRent = engine.applyMove({
+      playerId: creditor.id,
+      turn: afterLanding.turn,
+      phase: afterLanding.phase,
+      action: PlayerAction.COLLECT_RENT,
+      data: { rentId: pendingRent!.id },
+    });
 
     // Debtor paid all $40 cash (now $0, NEVER negative), Creditor got $40 immediately, $60 tracked in activeDebt
     expect(afterRent.players[0].money).toBe(0);
@@ -1473,6 +1538,40 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(after3.players[0].money).toBe(1500); // NO GO salary!
     expect(after3.doublesCount).toBe(0);
     expect(after3.phase).toBe(GamePhase.TURN_END);
+
+    // 2. When Bot finishes turn back to Human, store unlocks ROLL DICE cleanly without refresh
+    await useGameStore.getState().startLocalGame([
+      { name: 'HumanTurn', isAI: false, color: '#10B981' },
+      { name: 'BotTurn', isAI: true, aiDifficulty: AIDifficulty.MEDIUM, color: '#F59E0B' },
+    ]);
+    const stTurn = useGameStore.getState().gameState!;
+    const botP = stTurn.players[1];
+    const rH = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2);
+    await useGameStore.getState().rollDice();
+    rH.mockRestore();
+    await useGameStore.getState().passAuction(true);
+    await useGameStore.getState().endTurn();
+    expect(useGameStore.getState().gameState?.currentPlayerIndex).toBe(1);
+    const rB = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2);
+    await useGameStore.getState().makeMove({
+      playerId: botP.id,
+      turn: useGameStore.getState().gameState!.turn,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.ROLL_DICE,
+      data: {},
+    });
+    rB.mockRestore();
+    await useGameStore.getState().passAuction(true, botP.id);
+    await useGameStore.getState().makeMove({
+      playerId: botP.id,
+      turn: useGameStore.getState().gameState!.turn,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.END_TURN,
+      data: {},
+    });
+    expect(useGameStore.getState().isMyTurn).toBe(true);
+    expect(useGameStore.getState().diceRolling).toBe(false);
+    expect(useGameStore.getState().possibleActions).toContain('rollDice');
 
     // 2. AI evaluates debt asset-for-cash offer without generating negative/impossible counter cash
     const sunset = base.board.find((p) => p.boardPosition === 1)!;

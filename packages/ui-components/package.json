@@ -7,9 +7,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./board": "./src/board.tsx",
-    "./pieces": "./src/pieces.tsx",
-    "./cards": "./src/cards.tsx",
-    "./dice": "./src/dice.tsx",
     "./ui": "./src/ui.tsx"
   },
   "scripts": {

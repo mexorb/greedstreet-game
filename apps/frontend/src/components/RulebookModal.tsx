@@ -92,7 +92,7 @@ function buildRuleSections(cfg: RulesConfig): RuleSection[] {
         cfg.auctionOnDecline
           ? 'When landing on an unowned property, buy at printed price or decline to open a Live Auction where all active players may bid.'
           : 'Auction on Decline is disabled in this match; declined properties remain unowned.',
-        'Human Rent Collection: When a visitor lands on a human-owned unmortgaged property, a 16-second COLLECT RENT popup appears beside that space; clicking COLLECT RENT deducts from the visitor and credits the owner atomically (while pending rent cash is reserved against spending). AI owners collect automatically on landing.',
+        'Rent Collection Popup (Human & AI): Whenever a player lands on another player’s unmortgaged property, a 16-second COLLECT RENT popup appears beside that space while owed rent cash is reserved. Both Human and AI owners decide dynamically whether to collect it within 16s to transfer the rent.',
         'Streets: Base rent normally; 2× base rent with a complete unbuilt color set; printed house/hotel rent once improved.',
         'Railroads: $25 (1), $50 (2), $100 (3), $200 (4). Utilities: 4× dice total (1) or 10× dice total (both). Chance cards use 2× Railroad and 10× Utility multipliers.',
         'Mortgaged properties collect $0 rent. Owners in Jail still collect rent normally.',

@@ -72,21 +72,14 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
       const afterLand = engine.applyMove(createRollDiceMove(p1.id));
       rng.mockRestore();
 
-      if (pair.ownerAI) {
-        expect(afterLand.players[0].money).toBe(1496);
-        expect(afterLand.players[1].money).toBe(1504);
-        expect(afterLand.lastRentEvent?.collected).toBe(true);
-        expect(afterLand.lastRentEvent?.pendingCredit).toBe(0);
-      } else {
-        // Human owner: pending claim until COLLECT_RENT is clicked
-        expect(afterLand.players[0].money).toBe(1500);
-        expect(afterLand.players[1].money).toBe(1500);
-        expect(afterLand.lastRentEvent?.collected).toBe(false);
-        expect(afterLand.lastRentEvent?.pendingCredit).toBe(4);
-        expect(afterLand.lastRentEvent?.status).toBe('pending');
-      }
+      // Both Human & AI owners receive a 16s pending COLLECT RENT claim without silent cash drain on landing
+      expect(afterLand.players[0].money).toBe(1500);
+      expect(afterLand.players[1].money).toBe(1500);
+      expect(afterLand.lastRentEvent?.collected).toBe(false);
+      expect(afterLand.lastRentEvent?.pendingCredit).toBe(4);
+      expect(afterLand.lastRentEvent?.status).toBe('pending');
 
-      // Click COLLECT_RENT as owner -> human owner now deducts visitor & credits owner; AI stays idempotent
+      // Owner triggers COLLECT_RENT (human click or AI dynamic decision) -> atomically debits visitor & credits owner
       const afterCollect = engine.applyMove({
         playerId: p2.id,
         turn: afterLand.turn,
@@ -150,8 +143,16 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
     });
 
     const rng = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3 -> pos 39
-    const afterRent = debtSetup.applyMove(createRollDiceMove(debtor.id));
+    const afterLand = debtSetup.applyMove(createRollDiceMove(debtor.id));
     rng.mockRestore();
+
+    const afterRent = debtSetup.applyMove({
+      playerId: owner.id,
+      turn: afterLand.turn,
+      phase: afterLand.phase,
+      action: PlayerAction.COLLECT_RENT,
+      data: { rentId: afterLand.lastRentEvent!.id },
+    });
 
     expect(afterRent.players[0].money).toBe(0);
     expect(afterRent.players[1].money).toBe(1520);
