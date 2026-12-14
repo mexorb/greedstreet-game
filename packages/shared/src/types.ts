@@ -305,6 +305,11 @@ export interface GameState {
 export type BoardEdition =
   | 'classic'
   | 'indian'
+  | 'usa'
+  | 'uk'
+  | 'japan'
+  | 'uae'
+  | 'france'
   | 'london'
   | 'tokyo'
   | 'newyork'
@@ -389,7 +394,7 @@ export const DEFAULT_RULES_CONFIG: RulesConfig = {
   tradeRequiresApproval: true,
   bankruptcyOnly: true,
   customRules: [],
-  boardEdition: 'classic',
+  boardEdition: 'indian',
   incomeTaxMode: 'flat',
 };
 

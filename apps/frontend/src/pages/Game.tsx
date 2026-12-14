@@ -338,7 +338,7 @@ export function Game() {
     () => user?.username || localStorage.getItem('greedstreet_player_name') || ''
   );
   const [defaultEdition, setDefaultEdition] = useState<BoardEdition>(
-    () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'classic'
+    () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'indian'
   );
   const [activeEmotes, setActiveEmotes] = useState<Record<string, { emoji: string; ts: number }>>({});
   const [rentPopPlayerId, setRentPopPlayerId] = useState<string | null>(null);
@@ -870,7 +870,7 @@ export function Game() {
     const rawEvents = [
       ...(gameState.rentEvents ?? []),
       ...(gameState.lastRentEvent &&
-      !(gameState.rentEvents ?? []).some((r) => r.id === gameState.lastRentEvent!.id)
+        !(gameState.rentEvents ?? []).some((r) => r.id === gameState.lastRentEvent!.id)
         ? [gameState.lastRentEvent]
         : []),
     ];
@@ -1638,7 +1638,7 @@ export function Game() {
     const senderPlayer = roomCode
       ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID)
       : (!currentPlayer?.isAI ? currentPlayer : gameState.players.find((p) => !p.isAI)) ||
-        currentPlayer;
+      currentPlayer;
     if (!senderPlayer) return;
     const ts = Date.now();
     setActiveEmotes((curr) => ({ ...curr, [senderPlayer.id]: { emoji, ts } }));
@@ -1670,8 +1670,8 @@ export function Game() {
     const senderPlayer = roomCode
       ? latestState?.players.find((p) => p.clientId === TAB_CLIENT_ID)
       : latestState?.players.find((p) => p.clientId === TAB_CLIENT_ID) ??
-        latestState?.players.find((p) => !p.isAI) ??
-        activeCurr;
+      latestState?.players.find((p) => !p.isAI) ??
+      activeCurr;
     if (!senderPlayer) return;
     const ts = Date.now();
     playChatMessageSound(mutedRef.current);
@@ -2167,55 +2167,55 @@ export function Game() {
               roomTransportStatus === 'reconnecting' ||
               roomTransportStatus === 'recovering' ||
               roomTransportStatus === 'room_ended'))) && (
-          <div className="mb-2 px-3.5 py-2 rounded-2xl bg-slate-950/85 border border-sky-400/50 text-xs flex flex-wrap items-center justify-between gap-2 shadow-lg">
-            <div className="flex flex-wrap items-center gap-2">
-              {isSpectator && (
-                <span className="px-2.5 py-0.5 rounded-full bg-sky-400 text-slate-950 font-black uppercase text-[10px]">
-                  SPECTATOR MODE (READ-ONLY)
-                </span>
-              )}
-              {!isOnline && roomCode && (
-                <span className="text-amber-200 font-bold">
-                  Offline — multiplayer room actions paused until network reconnects. Local solo vs AI remains playable.
-                </span>
-              )}
-              {isOnline && roomCode && (roomTransportStatus === 'host_offline' || roomTransportStatus === 'room_ended') && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-rose-200 font-bold">
-                    {roomTransportStatus === 'room_ended'
-                      ? 'Room Ended — Host closed this multiplayer session.'
-                      : 'Host Disconnected — Mutating actions are locked to prevent split-brain conflicts.'}
+            <div className="mb-2 px-3.5 py-2 rounded-2xl bg-slate-950/85 border border-sky-400/50 text-xs flex flex-wrap items-center justify-between gap-2 shadow-lg">
+              <div className="flex flex-wrap items-center gap-2">
+                {isSpectator && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-sky-400 text-slate-950 font-black uppercase text-[10px]">
+                    SPECTATOR MODE (READ-ONLY)
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveRoomCode(null);
-                      setRoomTransportStatus('local');
-                      navigate(`/game/${gameState.id}`, { replace: true });
-                    }}
-                    className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-[10px]"
-                  >
-                    Continue Offline Solo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/play')}
-                    className="px-2.5 py-0.5 rounded-full bg-white/15 text-white font-bold text-[10px]"
-                  >
-                    Back to Lobby
-                  </button>
-                </div>
-              )}
-              {isOnline && roomCode && (roomTransportStatus === 'reconnecting' || roomTransportStatus === 'recovering') && (
-                <span className="text-amber-200 font-bold">
-                  {roomTransportStatus === 'recovering'
-                    ? 'Recovering — Syncing verified game state with host...'
-                    : 'Reconnecting to P2P room relay...'}
-                </span>
-              )}
+                )}
+                {!isOnline && roomCode && (
+                  <span className="text-amber-200 font-bold">
+                    Offline — multiplayer room actions paused until network reconnects. Local solo vs AI remains playable.
+                  </span>
+                )}
+                {isOnline && roomCode && (roomTransportStatus === 'host_offline' || roomTransportStatus === 'room_ended') && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-rose-200 font-bold">
+                      {roomTransportStatus === 'room_ended'
+                        ? 'Room Ended — Host closed this multiplayer session.'
+                        : 'Host Disconnected — Mutating actions are locked to prevent split-brain conflicts.'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveRoomCode(null);
+                        setRoomTransportStatus('local');
+                        navigate(`/game/${gameState.id}`, { replace: true });
+                      }}
+                      className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-[10px]"
+                    >
+                      Continue Offline Solo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/play')}
+                      className="px-2.5 py-0.5 rounded-full bg-white/15 text-white font-bold text-[10px]"
+                    >
+                      Back to Lobby
+                    </button>
+                  </div>
+                )}
+                {isOnline && roomCode && (roomTransportStatus === 'reconnecting' || roomTransportStatus === 'recovering') && (
+                  <span className="text-amber-200 font-bold">
+                    {roomTransportStatus === 'recovering'
+                      ? 'Recovering — Syncing verified game state with host...'
+                      : 'Reconnecting to P2P room relay...'}
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
         {gameState.phase === 'gameOver' && (
           <div className="mb-2 p-4 bg-slate-950/90 border-2 border-amber-300 rounded-2xl flex flex-wrap items-center justify-between gap-4 shadow-xl gs-modal-pop-in">
             <div className="flex items-center gap-3">
@@ -2552,14 +2552,14 @@ export function Game() {
                     !possibleActions.includes('rollDice') &&
                     Boolean(
                       currentSpace &&
-                        gameState.declinedPropertyIdThisTurn !== currentSpace.id &&
-                        !currentSpace.ownerId &&
-                        (currentSpace.type === 'street' ||
-                          currentSpace.type === 'railroad' ||
-                          currentSpace.type === 'utility') &&
-                        (Boolean(activeAuction) ||
-                          Boolean(gameState.activeAuction) ||
-                          possibleActions.includes('buyProperty'))
+                      gameState.declinedPropertyIdThisTurn !== currentSpace.id &&
+                      !currentSpace.ownerId &&
+                      (currentSpace.type === 'street' ||
+                        currentSpace.type === 'railroad' ||
+                        currentSpace.type === 'utility') &&
+                      (Boolean(activeAuction) ||
+                        Boolean(gameState.activeAuction) ||
+                        possibleActions.includes('buyProperty'))
                     )))
               }
               inspectPropertyLabel={auctionOpenBidding && (activeAuction || gameState.activeAuction) ? 'LIVE AUCTION' : 'BUY / PASS'}
@@ -2569,68 +2569,68 @@ export function Game() {
               onDismissNotification={dismissBoardNotification}
               debtResolutionOverlay={
                 gameState.activeDebt &&
-                gameState.activeDebt.status === 'active' &&
-                gameState.activeDebt.remainingAmount > 0 &&
-                gameState.phase !== 'gameOver'
+                  gameState.activeDebt.status === 'active' &&
+                  gameState.activeDebt.remainingAmount > 0 &&
+                  gameState.phase !== 'gameOver'
                   ? (() => {
-                      const debt = gameState.activeDebt;
-                      const debtor = gameState.players.find((p) => p.id === debt.debtorId);
-                      const creditor = debt.creditorId
-                        ? gameState.players.find((p) => p.id === debt.creditorId)
-                        : null;
-                      const canResolve =
-                        Boolean(debtor && !debtor.isAI) &&
-                        (!roomCode || !debtor?.clientId || debtor.clientId === TAB_CLIENT_ID);
-                      return (
-                        <div className="w-full rounded-2xl bg-rose-950/95 border-2 border-rose-400/85 px-2.5 sm:px-3 py-1.5 sm:py-2 shadow-2xl text-[10px] sm:text-xs text-rose-50 flex flex-col items-center gap-1.5 text-center backdrop-blur-sm">
-                          <div className="leading-tight">
-                            <p className="font-['Fredoka',sans-serif] font-bold text-rose-200 uppercase tracking-wide">
-                              Debt Resolution: {debtor?.name ?? 'Player'} owes{' '}
-                              <span className="text-amber-300">{formatMoney(debt.remainingAmount)}</span> to{' '}
-                              {creditor?.name ?? (debt.toFreeParking ? 'Free Parking' : 'Bank')}
-                            </p>
-                            <p className="text-[9px] sm:text-[10px] text-rose-100/85">
-                              Paid {formatMoney(debt.paidAmount)} / {formatMoney(debt.originalAmount)} • Cash{' '}
-                              {formatMoney(debtor?.money ?? 0)}
-                            </p>
-                          </div>
-                          {canResolve && (
-                            <div className="flex flex-wrap items-center justify-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setShowBuildModal(true)}
-                                className="px-2.5 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[10px] shadow"
-                              >
-                                Sell / Mortgage
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const firstOpp = gameState.players.find(
-                                    (p) => p.id !== debtor?.id && !p.isBankrupt
-                                  );
-                                  if (firstOpp) setTradeTargetId(firstOpp.id);
-                                  setOfferCash('0');
-                                  setTradeModalTab('propose');
-                                  setShowProposeTrade(true);
-                                }}
-                                className="px-2.5 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-[10px] shadow"
-                              >
-                                Trade for Cash
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isMovePending}
-                                onClick={() => declareBankruptcy(debt.debtorId)}
-                                className="px-2.5 py-1 rounded-full bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-extrabold text-[10px] shadow"
-                              >
-                                Bankrupt
-                              </button>
-                            </div>
-                          )}
+                    const debt = gameState.activeDebt;
+                    const debtor = gameState.players.find((p) => p.id === debt.debtorId);
+                    const creditor = debt.creditorId
+                      ? gameState.players.find((p) => p.id === debt.creditorId)
+                      : null;
+                    const canResolve =
+                      Boolean(debtor && !debtor.isAI) &&
+                      (!roomCode || !debtor?.clientId || debtor.clientId === TAB_CLIENT_ID);
+                    return (
+                      <div className="w-full rounded-2xl bg-rose-950/95 border-2 border-rose-400/85 px-2.5 sm:px-3 py-1.5 sm:py-2 shadow-2xl text-[10px] sm:text-xs text-rose-50 flex flex-col items-center gap-1.5 text-center backdrop-blur-sm">
+                        <div className="leading-tight">
+                          <p className="font-['Fredoka',sans-serif] font-bold text-rose-200 uppercase tracking-wide">
+                            Debt Resolution: {debtor?.name ?? 'Player'} owes{' '}
+                            <span className="text-amber-300">{formatMoney(debt.remainingAmount)}</span> to{' '}
+                            {creditor?.name ?? (debt.toFreeParking ? 'Free Parking' : 'Bank')}
+                          </p>
+                          <p className="text-[9px] sm:text-[10px] text-rose-100/85">
+                            Paid {formatMoney(debt.paidAmount)} / {formatMoney(debt.originalAmount)} • Cash{' '}
+                            {formatMoney(debtor?.money ?? 0)}
+                          </p>
                         </div>
-                      );
-                    })()
+                        {canResolve && (
+                          <div className="flex flex-wrap items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setShowBuildModal(true)}
+                              className="px-2.5 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-[10px] shadow"
+                            >
+                              Sell / Mortgage
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const firstOpp = gameState.players.find(
+                                  (p) => p.id !== debtor?.id && !p.isBankrupt
+                                );
+                                if (firstOpp) setTradeTargetId(firstOpp.id);
+                                setOfferCash('0');
+                                setTradeModalTab('propose');
+                                setShowProposeTrade(true);
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-[10px] shadow"
+                            >
+                              Trade for Cash
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isMovePending}
+                              onClick={() => declareBankruptcy(debt.debtorId)}
+                              className="px-2.5 py-1 rounded-full bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-extrabold text-[10px] shadow"
+                            >
+                              Bankrupt
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()
                   : null
               }
               activeRentAlerts={activeRentAlerts}
@@ -3862,9 +3862,9 @@ export function Game() {
                     setPrefPlayerName(nextVal);
                     localStorage.setItem('greedstreet_player_name', nextVal);
                     if (isGuest && nextVal.trim()) {
-                      void updateProfile({ username: nextVal.trim() }).catch(() => {});
+                      void updateProfile({ username: nextVal.trim() }).catch(() => { });
                     } else if (!user && nextVal.trim()) {
-                      void guestLogin(nextVal.trim()).catch(() => {});
+                      void guestLogin(nextVal.trim()).catch(() => { });
                     }
                   }}
                   placeholder={pickFunnyPlayerName()}
@@ -3875,22 +3875,35 @@ export function Game() {
                 <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
                   Favorite World Edition
                 </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {WORLD_EDITIONS.map((ed) => (
-                    <button
-                      key={ed.id}
-                      type="button"
-                      onClick={() => {
-                        setDefaultEdition(ed.id);
-                        localStorage.setItem('greedstreet_edition', ed.id);
-                      }}
-                      className={`px-2.5 py-1 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${defaultEdition === ed.id
-                        ? 'bg-sky-500 border-white text-white shadow'
-                        : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
-                        }`}
-                    >
-                      {ed.flag} {ed.label}
-                    </button>
+                <div className="space-y-1.5">
+                  {(
+                    [
+                      { key: 'country', label: 'Countries' },
+                      { key: 'city', label: 'Cities' },
+                      { key: 'classic', label: 'Classic' },
+                    ] as const
+                  ).map((group) => (
+                    <div key={group.key} className="flex flex-wrap items-center gap-1">
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 w-14 shrink-0">
+                        {group.label}
+                      </span>
+                      {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
+                        <button
+                          key={ed.id}
+                          type="button"
+                          onClick={() => {
+                            setDefaultEdition(ed.id);
+                            localStorage.setItem('greedstreet_edition', ed.id);
+                          }}
+                          className={`px-2 py-0.5 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${defaultEdition === ed.id
+                            ? 'bg-sky-500 border-white text-white shadow'
+                            : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
+                            }`}
+                        >
+                          {ed.flag} {ed.label}
+                        </button>
+                      ))}
+                    </div>
                   ))}
                 </div>
               </div>
@@ -3988,7 +4001,7 @@ export function Game() {
                   setReduceMotion(false);
                   setAutoFlipCards(true);
                   setAutoEndTurn(false);
-                  setDefaultEdition('classic');
+                  setDefaultEdition('indian');
                   setPrefPlayerName('');
                   localStorage.removeItem('greedstreet_muted');
                   localStorage.removeItem('greedstreet_ai_speed');

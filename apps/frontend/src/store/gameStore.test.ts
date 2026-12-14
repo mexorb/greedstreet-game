@@ -95,10 +95,13 @@ describe('Local Browser Monopoly GameStore & Board', () => {
   });
 
   it('renders the GREEDSTREET 40-space Board and flips Community Chest / Chance cards', async () => {
-    await useGameStore.getState().startLocalGame([
-      { name: 'Player 1', isAI: false },
-      { name: 'Bot', isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
-    ]);
+    await useGameStore.getState().startLocalGame(
+      [
+        { name: 'Player 1', isAI: false },
+        { name: 'Bot', isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
+      ],
+      { boardEdition: 'classic' }
+    );
     const state = useGameStore.getState().gameState!;
     const currentPlayer = state.players[0];
 
@@ -135,10 +138,13 @@ describe('Local Browser Monopoly GameStore & Board', () => {
   });
 
   it('renders the TITLE DEED: GREEDSTREET card with rent tiers and BUY/MORTGAGE buttons', async () => {
-    await useGameStore.getState().startLocalGame([
-      { name: 'Player 1', isAI: false },
-      { name: 'Mr. Bot', isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
-    ]);
+    await useGameStore.getState().startLocalGame(
+      [
+        { name: 'Player 1', isAI: false },
+        { name: 'Mr. Bot', isAI: true, aiDifficulty: AIDifficulty.MEDIUM },
+      ],
+      { boardEdition: 'classic' }
+    );
     const state = useGameStore.getState().gameState!;
     const currentPlayer = state.players[0];
     const greedStreetProp = state.board.find((p) => p.boardPosition === 39)!;

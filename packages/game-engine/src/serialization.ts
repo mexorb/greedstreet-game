@@ -75,6 +75,11 @@ export interface SerializedRulesConfig {
   maxTurns?: number;
   timeLimitMinutes?: number;
   wealthThreshold?: number;
+  boardEdition?: RulesConfig['boardEdition'];
+  freeParkingJackpotAmount?: number;
+  incomeTaxMode?: 'flat' | 'classic10Percent';
+  doublesRollAgain?: boolean;
+  chanceChestBonusRoll?: boolean;
   customRules: SerializedCustomRule[];
 }
 
@@ -91,6 +96,7 @@ export interface SerializedProperty {
   id: string;
   pos: number; // boardPosition
   name: string;
+  landmark?: string;
   type: number; // PropertyType enum index
   group: number | null; // PropertyGroup enum index
   price: number;
@@ -296,6 +302,11 @@ function serializeRulesConfig(config: RulesConfig): SerializedRulesConfig {
     maxTurns: config.maxTurns,
     timeLimitMinutes: config.timeLimitMinutes,
     wealthThreshold: config.wealthThreshold,
+    boardEdition: config.boardEdition,
+    freeParkingJackpotAmount: config.freeParkingJackpotAmount,
+    incomeTaxMode: config.incomeTaxMode,
+    doublesRollAgain: config.doublesRollAgain,
+    chanceChestBonusRoll: config.chanceChestBonusRoll,
     customRules: config.customRules.map(serializeCustomRule),
   };
 }
@@ -325,6 +336,11 @@ function deserializeRulesConfig(data: SerializedRulesConfig): RulesConfig {
     maxTurns: data.maxTurns,
     timeLimitMinutes: data.timeLimitMinutes,
     wealthThreshold: data.wealthThreshold,
+    boardEdition: data.boardEdition,
+    freeParkingJackpotAmount: data.freeParkingJackpotAmount,
+    incomeTaxMode: data.incomeTaxMode,
+    doublesRollAgain: data.doublesRollAgain,
+    chanceChestBonusRoll: data.chanceChestBonusRoll,
     customRules: data.customRules.map(deserializeCustomRule),
   };
 }
@@ -356,6 +372,7 @@ function serializeProperty(prop: Property): SerializedProperty {
     id: prop.id,
     pos: prop.boardPosition,
     name: prop.name,
+    landmark: prop.landmark,
     type: Object.values(PropertyType).indexOf(prop.type),
     group: prop.group ? Object.values(PropertyGroup).indexOf(prop.group) : null,
     price: prop.price,
@@ -373,6 +390,7 @@ function deserializeProperty(data: SerializedProperty): Property {
     id: data.id,
     boardPosition: data.pos,
     name: data.name,
+    landmark: data.landmark,
     type: Object.values(PropertyType)[data.type],
     group: data.group !== null ? Object.values(PropertyGroup)[data.group] : null,
     price: data.price,

@@ -277,9 +277,9 @@ function getPossibleActions(state: GameState, player: Player): string[] {
   const actions: string[] = [];
   const inDebt = Boolean(
     state.activeDebt &&
-      state.activeDebt.debtorId === player.id &&
-      state.activeDebt.status === 'active' &&
-      state.activeDebt.remainingAmount > 0
+    state.activeDebt.debtorId === player.id &&
+    state.activeDebt.status === 'active' &&
+    state.activeDebt.remainingAmount > 0
   );
 
   switch (state.phase) {
@@ -384,18 +384,18 @@ export const useGameStore = create<GameStore>((set, get) => {
       Boolean(state.spectators?.some((s) => s.clientId === TAB_CLIENT_ID)) ||
       Boolean(
         activeRoomCode &&
-          hasActiveRoomTransport(activeRoomCode) &&
-          seatedWithClientIds &&
-          !localPlayerMatch
+        hasActiveRoomTransport(activeRoomCode) &&
+        seatedWithClientIds &&
+        !localPlayerMatch
       );
     const viewerRole: 'player' | 'spectator' = isExplicitSpectator ? 'spectator' : 'player';
 
     const isHumanTurn = Boolean(
       !isExplicitSpectator &&
-        activePlayer &&
-        !activePlayer.isAI &&
-        state.phase !== GamePhase.GAME_OVER &&
-        (!activeRoomCode || !activePlayer.clientId || activePlayer.clientId === TAB_CLIENT_ID)
+      activePlayer &&
+      !activePlayer.isAI &&
+      state.phase !== GamePhase.GAME_OVER &&
+      (!activeRoomCode || !activePlayer.clientId || activePlayer.clientId === TAB_CLIENT_ID)
     );
     const inAuction = state.phase === GamePhase.AUCTION && Boolean(state.activeAuction);
     const prevAuctionId = get().activeAuction?.id ?? get().gameState?.activeAuction?.id;
@@ -403,11 +403,11 @@ export const useGameStore = create<GameStore>((set, get) => {
     const enginePassed = state.activeAuction?.passedPlayerIds ?? [];
     const mergedPassed = inAuction
       ? Array.from(
-          new Set([
-            ...enginePassed,
-            ...(isSameAuction ? get().auctionPassedPlayerIds : []),
-          ])
-        )
+        new Set([
+          ...enginePassed,
+          ...(isSameAuction ? get().auctionPassedPlayerIds : []),
+        ])
+      )
       : [];
     const auctionProp = inAuction
       ? state.board.find((p) => p.id === state.activeAuction!.propertyId)
@@ -416,10 +416,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       Boolean(inAuction && auctionProp && activePlayer && activePlayer.money < auctionProp.price);
     const openBidding = Boolean(
       inAuction &&
-        (state.activeAuction?.isOpenBidding ||
-          (state.activeAuction?.currentBid ?? 0) > 0 ||
-          (isSameAuction && get().auctionOpenBidding) ||
-          cannotAffordOutright)
+      (state.activeAuction?.isOpenBidding ||
+        (state.activeAuction?.currentBid ?? 0) > 0 ||
+        (isSameAuction && get().auctionOpenBidding) ||
+        cannotAffordOutright)
     );
 
     const auctionKey =
@@ -460,10 +460,10 @@ export const useGameStore = create<GameStore>((set, get) => {
     const derivedTransport = getRoomTransportStatus(activeRoomCode);
     const preservedTransport =
       activeRoomCode &&
-      (curTransport === 'host_offline' ||
-        curTransport === 'recovering' ||
-        curTransport === 'room_ended') &&
-      derivedTransport === 'connected'
+        (curTransport === 'host_offline' ||
+          curTransport === 'recovering' ||
+          curTransport === 'room_ended') &&
+        derivedTransport === 'connected'
         ? curTransport
         : derivedTransport;
 
@@ -497,7 +497,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     // Debounce IndexedDB writes so rapid multiplayer/auction actions stay fluid
     if (saveOfflineTimer) clearTimeout(saveOfflineTimer);
     saveOfflineTimer = setTimeout(() => {
-      saveGameOffline(state.id, state).catch(() => {});
+      saveGameOffline(state.id, state).catch(() => { });
     }, 650);
 
     // Host-only state broadcast in room mode
@@ -528,7 +528,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     const candidates = [
       ...(state.rentEvents ?? []),
       ...(state.lastRentEvent &&
-      !(state.rentEvents ?? []).some((r) => r.id === state.lastRentEvent!.id)
+        !(state.rentEvents ?? []).some((r) => r.id === state.lastRentEvent!.id)
         ? [state.lastRentEvent]
         : []),
     ];
@@ -819,16 +819,16 @@ export const useGameStore = create<GameStore>((set, get) => {
         Boolean(state.spectators?.some((s) => s.clientId === TAB_CLIENT_ID)) ||
         Boolean(
           code &&
-            hasActiveRoomTransport(code) &&
-            seatedWithClientIds &&
-            !localPlayerMatch
+          hasActiveRoomTransport(code) &&
+          seatedWithClientIds &&
+          !localPlayerMatch
         );
       const isHumanTurn = Boolean(
         !isExplicitSpectator &&
-          activePlayer &&
-          !activePlayer.isAI &&
-          state.phase !== GamePhase.GAME_OVER &&
-          (!code || !activePlayer.clientId || activePlayer.clientId === TAB_CLIENT_ID)
+        activePlayer &&
+        !activePlayer.isAI &&
+        state.phase !== GamePhase.GAME_OVER &&
+        (!code || !activePlayer.clientId || activePlayer.clientId === TAB_CLIENT_ID)
       );
       set({
         activeRoomCode: code,
@@ -915,11 +915,11 @@ export const useGameStore = create<GameStore>((set, get) => {
         players: state.players.map((p) =>
           p.id === playerId
             ? {
-                ...p,
-                avatarVersion,
-                avatarUrl: isCleared ? null : avatarUrl || null,
-                avatarCleared: isCleared,
-              }
+              ...p,
+              avatarVersion,
+              avatarUrl: isCleared ? null : avatarUrl || null,
+              avatarCleared: isCleared,
+            }
             : p
         ),
       };
@@ -985,12 +985,12 @@ export const useGameStore = create<GameStore>((set, get) => {
         players: state.players.map((p) =>
           p.id === playerId
             ? {
-                ...p,
-                name: cleanName,
-                avatarVersion: nextVersion,
-                avatarUrl: nextAvatarUrl,
-                avatarCleared: hasAvatarMutation ? isCleared : p.avatarCleared,
-              }
+              ...p,
+              name: cleanName,
+              avatarVersion: nextVersion,
+              avatarUrl: nextAvatarUrl,
+              avatarCleared: hasAvatarMutation ? isCleared : p.avatarCleared,
+            }
             : p
         ),
       };
@@ -1054,9 +1054,9 @@ export const useGameStore = create<GameStore>((set, get) => {
             (remoteState.moveLog?.length ?? 0) <= (localState.moveLog?.length ?? 0) &&
             (remoteState.activeAuction?.currentBid ?? 0) <= (localState.activeAuction?.currentBid ?? 0) &&
             Boolean(remoteState.activeAuction?.isOpenBidding) ===
-              Boolean(localState.activeAuction?.isOpenBidding) &&
+            Boolean(localState.activeAuction?.isOpenBidding) &&
             (remoteState.activeAuction?.passedPlayerIds?.length ?? 0) <=
-              (localState.activeAuction?.passedPlayerIds?.length ?? 0) &&
+            (localState.activeAuction?.passedPlayerIds?.length ?? 0) &&
             Boolean(remoteState.activeAuction) === Boolean(localState.activeAuction) &&
             Boolean(remoteState.activeTrade) === Boolean(localState.activeTrade)
           ) {
@@ -1143,7 +1143,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         aiTradeStatusMsg: null,
       });
       syncFromEngine(engine);
-      void saveGameOffline(gameId, engine.getState() as GameState).catch(() => {});
+      void saveGameOffline(gameId, engine.getState() as GameState).catch(() => { });
       return gameId;
     },
 
@@ -1354,8 +1354,8 @@ export const useGameStore = create<GameStore>((set, get) => {
             }
             const hasDebt = Boolean(
               state.activeDebt?.debtorId === actor.id &&
-                state.activeDebt.status === 'active' &&
-                state.activeDebt.remainingAmount > 0
+              state.activeDebt.status === 'active' &&
+              state.activeDebt.remainingAmount > 0
             );
             const fallbackAction = hasDebt
               ? PlayerAction.DECLARE_BANKRUPTCY
@@ -1484,9 +1484,9 @@ export const useGameStore = create<GameStore>((set, get) => {
         state.phase === GamePhase.PLAYING &&
         Boolean(
           landedProp &&
-            landedProp.ownerId === null &&
-            landedProp.price > 0 &&
-            state.declinedPropertyIdThisTurn !== landedProp.id
+          landedProp.ownerId === null &&
+          landedProp.price > 0 &&
+          state.declinedPropertyIdThisTurn !== landedProp.id
         );
       if (state.phase !== GamePhase.AUCTION && !canStartFromPlaying) {
         return { status: 'rejected', error: 'Property not eligible for auction.', reasonCode: 'INVALID_AUCTION' };
@@ -1688,8 +1688,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       const actorId =
         responderId ||
         (localSeatId &&
-        targetTrade &&
-        (localSeatId === targetTrade.toPlayerId || localSeatId === targetTrade.fromPlayerId)
+          targetTrade &&
+          (localSeatId === targetTrade.toPlayerId || localSeatId === targetTrade.fromPlayerId)
           ? localSeatId
           : undefined) ||
         targetTrade?.toPlayerId ||

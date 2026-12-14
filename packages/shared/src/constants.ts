@@ -351,21 +351,42 @@ export enum PluginType {
 }
 
 export interface WorldEditionMeta {
-  id: 'classic' | 'indian' | 'london' | 'tokyo' | 'newyork' | 'dubai' | 'paris';
+  id:
+    | 'classic'
+    | 'indian'
+    | 'usa'
+    | 'uk'
+    | 'japan'
+    | 'uae'
+    | 'france'
+    | 'london'
+    | 'tokyo'
+    | 'newyork'
+    | 'dubai'
+    | 'paris';
   label: string;
   flag: string;
   subtitle: string;
   centerTitle: string;
+  category: 'country' | 'city' | 'classic';
 }
 
 export const WORLD_EDITIONS: WorldEditionMeta[] = [
-  { id: 'classic', label: 'Classic', flag: '🌎', subtitle: 'GreedStreet', centerTitle: 'GREEDSTREET' },
-  { id: 'indian', label: 'India', flag: '🇮🇳', subtitle: 'Vyapar Bharat', centerTitle: 'VYAPAR INDIA' },
-  { id: 'london', label: 'London', flag: '🇬🇧', subtitle: 'Mayfair & Tube', centerTitle: 'LONDON' },
-  { id: 'tokyo', label: 'Tokyo', flag: '🇯🇵', subtitle: 'Shibuya & Ginza', centerTitle: 'TOKYO' },
-  { id: 'newyork', label: 'New York', flag: '🇺🇸', subtitle: 'Manhattan & SoHo', centerTitle: 'NEW YORK' },
-  { id: 'dubai', label: 'Dubai', flag: '🇦🇪', subtitle: 'Palm & Burj', centerTitle: 'DUBAI' },
-  { id: 'paris', label: 'Paris', flag: '🇫🇷', subtitle: 'Champs-Élysées', centerTitle: 'PARIS' },
+  // Country Editions (India is default for new matches)
+  { id: 'indian', label: 'India', flag: '🇮🇳', subtitle: 'Vyapar Bharat', centerTitle: 'VYAPAR INDIA', category: 'country' },
+  { id: 'usa', label: 'USA', flag: '🇺🇸', subtitle: 'Coast to Coast', centerTitle: 'USA', category: 'country' },
+  { id: 'uk', label: 'United Kingdom', flag: '🇬🇧', subtitle: 'Britain Tour', centerTitle: 'UNITED KINGDOM', category: 'country' },
+  { id: 'japan', label: 'Japan', flag: '🇯🇵', subtitle: 'Nippon Tour', centerTitle: 'JAPAN', category: 'country' },
+  { id: 'uae', label: 'UAE', flag: '🇦🇪', subtitle: 'Seven Emirates', centerTitle: 'UAE', category: 'country' },
+  { id: 'france', label: 'France', flag: '🇫🇷', subtitle: 'Hexagone Tour', centerTitle: 'FRANCE', category: 'country' },
+  // City Editions (preserved unchanged)
+  { id: 'london', label: 'London', flag: '🇬🇧', subtitle: 'Mayfair & Tube', centerTitle: 'LONDON', category: 'city' },
+  { id: 'tokyo', label: 'Tokyo', flag: '🇯🇵', subtitle: 'Shibuya & Ginza', centerTitle: 'TOKYO', category: 'city' },
+  { id: 'newyork', label: 'New York', flag: '🇺🇸', subtitle: 'Manhattan & SoHo', centerTitle: 'NEW YORK', category: 'city' },
+  { id: 'dubai', label: 'Dubai', flag: '🇦🇪', subtitle: 'Palm & Burj', centerTitle: 'DUBAI', category: 'city' },
+  { id: 'paris', label: 'Paris', flag: '🇫🇷', subtitle: 'Champs-Élysées', centerTitle: 'PARIS', category: 'city' },
+  // Classic Original
+  { id: 'classic', label: 'Classic', flag: '🌎', subtitle: 'GreedStreet', centerTitle: 'GREEDSTREET', category: 'classic' },
 ];
 
 function createEditionBoard(
@@ -532,12 +553,189 @@ export const PARIS_BOARD = createEditionBoard({
   39: { name: 'TOUR EIFFEL' },
 });
 
+export const USA_BOARD = createEditionBoard({
+  1: { name: 'BOSTON', landmark: 'Freedom Trail' },
+  3: { name: 'PHILADELPHIA', landmark: 'Liberty Bell' },
+  5: { name: 'UNION PACIFIC', landmark: 'US Rail' },
+  6: { name: 'PORTLAND', landmark: 'St. Johns Bridge' },
+  8: { name: 'DENVER', landmark: 'Red Rocks' },
+  9: { name: 'SEATTLE', landmark: 'Space Needle' },
+  11: { name: 'AUSTIN', landmark: 'Texas Capitol' },
+  12: { name: 'US POWER GRID', landmark: 'Electric Co.' },
+  13: { name: 'NASHVILLE', landmark: 'Centennial Dome' },
+  14: { name: 'NEW ORLEANS', landmark: 'French Quarter' },
+  15: { name: 'AMTRAK NORTHEAST', landmark: 'US Rail' },
+  16: { name: 'MIAMI', landmark: 'Ocean Drive' },
+  18: { name: 'HONOLULU', landmark: 'Diamond Head' },
+  19: { name: 'SAN DIEGO', landmark: 'Coronado Hotel' },
+  21: { name: 'CHICAGO', landmark: 'Cloud Gate' },
+  23: { name: 'LOS ANGELES', landmark: 'Hollywood Sign' },
+  24: { name: 'LAS VEGAS', landmark: 'Welcome Strip' },
+  25: { name: 'GRAND CENTRAL', landmark: 'US Rail' },
+  26: { name: 'ST. LOUIS', landmark: 'Gateway Arch' },
+  27: { name: 'WASHINGTON D.C.', landmark: 'Lincoln Memorial' },
+  28: { name: 'HOOVER WATER', landmark: 'Water Works' },
+  29: { name: 'SAN FRANCISCO', landmark: 'Golden Gate Bridge' },
+  31: { name: 'SAN ANTONIO', landmark: 'The Alamo' },
+  32: { name: 'CHARLESTON', landmark: 'Rainbow Row' },
+  34: { name: 'KEYSTONE', landmark: 'Mount Rushmore' },
+  35: { name: 'BURLINGTON RAIL', landmark: 'US Rail' },
+  37: { name: 'BEVERLY HILLS', landmark: 'Rodeo Palm Blvd' },
+  39: { name: 'NEW YORK CITY', landmark: 'Statue of Liberty' },
+});
+
+export const UK_BOARD = createEditionBoard({
+  1: { name: 'BELFAST', landmark: 'Titanic Quarter' },
+  3: { name: 'CARDIFF', landmark: 'Cardiff Castle' },
+  5: { name: 'CALEDONIAN RAIL', landmark: 'British Rail' },
+  6: { name: 'YORK', landmark: 'York Minster' },
+  8: { name: 'CANTERBURY', landmark: 'Canterbury Cathedral' },
+  9: { name: 'CONWY', landmark: 'Conwy Castle' },
+  11: { name: 'LIVERPOOL', landmark: 'Royal Albert Dock' },
+  12: { name: 'NATIONAL GRID', landmark: 'Power Co.' },
+  13: { name: 'MANCHESTER', landmark: 'Town Hall' },
+  14: { name: 'BRISTOL', landmark: 'Clifton Bridge' },
+  15: { name: 'GREAT WESTERN', landmark: 'British Rail' },
+  16: { name: 'GLASGOW', landmark: 'Kelvingrove' },
+  18: { name: 'BIRMINGHAM', landmark: 'Victoria Square' },
+  19: { name: 'NEWCASTLE', landmark: 'Tyne Bridge' },
+  21: { name: 'STRATFORD', landmark: 'Royal Shakespeare' },
+  23: { name: 'OXFORD', landmark: 'Radcliffe Camera' },
+  24: { name: 'CAMBRIDGE', landmark: "King's College" },
+  25: { name: 'EAST COAST RAIL', landmark: 'British Rail' },
+  26: { name: 'BRIGHTON', landmark: 'Royal Pavilion' },
+  27: { name: 'SALISBURY', landmark: 'Stonehenge' },
+  28: { name: 'THAMES WATER', landmark: 'Water Works' },
+  29: { name: 'BATH', landmark: 'Roman Baths' },
+  31: { name: 'WINDSOR', landmark: 'Windsor Castle' },
+  32: { name: 'INVERNESS', landmark: 'Loch Ness' },
+  34: { name: 'EDINBURGH', landmark: 'Edinburgh Castle' },
+  35: { name: "KING'S CROSS", landmark: 'British Rail' },
+  37: { name: 'WESTMINSTER', landmark: 'Westminster Abbey' },
+  39: { name: 'LONDON', landmark: 'Big Ben' },
+});
+
+export const JAPAN_BOARD = createEditionBoard({
+  1: { name: 'NARA', landmark: 'Todai-ji Temple' },
+  3: { name: 'KAMAKURA', landmark: 'Great Buddha' },
+  5: { name: 'TOKAIDO RAIL', landmark: 'Shinkansen' },
+  6: { name: 'NIKKO', landmark: 'Toshogu Shrine' },
+  8: { name: 'MATSUMOTO', landmark: 'Matsumoto Castle' },
+  9: { name: 'KANAZAWA', landmark: 'Kenroku-en' },
+  11: { name: 'NAGASAKI', landmark: 'Glover Garden' },
+  12: { name: 'TEPCO POWER', landmark: 'Electric Co.' },
+  13: { name: 'KOBE', landmark: 'Kobe Port Tower' },
+  14: { name: 'YOKOHAMA', landmark: 'Minato Mirai' },
+  15: { name: 'JR KYOTO LINE', landmark: 'Shinkansen' },
+  16: { name: 'SAPPORO', landmark: 'Clock Tower' },
+  18: { name: 'SENDAI', landmark: 'Aoba Castle' },
+  19: { name: 'HAKONE', landmark: 'Lake Ashi Torii' },
+  21: { name: 'NAGOYA', landmark: 'Nagoya Castle' },
+  23: { name: 'HIROSHIMA', landmark: 'Peace Memorial' },
+  24: { name: 'MIYAJIMA', landmark: 'Itsukushima Torii' },
+  25: { name: 'SANYO RAIL', landmark: 'Shinkansen' },
+  26: { name: 'FUKUOKA', landmark: 'Fukuoka Tower' },
+  27: { name: 'OKINAWA', landmark: 'Shuri Castle' },
+  28: { name: 'JAPAN WATER', landmark: 'Water Works' },
+  29: { name: 'OSAKA', landmark: 'Osaka Castle' },
+  31: { name: 'FUJIYOSHIDA', landmark: 'Mount Fuji' },
+  32: { name: 'ARASHIYAMA', landmark: 'Bamboo Grove' },
+  34: { name: 'KYOTO', landmark: 'Kinkaku-ji' },
+  35: { name: 'YAMANOTE LINE', landmark: 'Shinkansen' },
+  37: { name: 'SHIBUYA', landmark: 'Scramble Crossing' },
+  39: { name: 'TOKYO', landmark: 'Tokyo Tower' },
+});
+
+export const UAE_BOARD = createEditionBoard({
+  1: { name: 'UMM AL QUWAIN', landmark: 'UAQ Fort' },
+  3: { name: 'AJMAN', landmark: 'Ajman Fort' },
+  5: { name: 'ETIHAD RAIL', landmark: 'UAE Transit' },
+  6: { name: 'FUJAIRAH', landmark: 'Al Bidyah Mosque' },
+  8: { name: 'DIBBA', landmark: 'Hajar Coast' },
+  9: { name: 'KHOR FAKKAN', landmark: 'Amphitheatre' },
+  11: { name: 'RAS AL KHAIMAH', landmark: 'Jebel Jais' },
+  12: { name: 'EMIRATES POWER', landmark: 'Electric Co.' },
+  13: { name: 'AL JAZIRAH', landmark: 'Pearl Village' },
+  14: { name: 'HATTA', landmark: 'Hatta Dam' },
+  15: { name: 'DUBAI METRO', landmark: 'UAE Transit' },
+  16: { name: 'AL AIN', landmark: 'Al Jahili Fort' },
+  18: { name: 'JEBEL HAFEET', landmark: 'Desert Ridge' },
+  19: { name: 'LIWA OASIS', landmark: 'Moreeb Dune' },
+  21: { name: 'SHARJAH', landmark: 'Islamic Museum' },
+  23: { name: 'AL MAJAZ', landmark: 'Al Noor Lagoon' },
+  24: { name: 'AL QASBA', landmark: 'Canal Eye' },
+  25: { name: 'ABU DHABI RAIL', landmark: 'UAE Transit' },
+  26: { name: 'YAS ISLAND', landmark: 'Yas Marina' },
+  27: { name: 'SAADIYAT', landmark: 'Louvre Abu Dhabi' },
+  28: { name: 'GULF WATER', landmark: 'Desalination' },
+  29: { name: 'CORNICHE', landmark: 'Emirates Palace' },
+  31: { name: 'DUBAI CREEK', landmark: 'Dubai Frame' },
+  32: { name: 'JUMEIRAH', landmark: 'Burj Al Arab' },
+  34: { name: 'ABU DHABI', landmark: 'Sheikh Zayed Mosque' },
+  35: { name: 'PALM MONORAIL', landmark: 'UAE Transit' },
+  37: { name: 'PALM JUMEIRAH', landmark: 'Atlantis Arch' },
+  39: { name: 'DUBAI', landmark: 'Burj Khalifa' },
+});
+
+export const FRANCE_BOARD = createEditionBoard({
+  1: { name: 'LILLE', landmark: 'Grand Place' },
+  3: { name: 'ROUEN', landmark: 'Gros-Horloge' },
+  5: { name: 'TGV ATLANTIQUE', landmark: 'SNCF Rail' },
+  6: { name: 'REIMS', landmark: 'Reims Cathedral' },
+  8: { name: 'STRASBOURG', landmark: 'Petite France' },
+  9: { name: 'COLMAR', landmark: 'Timber Houses' },
+  11: { name: 'DIJON', landmark: 'Palace of Dukes' },
+  12: { name: 'EDF ÉNERGIE', landmark: 'Electric Co.' },
+  13: { name: 'TOURS', landmark: 'Loire Châteaux' },
+  14: { name: 'NANTES', landmark: 'Château des Ducs' },
+  15: { name: 'GARE DE LYON', landmark: 'SNCF Rail' },
+  16: { name: 'TOULOUSE', landmark: 'Capitole' },
+  18: { name: 'CARCASSONNE', landmark: 'Medieval Citadel' },
+  19: { name: 'MONTPELLIER', landmark: 'Place Comédie' },
+  21: { name: 'BORDEAUX', landmark: 'Place de la Bourse' },
+  23: { name: 'AVIGNON', landmark: "Pont d'Avignon" },
+  24: { name: 'ANNECY', landmark: "Palais de l'Île" },
+  25: { name: 'SNCF NORD', landmark: 'SNCF Rail' },
+  26: { name: 'MARSEILLE', landmark: 'Notre-Dame Garde' },
+  27: { name: 'CHAMONIX', landmark: 'Mont Blanc' },
+  28: { name: 'EAU DE FRANCE', landmark: 'Water Works' },
+  29: { name: 'MONT ST-MICHEL', landmark: 'Tidal Abbey' },
+  31: { name: 'LYON', landmark: 'Fourvière Basilica' },
+  32: { name: 'NICE', landmark: 'Promenade Anglais' },
+  34: { name: 'CANNES', landmark: 'La Croisette' },
+  35: { name: 'TGV SUD', landmark: 'SNCF Rail' },
+  37: { name: 'VERSAILLES', landmark: 'Palace Gardens' },
+  39: { name: 'PARIS', landmark: 'Eiffel Tower' },
+});
+
 export function getBoardForEdition(
-  edition?: 'classic' | 'indian' | 'london' | 'tokyo' | 'newyork' | 'dubai' | 'paris'
+  edition?:
+    | 'classic'
+    | 'indian'
+    | 'usa'
+    | 'uk'
+    | 'japan'
+    | 'uae'
+    | 'france'
+    | 'london'
+    | 'tokyo'
+    | 'newyork'
+    | 'dubai'
+    | 'paris'
 ) {
   switch (edition) {
     case 'indian':
       return INDIAN_BOARD;
+    case 'usa':
+      return USA_BOARD;
+    case 'uk':
+      return UK_BOARD;
+    case 'japan':
+      return JAPAN_BOARD;
+    case 'uae':
+      return UAE_BOARD;
+    case 'france':
+      return FRANCE_BOARD;
     case 'london':
       return LONDON_BOARD;
     case 'tokyo':

@@ -46,10 +46,26 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     expect(primaryNav).toHaveTextContent(/FAQ/i);
     expect(screen.getAllByRole('link', { name: /PLAY NOW/i }).length).toBeGreaterThanOrEqual(2);
 
-    // All 7 World Editions
-    for (const ed of ['Classic', 'India', 'London', 'Tokyo', 'New York', 'Dubai', 'Paris']) {
+    // All 12 World Editions organized into Country, City & Classic categories
+    for (const ed of [
+      'India',
+      'USA',
+      'United Kingdom',
+      'Japan',
+      'UAE',
+      'France',
+      'London',
+      'Tokyo',
+      'New York',
+      'Dubai',
+      'Paris',
+      'Classic',
+    ]) {
       expect(screen.getAllByText(new RegExp(ed, 'i')).length).toBeGreaterThanOrEqual(1);
     }
+    expect(screen.getByRole('heading', { level: 3, name: /Country Editions/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: /City Editions/i })).toBeInTheDocument();
+    expect(screen.getByText(/Selected Edition ✓/i)).toBeInTheDocument();
 
     // Gameplay Screenshots with descriptive alt attributes
     expect(screen.getByAltText(/GREEDSTREET Classic edition 2\.5D board gameplay/i)).toBeInTheDocument();

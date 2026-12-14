@@ -116,7 +116,7 @@ export function Play() {
   const activeRoomMeta = roomCode ? (remoteRoomMeta ?? loadRoomMeta(roomCode)) : null;
 
   const [boardEdition, setBoardEdition] = useState<BoardEdition>(
-    () => (typeof localStorage !== 'undefined' && (localStorage.getItem('greedstreet_edition') as BoardEdition)) || 'classic'
+    () => (typeof localStorage !== 'undefined' && (localStorage.getItem('greedstreet_edition') as BoardEdition)) || 'indian'
   );
   const [openColorPickerIdx, setOpenColorPickerIdx] = useState<number | null>(null);
   const selfLocalDraftRef = useRef<{ name?: string; color?: string; avatarUrl?: string; dirtyAt: number }>({
@@ -2050,28 +2050,50 @@ export function Play() {
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {WORLD_EDITIONS.map((ed) => (
-                  <button
-                    key={ed.id}
-                    type="button"
-                    disabled={Boolean(roomCode && !isHost)}
-                    onClick={() => {
-                      setBoardEdition(ed.id);
-                      publishHostRoomConfig(players, { boardEdition: ed.id });
-                    }}
-                    className={`p-2 rounded-2xl border-2 text-left transition-all ${
-                      boardEdition === ed.id
-                        ? 'bg-gradient-to-br from-sky-500/40 to-amber-500/35 border-amber-300 ring-2 ring-amber-300/40'
-                        : 'bg-black/25 border-white/15 hover:bg-white/10'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 mb-0.5">
-                      <span className="text-sm leading-none">{ed.flag}</span>
-                      <p className="font-['Fredoka',sans-serif] text-xs font-bold text-white truncate">{ed.label}</p>
+              <div className="space-y-2.5">
+                {(
+                  [
+                    { key: 'country', title: 'Country Editions' },
+                    { key: 'city', title: 'City Editions' },
+                    { key: 'classic', title: 'Classic' },
+                  ] as const
+                ).map((group) => (
+                  <div key={group.key} className="space-y-1.5">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300/90">
+                      {group.title}
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
+                        <button
+                          key={ed.id}
+                          type="button"
+                          disabled={Boolean(roomCode && !isHost)}
+                          onClick={() => {
+                            setBoardEdition(ed.id);
+                            publishHostRoomConfig(players, { boardEdition: ed.id });
+                          }}
+                          className={`p-2 rounded-2xl border-2 text-left transition-all ${
+                            boardEdition === ed.id
+                              ? 'bg-gradient-to-br from-sky-500/40 to-amber-500/35 border-amber-300 ring-2 ring-amber-300/40'
+                              : 'bg-black/25 border-white/15 hover:bg-white/10'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 mb-0.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-sm leading-none shrink-0">{ed.flag}</span>
+                              <p className="font-['Fredoka',sans-serif] text-xs font-bold text-white truncate">{ed.label}</p>
+                            </div>
+                            {ed.id === 'indian' && (
+                              <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-400/25 text-emerald-200 shrink-0">
+                                Default
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-slate-300 truncate">{ed.subtitle}</p>
+                        </button>
+                      ))}
                     </div>
-                    <p className="text-[10px] text-slate-300 truncate">{ed.subtitle}</p>
-                  </button>
+                  </div>
                 ))}
               </div>
             </section>

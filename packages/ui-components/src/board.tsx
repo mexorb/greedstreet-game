@@ -7,13 +7,14 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
-import type { Property, Player, GameState, PropertyGroup, UUID } from '@monopoly/shared';
+import type { Property, Player, GameState, PropertyGroup, UUID, BoardEdition } from '@monopoly/shared';
 import {
   PropertyType as PropertyTypeEnum,
   PropertyGroup as PropertyGroupEnum,
   WORLD_EDITIONS,
   formatMoney,
 } from '@monopoly/shared';
+import { PlaceCornerGraphic } from './landmarkArt';
 import {
   CubeDice3D,
   MiniHouse3D,
@@ -315,125 +316,6 @@ function getSpecialIcon(property: Property, edge: BoardEdge) {
   return null;
 }
 
-/**
- * Off-centered vertical animated landmark silhouette matched to each property's original place name,
- * rendered cleanly in the bottom-right corner across all board editions without cluttering text.
- */
-const PlaceCornerGraphic: React.FC<{ property: Property }> = React.memo(({ property }) => {
-  const key = `${property.name} ${property.landmark ?? ''}`.toLowerCase();
-
-  if (key.includes('taj') || key.includes('agra') || key.includes('lucknow')) {
-    return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
-        <path d="M18 4 C22 10, 26 14, 26 20 L10 20 C10 14, 14 10, 18 4 Z" />
-        <rect x="6" y="20" width="24" height="24" rx="2" />
-        <rect x="2" y="15" width="2.5" height="29" rx="1" />
-        <rect x="31.5" y="15" width="2.5" height="29" rx="1" />
-        <path d="M14 44 L14 31 C14 27, 22 27, 22 31 L22 44 Z" fill="#ffffff" opacity="0.55" />
-      </svg>
-    );
-  }
-
-  if (
-    key.includes('gate') ||
-    key.includes('delhi') ||
-    key.includes('mumbai') ||
-    key.includes('connaught') ||
-    key.includes('marine')
-  ) {
-    return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
-        <rect x="5" y="10" width="26" height="34" rx="2" />
-        <rect x="9" y="5" width="18" height="6" rx="1.5" />
-        <path d="M13 44 L13 27 C13 21, 23 21, 23 27 L23 44 Z" fill="#ffffff" opacity="0.55" />
-      </svg>
-    );
-  }
-
-  if (
-    key.includes('jaipur') ||
-    key.includes('hawa') ||
-    key.includes('udaipur') ||
-    key.includes('amritsar') ||
-    key.includes('golden') ||
-    key.includes('palace')
-  ) {
-    return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
-        <polygon points="18,4 30,15 6,15" />
-        <rect x="5" y="15" width="26" height="29" rx="2" />
-        <circle cx="12" cy="23" r="2" fill="#ffffff" opacity="0.55" />
-        <circle cx="18" cy="23" r="2" fill="#ffffff" opacity="0.55" />
-        <circle cx="24" cy="23" r="2" fill="#ffffff" opacity="0.55" />
-        <path d="M14 44 L14 33 C14 29, 22 29, 22 33 L22 44 Z" fill="#ffffff" opacity="0.55" />
-      </svg>
-    );
-  }
-
-  if (
-    key.includes('srinagar') ||
-    key.includes('dal') ||
-    key.includes('harbor') ||
-    key.includes('sunset') ||
-    key.includes('beach') ||
-    key.includes('goa') ||
-    key.includes('kerala')
-  ) {
-    return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
-        <circle cx="24" cy="14" r="6" />
-        <path d="M3 32 Q10 28 18 32 T33 32 L33 44 L3 44 Z" />
-        <path d="M7 28 L27 28 L23 23 L11 23 Z" opacity="0.85" />
-      </svg>
-    );
-  }
-
-  if (key.includes('shimla') || key.includes('rishikesh') || key.includes('manali') || key.includes('bridge')) {
-    return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
-        <polygon points="12,12 24,42 2,42" />
-        <polygon points="24,18 35,42 13,42" opacity="0.85" />
-      </svg>
-    );
-  }
-
-  if (
-    key.includes('eiffel') ||
-    key.includes('paris') ||
-    key.includes('tokyo') ||
-    key.includes('burj') ||
-    key.includes('dubai') ||
-    key.includes('champs')
-  ) {
-    return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
-        <path d="M18 3 L22 20 L29 44 L7 44 L14 20 Z" />
-        <rect x="12" y="25" width="12" height="3.5" rx="1" fill="#ffffff" opacity="0.55" />
-        <path d="M14 44 L18 33 L22 44 Z" fill="#ffffff" opacity="0.55" />
-      </svg>
-    );
-  }
-
-  if (key.includes('london') || key.includes('ben') || key.includes('piccadilly') || key.includes('oxford')) {
-    return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
-        <polygon points="18,3 24,14 12,14" />
-        <rect x="11" y="14" width="14" height="30" rx="1.5" />
-        <circle cx="18" cy="22" r="4" fill="#ffffff" opacity="0.6" />
-      </svg>
-    );
-  }
-
-  return (
-    <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
-      <rect x="12" y="8" width="13" height="36" rx="1.5" />
-      <rect x="16" y="3" width="5" height="6" rx="1" />
-      <rect x="4" y="22" width="6" height="22" rx="1" />
-      <rect x="27" y="18" width="6" height="26" rx="1" />
-    </svg>
-  );
-});
-
 interface BoardTileProps {
   property: Property;
   edge: BoardEdge;
@@ -443,6 +325,7 @@ interface BoardTileProps {
   highlighted: boolean;
   isStanding: boolean;
   boardTheme: BoardThemeId;
+  boardEdition?: BoardEdition;
   onSelect: (property: Property) => void;
 }
 
@@ -455,6 +338,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
   highlighted,
   isStanding,
   boardTheme: _boardTheme,
+  boardEdition,
   onSelect,
 }) => {
   const groupColor = property.group ? GROUP_COLORS[property.group] : undefined;
@@ -551,7 +435,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
         />
       )}
 
-      {isStreet && <PlaceCornerGraphic property={property} />}
+      {isStreet && <PlaceCornerGraphic property={property} boardEdition={boardEdition} />}
 
       <div className="tile-inner">
         <span className="tile-name">{property.name}</span>
@@ -583,6 +467,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
   prev.highlighted === next.highlighted &&
   prev.isStanding === next.isStanding &&
   prev.boardTheme === next.boardTheme &&
+  prev.boardEdition === next.boardEdition &&
   prev.onSelect === next.onSelect
 );
 
@@ -982,6 +867,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
                 highlighted={highlightedProperties.includes(property.id)}
                 isStanding={isStanding}
                 boardTheme={boardTheme}
+                boardEdition={gameState.rulesConfig.boardEdition}
                 onSelect={stableTileSelect}
               />
             </div>

@@ -37,7 +37,7 @@ export function Settings() {
     }
   }, [user?.username]);
   const [defaultEdition, setDefaultEdition] = useState<BoardEdition>(
-    () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'classic'
+    () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'indian'
   );
   const [aiSpeed, setAiSpeed] = useState<AISpeedMode>(
     () => (localStorage.getItem('greedstreet_ai_speed') as AISpeedMode) || 'slowest'
@@ -97,7 +97,7 @@ export function Settings() {
   const handleReset = () => {
     setMuted(false);
     setPlayerName(pickFunnyPlayerName());
-    setDefaultEdition('classic');
+    setDefaultEdition('indian');
     setAiSpeed('slowest');
     setAnimationsEnabled(true);
     setReduceMotion(false);
@@ -393,20 +393,33 @@ export function Settings() {
             <label className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
               Favorite World Edition
             </label>
-            <div className="flex flex-wrap gap-2">
-              {WORLD_EDITIONS.map((ed) => (
-                <button
-                  key={ed.id}
-                  type="button"
-                  onClick={() => setDefaultEdition(ed.id)}
-                  className={`px-3.5 py-1.5 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${
-                    defaultEdition === ed.id
-                      ? 'bg-sky-500 border-white text-white shadow'
-                      : 'bg-black/25 border-white/15 text-slate-300 hover:bg-white/10'
-                  }`}
-                >
-                  {ed.flag} {ed.label}
-                </button>
+            <div className="space-y-2">
+              {(
+                [
+                  { key: 'country', label: 'Countries' },
+                  { key: 'city', label: 'Cities' },
+                  { key: 'classic', label: 'Classic' },
+                ] as const
+              ).map((group) => (
+                <div key={group.key} className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-16 shrink-0">
+                    {group.label}
+                  </span>
+                  {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
+                    <button
+                      key={ed.id}
+                      type="button"
+                      onClick={() => setDefaultEdition(ed.id)}
+                      className={`px-3 py-1 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${
+                        defaultEdition === ed.id
+                          ? 'bg-sky-500 border-white text-white shadow'
+                          : 'bg-black/25 border-white/15 text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      {ed.flag} {ed.label}
+                    </button>
+                  ))}
+                </div>
               ))}
             </div>
           </div>

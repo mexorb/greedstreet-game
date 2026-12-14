@@ -63,6 +63,7 @@ export const PropertySchema = z.object({
   id: UUIDSchema,
   boardPosition: z.number().int().min(0).max(39),
   name: z.string(),
+  landmark: z.string().optional(),
   type: z.enum(['street', 'railroad', 'utility', 'special']),
   group: z.enum(['brown', 'lightBlue', 'pink', 'orange', 'red', 'yellow', 'green', 'darkBlue', 'railroad', 'utility']).nullable(),
   price: z.number().int().min(0),
@@ -144,6 +145,22 @@ export const RulesConfigSchema = z.object({
   maxTurns: z.number().int().min(1).optional(),
   timeLimitMinutes: z.number().int().min(1).optional(),
   wealthThreshold: z.number().int().min(1).optional(),
+  boardEdition: z
+    .enum([
+      'classic',
+      'indian',
+      'usa',
+      'uk',
+      'japan',
+      'uae',
+      'france',
+      'london',
+      'tokyo',
+      'newyork',
+      'dubai',
+      'paris',
+    ])
+    .optional(),
   customRules: z.array(z.object({
     id: z.string(),
     name: z.string(),

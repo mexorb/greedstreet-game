@@ -111,10 +111,20 @@ const HOW_TO_PLAY_STEPS = [
 ];
 
 const EDITION_DESCRIPTIONS: Record<BoardEdition, string> = {
+  indian:
+    'Default Country Edition spanning Srinagar Dal Lake, Amritsar, Jaipur, Lucknow, Agra, New Delhi, and Mumbai Gateway of India.',
+  usa:
+    'Travel coast-to-coast across Boston, Chicago, Los Angeles, Washington D.C., San Francisco, and New York City.',
+  uk:
+    'Tour Britain from Belfast, Cardiff, Liverpool, Manchester, Oxford, Bath, and Edinburgh Castle to London Big Ben.',
+  japan:
+    'Journey across Nara, Kamakura, Hiroshima, Mount Fuji, Osaka Castle, Kyoto Kinkaku-ji, and Tokyo Tower.',
+  uae:
+    'Explore all seven Emirates including Fujairah, Ras Al Khaimah, Al Ain, Sharjah, Yas Island, Palm Jumeirah, and Burj Khalifa.',
+  france:
+    'Discover Lille, Strasbourg, Bordeaux, Mont Saint-Michel, Lyon, Nice, Versailles, and Paris Eiffel Tower.',
   classic:
     'The original GREEDSTREET metropolis featuring iconic downtown boulevards, city railroads, and flagship Diamond Row & GreedStreet.',
-  indian:
-    'Vyapar India edition spanning Dal Lake Srinagar, Amritsar, Jaipur, Lucknow, Mumbai Nariman Point, and New Delhi.',
   london:
     'Roam London streets from Whitechapel and Fleet Street to Leicester Square, Bond Street, and Mayfair.',
   tokyo:
@@ -161,7 +171,7 @@ const FAQ_ITEMS = [
   {
     question: 'What board editions are available?',
     answer:
-      'GREEDSTREET includes seven playable world board editions: Classic, India (Vyapar India), London, Tokyo, New York, Dubai, and Paris.',
+      'GREEDSTREET includes 12 playable board editions across Country Editions (India [default], USA, United Kingdom, Japan, UAE, France), City Editions (London, Tokyo, New York, Dubai, Paris), and Classic.',
   },
   {
     question: 'Is GREEDSTREET available on mobile?',
@@ -188,7 +198,7 @@ export function Landing() {
     () =>
       (typeof localStorage !== 'undefined' &&
         (localStorage.getItem('greedstreet_edition') as BoardEdition)) ||
-      'classic'
+      'indian'
   );
   const [quickDifficulty, setQuickDifficulty] = useState<AIDifficulty>(AIDifficulty.MEDIUM);
   const [showRulebook, setShowRulebook] = useState(false);
@@ -303,23 +313,34 @@ export function Landing() {
             </div>
 
             {/* Edition Filter Chips */}
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Select Board Edition (7 World Maps)
+                Select Board Edition (Country, City &amp; Classic Maps)
               </span>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {WORLD_EDITIONS.map((ed) => (
-                  <button
-                    key={ed.id}
-                    type="button"
-                    onClick={() => handleSelectEdition(ed.id)}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${edition === ed.id
-                      ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-sm'
-                      : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
-                      }`}
-                  >
-                    {ed.flag} {ed.label}
-                  </button>
+              <div className="space-y-1.5">
+                {([
+                  { key: 'country', label: 'Countries' },
+                  { key: 'city', label: 'Cities' },
+                  { key: 'classic', label: 'Classic' },
+                ] as const).map((group) => (
+                  <div key={group.key} className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-16 shrink-0">
+                      {group.label}
+                    </span>
+                    {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
+                      <button
+                        key={ed.id}
+                        type="button"
+                        onClick={() => handleSelectEdition(ed.id)}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${edition === ed.id
+                          ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-sm'
+                          : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
+                          }`}
+                      >
+                        {ed.flag} {ed.label}
+                      </button>
+                    ))}
+                  </div>
                 ))}
               </div>
             </div>
@@ -555,59 +576,72 @@ export function Landing() {
               id="editions-heading"
               className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
             >
-              7 Playable World Board Editions
+              12 Playable World Board Editions
             </h2>
             <p className="text-sm text-slate-300 max-w-2xl">
-              Choose your favorite city map before starting a solo or multiplayer session. Selecting an edition below updates your quick-start board.
+              Explore multi-city Country Editions (India selected by default), iconic City Editions, or Classic GREEDSTREET. Selecting an edition below updates your quick-start board.
             </p>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {WORLD_EDITIONS.map((ed) => {
-              const boardSpaces = getBoardForEdition(ed.id);
-              const highlight = [boardSpaces[1], boardSpaces[24], boardSpaces[39]]
-                .filter(Boolean)
-                .map((s) => s.name)
-                .join(' • ');
-              const isSelected = edition === ed.id;
-              return (
-                <div
-                  key={ed.id}
-                  className={`gs-surface rounded-[22px] p-4 border flex flex-col justify-between gap-3 transition-colors ${isSelected
-                    ? 'bg-emerald-950/50 border-emerald-400/70'
-                    : 'bg-[#141926]/90 border-white/15'
-                    }`}
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-['Fredoka',sans-serif] text-base font-bold text-white">
-                        {ed.flag} {ed.label}
-                      </span>
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-amber-200">
-                        {ed.subtitle}
-                      </span>
+          {(
+            [
+              { key: 'country', title: 'Country Editions' },
+              { key: 'city', title: 'City Editions' },
+              { key: 'classic', title: 'Classic Edition' },
+            ] as const
+          ).map((group) => (
+            <div key={group.key} className="space-y-2.5">
+              <h3 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-amber-300">
+                {group.title}
+              </h3>
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => {
+                  const boardSpaces = getBoardForEdition(ed.id);
+                  const highlight = [boardSpaces[1], boardSpaces[24], boardSpaces[39]]
+                    .filter(Boolean)
+                    .map((s) => s.name)
+                    .join(' • ');
+                  const isSelected = edition === ed.id;
+                  return (
+                    <div
+                      key={ed.id}
+                      className={`gs-surface rounded-[22px] p-4 border flex flex-col justify-between gap-3 transition-colors ${isSelected
+                        ? 'bg-emerald-950/50 border-emerald-400/70'
+                        : 'bg-[#141926]/90 border-white/15'
+                        }`}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-['Fredoka',sans-serif] text-base font-bold text-white">
+                            {ed.flag} {ed.label}
+                          </span>
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-amber-200">
+                            {ed.id === 'indian' ? 'Default' : ed.subtitle}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-300 leading-relaxed">
+                          {EDITION_DESCRIPTIONS[ed.id]}
+                        </p>
+                        <p className="text-[11px] font-semibold text-emerald-300/95">
+                          Spaces: {highlight}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectEdition(ed.id)}
+                        className={`w-full py-1.5 rounded-full text-xs font-bold border transition-colors ${isSelected
+                          ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                          : 'bg-white/10 hover:bg-white/20 text-white border-white/15'
+                          }`}
+                      >
+                        {isSelected ? 'Selected Edition ✓' : `Select ${ed.label}`}
+                      </button>
                     </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      {EDITION_DESCRIPTIONS[ed.id]}
-                    </p>
-                    <p className="text-[11px] font-semibold text-emerald-300/95">
-                      Spaces: {highlight}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectEdition(ed.id)}
-                    className={`w-full py-1.5 rounded-full text-xs font-bold border transition-colors ${isSelected
-                      ? 'bg-emerald-400 text-slate-950 border-emerald-300'
-                      : 'bg-white/10 hover:bg-white/20 text-white border-white/15'
-                      }`}
-                  >
-                    {isSelected ? 'Selected Edition ✓' : `Select ${ed.label}`}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </section>
 
         {/* F. Genuine Gameplay Screenshots */}
