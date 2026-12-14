@@ -1,3 +1,10 @@
+import { MAX_AVATAR_DATA_CHARS } from './roomProtocol';
+
+export const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
+export const MAX_AVATAR_DIMENSION_PX = 2048;
+
+export type AvatarImageKind = 'gif' | 'png' | 'jpeg' | 'webp';
+
 const AVATAR_STORAGE_KEY = 'greedstreet_avatar';
 const AVATAR_VERSION_KEY = 'greedstreet_avatar_version';
 const AVATAR_CACHE_STORAGE_KEY = 'greedstreet_avatar_cache_v1';
@@ -224,32 +231,160 @@ export function hydrateAvatarsFromCache<
   return { ...state, players };
 }
 
-export function compressAvatarFile(file: File): Promise<string> {
+export function detectAvatarMagicBytes(bytes: Uint8Array): AvatarImageKind | null {
+  if (bytes.length >= 6) {
+    const header = String.fromCharCode(
+      bytes[0],
+      bytes[1],
+      bytes[2],
+      bytes[3],
+      bytes[4],
+      bytes[5]
+    );
+    if (header === 'GIF87a' || header === 'GIF89a') {
+      return 'gif';
+    }
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return 'png';
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'jpeg';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'webp';
+  }
+  return null;
+}
+
+function readBlobAsArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
+  if (typeof blob.arrayBuffer === 'function') {
+    return blob.arrayBuffer();
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read file bytes.'));
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
+function readFileAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Could not read image file.'));
     reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file.'));
-      img.onload = () => {
-        const size = 96;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas unavailable'));
-          return;
-        }
-        // Center-crop square
-        const minSide = Math.min(img.width, img.height);
-        const sx = (img.width - minSide) / 2;
-        const sy = (img.height - minSide) / 2;
-        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-        resolve(canvas.toDataURL('image/jpeg', 0.78));
-      };
-      img.src = String(reader.result);
+      const res = String(reader.result ?? '');
+      if (!res || res.startsWith('blob:')) {
+        reject(new Error('Unsupported image data format.'));
+        return;
+      }
+      resolve(res);
     };
     reader.readAsDataURL(file);
   });
+}
+
+function loadImageDimensions(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onerror = () => reject(new Error('Invalid or corrupt image file.'));
+    img.onload = () => {
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      if (!w || !h || w > MAX_AVATAR_DIMENSION_PX || h > MAX_AVATAR_DIMENSION_PX) {
+        reject(
+          new Error(`Image dimensions must be between 1x1 and ${MAX_AVATAR_DIMENSION_PX}x${MAX_AVATAR_DIMENSION_PX}px.`)
+        );
+        return;
+      }
+      resolve(img);
+    };
+    img.src = dataUrl;
+  });
+}
+
+/**
+ * Validates file type via MIME/extension + magic bytes, preserves animated GIFs
+ * without canvas flattening, downscales static images cleanly, and enforces P2P size limits.
+ */
+export async function compressAvatarFile(file: File): Promise<string> {
+  if (!file || file.size <= 0) {
+    throw new Error('Selected file is empty.');
+  }
+  if (file.size > MAX_AVATAR_FILE_BYTES) {
+    throw new Error('Image exceeds 5 MB maximum upload size.');
+  }
+
+  const headSlice = file.slice(0, 16);
+  const headBytes = new Uint8Array(await readBlobAsArrayBuffer(headSlice));
+  const detectedKind = detectAvatarMagicBytes(headBytes);
+  if (!detectedKind) {
+    throw new Error('Unsupported or corrupt image file. Use GIF, PNG, JPG, or WebP.');
+  }
+
+  const mime = (file.type || '').toLowerCase();
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  const allowedExts = new Set(['gif', 'png', 'jpg', 'jpeg', 'webp']);
+  if (ext && !allowedExts.has(ext) && !mime.startsWith('image/')) {
+    throw new Error('Unsupported file extension.');
+  }
+
+  const rawDataUrl = await readFileAsDataUrl(file);
+
+  // Validate image decodes cleanly in browser environments
+  const img = await loadImageDimensions(rawDataUrl);
+
+  // CRITICAL: Preserve animated GIF frames directly without canvas flattening!
+  if (detectedKind === 'gif') {
+    const normalizedGifUrl = rawDataUrl.startsWith('data:image/gif')
+      ? rawDataUrl
+      : rawDataUrl.replace(/^data:[^;]+;/, 'data:image/gif;');
+    if (normalizedGifUrl.length > MAX_AVATAR_DATA_CHARS) {
+      throw new Error(
+        'Animated GIF is too large for multiplayer sync (~500 KB max). Please choose a smaller GIF.'
+      );
+    }
+    return normalizedGifUrl;
+  }
+
+  const size = 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas unavailable');
+  }
+  const srcW = img.naturalWidth || img.width;
+  const srcH = img.naturalHeight || img.height;
+  const minSide = Math.min(srcW, srcH);
+  const sx = (srcW - minSide) / 2;
+  const sy = (srcH - minSide) / 2;
+  ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+  const encoded = canvas.toDataURL('image/jpeg', 0.8);
+  if (encoded.length > MAX_AVATAR_DATA_CHARS) {
+    throw new Error('Compressed image exceeds sync limit.');
+  }
+  return encoded;
 }

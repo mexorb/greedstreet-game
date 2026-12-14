@@ -277,13 +277,15 @@ export function Layout({ children }: { children?: React.ReactNode }) {
           </nav>
 
           <div className="flex items-center gap-2 flex-shrink-0 whitespace-nowrap">
-            <Link
-              to="/play"
-              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide shadow transition-all"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              PLAY NOW
-            </Link>
+            {location.pathname !== '/play' && !location.pathname.startsWith('/play/') && (
+              <Link
+                to="/play"
+                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide shadow transition-all"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                PLAY NOW
+              </Link>
+            )}
             <button
               type="button"
               onClick={cycleAppTheme}
@@ -406,13 +408,16 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                   </a>
                 );
               })}
-              <Link
-                to="/play"
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                PLAY NOW
-              </Link>
+              {location.pathname !== '/play' && !location.pathname.startsWith('/play/') && (
+                <Link
+                  to="/play"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  PLAY NOW
+                </Link>
+              )}
             </div>
           </nav>
         )}

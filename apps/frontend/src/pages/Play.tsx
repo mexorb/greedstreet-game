@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bot, User, Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Palette, Check, Users, Copy, Link2, Lock, Unlock, Camera } from 'lucide-react';
+import { Bot, User, Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Palette, Check, Users, Copy, Link2, Lock, Unlock, Camera, ChevronDown } from 'lucide-react';
 import { Input } from '@monopoly/ui-components';
 import { AIDifficulty, DEFAULT_RULES_CONFIG, WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
@@ -118,6 +118,9 @@ export function Play() {
   const [boardEdition, setBoardEdition] = useState<BoardEdition>(
     () => (typeof localStorage !== 'undefined' && (localStorage.getItem('greedstreet_edition') as BoardEdition)) || 'indian'
   );
+  const [isEditionAccordionOpen, setIsEditionAccordionOpen] = useState<boolean>(false);
+  const [pendingLobbyAvatar, setPendingLobbyAvatar] = useState<{ index: number; dataUrl: string } | null>(null);
+  const [lobbyAvatarError, setLobbyAvatarError] = useState<string | null>(null);
   const [openColorPickerIdx, setOpenColorPickerIdx] = useState<number | null>(null);
   const selfLocalDraftRef = useRef<{ name?: string; color?: string; avatarUrl?: string; dirtyAt: number }>({
     dirtyAt: 0,
@@ -1194,7 +1197,7 @@ export function Play() {
   }, [roomAllReady, latestRoomReadyAt, isHost]);
 
   return (
-    <div className="relative min-h-[calc(100vh-64px)] py-4 pb-24 lg:pb-6 px-3 sm:px-4 overflow-hidden">
+    <div className="relative min-h-[calc(100vh-64px)] py-4 pb-24 lg:pb-6 px-3 sm:px-4 overflow-x-hidden">
       <GreedStreetBackdrop />
       <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
 
@@ -1587,6 +1590,11 @@ export function Play() {
 
             {!roomCode && !showCreateRoom ? (
               <div className="space-y-2">
+              {lobbyAvatarError && (
+                <p className="text-[11px] font-bold text-rose-300 bg-rose-500/15 border border-rose-400/40 rounded-xl px-2.5 py-1.5">
+                  {lobbyAvatarError}
+                </p>
+              )}
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
@@ -2036,67 +2044,98 @@ export function Play() {
 
           {/* Right Flow (Desktop) / Step 2 + Step 3 (Mobile via order-*) */}
           <div className="contents lg:col-span-7 lg:flex lg:flex-col lg:gap-3">
-            <section className={`order-2 lg:order-none bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-3.5 space-y-2.5 shadow-xl ${roomCode && !isHost ? 'opacity-85' : ''}`}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Globe2 className="w-4 h-4 text-sky-300" />
-                  <h2 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-sky-300">
-                    Step 2 • Board Theme / Edition
-                  </h2>
-                </div>
-                {roomCode && !isHost && (
-                  <span className="text-[10px] font-bold text-slate-300 px-2 py-0.5 rounded-full bg-white/10">
-                    Admin Selected
-                  </span>
-                )}
-              </div>
-              <div className="space-y-2.5">
-                {(
-                  [
-                    { key: 'country', title: 'Country Editions' },
-                    { key: 'city', title: 'City Editions' },
-                    { key: 'classic', title: 'Classic' },
-                  ] as const
-                ).map((group) => (
-                  <div key={group.key} className="space-y-1.5">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300/90">
-                      {group.title}
-                    </span>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
-                        <button
-                          key={ed.id}
-                          type="button"
-                          disabled={Boolean(roomCode && !isHost)}
-                          onClick={() => {
-                            setBoardEdition(ed.id);
-                            publishHostRoomConfig(players, { boardEdition: ed.id });
-                          }}
-                          className={`p-2 rounded-2xl border-2 text-left transition-all ${
-                            boardEdition === ed.id
-                              ? 'bg-gradient-to-br from-sky-500/40 to-amber-500/35 border-amber-300 ring-2 ring-amber-300/40'
-                              : 'bg-black/25 border-white/15 hover:bg-white/10'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1 mb-0.5">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="text-sm leading-none shrink-0">{ed.flag}</span>
-                              <p className="font-['Fredoka',sans-serif] text-xs font-bold text-white truncate">{ed.label}</p>
-                            </div>
-                            {ed.id === 'indian' && (
-                              <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-400/25 text-emerald-200 shrink-0">
-                                Default
-                              </span>
-                            )}
+            {(() => {
+              const selectedEditionMeta =
+                WORLD_EDITIONS.find((ed) => ed.id === boardEdition) ?? WORLD_EDITIONS[0];
+              return (
+                <section className={`order-2 lg:order-none bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-3.5 shadow-xl ${roomCode && !isHost ? 'opacity-85' : ''}`}>
+                  <button
+                    type="button"
+                    aria-expanded={isEditionAccordionOpen}
+                    aria-controls="step2-edition-panel"
+                    onClick={() => setIsEditionAccordionOpen((open) => !open)}
+                    className="w-full flex items-center justify-between gap-2 text-left rounded-2xl px-1.5 py-1 hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 transition-colors"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Globe2 className="w-4 h-4 text-sky-300 shrink-0" />
+                      <h2 className="font-['Fredoka',sans-serif] text-xs sm:text-sm font-bold uppercase tracking-wider text-sky-300 truncate">
+                        Step 2 • Board Theme / Edition
+                      </h2>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/20 border border-sky-300/40 text-xs font-bold text-white">
+                        <span>{selectedEditionMeta.flag}</span>
+                        <span>{selectedEditionMeta.label}</span>
+                      </span>
+                      {roomCode && !isHost && (
+                        <span className="hidden sm:inline-block text-[10px] font-bold text-slate-300 px-2 py-0.5 rounded-full bg-white/10">
+                          Admin Selected
+                        </span>
+                      )}
+                      <ChevronDown
+                        className={`w-4 h-4 text-sky-300 transition-transform duration-200 motion-reduce:transition-none ${
+                          isEditionAccordionOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </div>
+                  </button>
+
+                  {isEditionAccordionOpen && (
+                    <div
+                      id="step2-edition-panel"
+                      role="region"
+                      aria-label="Board Theme and Edition Selector"
+                      className="pt-3 mt-2 border-t border-white/10 space-y-2.5"
+                    >
+                      {(
+                        [
+                          { key: 'country', title: 'Country Editions' },
+                          { key: 'city', title: 'City Editions' },
+                          { key: 'classic', title: 'Classic' },
+                        ] as const
+                      ).map((group) => (
+                        <div key={group.key} className="space-y-1.5">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300/90">
+                            {group.title}
+                          </span>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
+                              <button
+                                key={ed.id}
+                                type="button"
+                                disabled={Boolean(roomCode && !isHost)}
+                                onClick={() => {
+                                  setBoardEdition(ed.id);
+                                  publishHostRoomConfig(players, { boardEdition: ed.id });
+                                }}
+                                className={`p-2 rounded-2xl border-2 text-left transition-all ${
+                                  boardEdition === ed.id
+                                    ? 'bg-gradient-to-br from-sky-500/40 to-amber-500/35 border-amber-300 ring-2 ring-amber-300/40'
+                                    : 'bg-black/25 border-white/15 hover:bg-white/10'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1 mb-0.5">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-sm leading-none shrink-0">{ed.flag}</span>
+                                    <p className="font-['Fredoka',sans-serif] text-xs font-bold text-white truncate">{ed.label}</p>
+                                  </div>
+                                  {ed.id === 'indian' && (
+                                    <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-400/25 text-emerald-200 shrink-0">
+                                      Default
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[10px] text-slate-300 truncate">{ed.subtitle}</p>
+                              </button>
+                            ))}
                           </div>
-                          <p className="text-[10px] text-slate-300 truncate">{ed.subtitle}</p>
-                        </button>
+                        </div>
                       ))}
                     </div>
-                  </div>
-                ))}
-              </div>
-            </section>
+                  )}
+                </section>
+              );
+            })()}
 
           <section className="order-3 lg:order-none bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-3.5 space-y-2.5 shadow-xl">
             <div className="flex items-center justify-between">
@@ -2117,6 +2156,11 @@ export function Play() {
             </div>
 
             <div className="space-y-2">
+              {lobbyAvatarError && (
+                <p className="text-[11px] font-bold text-rose-300 bg-rose-500/15 border border-rose-400/40 rounded-xl px-2.5 py-1.5">
+                  {lobbyAvatarError}
+                </p>
+              )}
               {players.map((player, index) => {
                 const activeHex =
                   player.color || DEFAULT_PLAYER_COLORS[index % DEFAULT_PLAYER_COLORS.length];
@@ -2134,15 +2178,19 @@ export function Play() {
                     className="w-9 h-9 rounded-full border-2 border-white shadow-[0_0_0_2px_#0f172a] flex-shrink-0 flex items-center justify-center hover:scale-110 transition-transform overflow-hidden"
                     style={{ backgroundColor: activeHex }}
                   >
-                    {player.avatarUrl ? (
-                      <img
-                        src={player.avatarUrl}
-                        alt={player.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <Palette className="w-3.5 h-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)]" />
-                    )}
+                    {(() => {
+                      const shownUrl =
+                        pendingLobbyAvatar?.index === index ? pendingLobbyAvatar.dataUrl : player.avatarUrl;
+                      return shownUrl ? (
+                        <img
+                          src={shownUrl}
+                          alt={player.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Palette className="w-3.5 h-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)]" />
+                      );
+                    })()}
                   </button>
 
                   {isPickerOpen && (
@@ -2228,32 +2276,57 @@ export function Play() {
                         {isSelfRow && (
                           <>
                             <label
-                              title="Upload custom profile image"
+                              title="Upload custom profile image (PNG, JPG, WebP, GIF)"
                               className="cursor-pointer w-7 h-7 rounded-full bg-white/10 hover:bg-white/25 border border-white/25 flex items-center justify-center flex-shrink-0"
                             >
                               <Camera className="w-3.5 h-3.5 text-amber-300" />
                               <input
                                 type="file"
-                                accept="image/*"
+                                accept="image/gif,image/png,image/jpeg,image/webp,.gif,.png,.jpg,.jpeg,.webp"
                                 className="hidden"
                                 onChange={async (e) => {
                                   const file = e.target.files?.[0];
+                                  e.target.value = '';
                                   if (!file) return;
                                   try {
                                     const dataUrl = await compressAvatarFile(file);
-                                    const nextVer = saveStoredAvatar(dataUrl);
-                                    updatePlayer(index, {
-                                      avatarUrl: dataUrl,
-                                      avatarVersion: nextVer,
-                                      avatarCleared: false,
-                                    });
-                                  } catch {
-                                    // ignore invalid image
+                                    setLobbyAvatarError(null);
+                                    setPendingLobbyAvatar({ index, dataUrl });
+                                  } catch (err) {
+                                    setLobbyAvatarError(
+                                      err instanceof Error ? err.message : 'Invalid image file.'
+                                    );
                                   }
                                 }}
                               />
                             </label>
-                            {player.avatarUrl && (
+                            {pendingLobbyAvatar?.index === index && (
+                              <div className="flex items-center gap-1 flex-shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextVer = saveStoredAvatar(pendingLobbyAvatar.dataUrl);
+                                    updatePlayer(index, {
+                                      avatarUrl: pendingLobbyAvatar.dataUrl,
+                                      avatarVersion: nextVer,
+                                      avatarCleared: false,
+                                    });
+                                    setPendingLobbyAvatar(null);
+                                  }}
+                                  className="px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black"
+                                >
+                                  Confirm
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setPendingLobbyAvatar(null)}
+                                  className="px-2 py-0.5 rounded-full bg-white/15 text-slate-200 text-[10px] font-bold"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            )}
+                            {player.avatarUrl && pendingLobbyAvatar?.index !== index && (
                               <button
                                 type="button"
                                 title="Remove profile image"

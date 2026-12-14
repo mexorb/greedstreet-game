@@ -24,15 +24,18 @@ export interface LandmarkArtEntry {
 
 function SvgArt({
   id,
+  edge,
   children,
 }: {
   id: string;
+  edge?: string;
   children: React.ReactNode;
 }) {
   return (
     <svg
-      className="tile-corner-place-art"
+      className={`tile-corner-place-art${edge ? ` landmark-edge-${edge}` : ''}`}
       data-landmark-id={id}
+      data-landmark-edge={edge}
       viewBox="0 0 36 48"
       fill="currentColor"
       fillRule="evenodd"
@@ -233,11 +236,13 @@ export const COUNTRY_LANDMARK_ART_MAP: Record<string, LandmarkArtEntry> = {
     </>
   ),
   'indian:34': makeEntry(
-    'indian-marina-lighthouse',
-    'Marina Lighthouse',
+    'indian-marina-beach',
+    'Chennai Marina Beach',
     <>
-      <polygon points="18,4 22,11 14,11" />
-      <rect x="14" y="11" width="8" height="33" rx="1.5" />
+      <circle cx="9" cy="11" r="4" />
+      <polygon points="27,5 29.5,11 24.5,11" />
+      <rect x="24.5" y="11" width="5" height="21" rx="1" />
+      <path d="M2 31 Q11 26 20 31 T34 29 V35 H2 Z" opacity="0.65" />
       <path d="M2 37 Q10 33 18 37 T34 37 V44 H2 Z" />
     </>
   ),
@@ -374,15 +379,13 @@ export const COUNTRY_LANDMARK_ART_MAP: Record<string, LandmarkArtEntry> = {
     </>
   ),
   'usa:23': makeEntry(
-    'usa-hollywood-hills',
-    'Hollywood Hills Ridge',
+    'usa-hollywood-sign',
+    'LA Hollywood Sign',
     <>
-      <path d="M2 42 Q18 22 34 42 Z" />
-      <rect x="7" y="18" width="3" height="11" rx="0.5" />
-      <rect x="12" y="16" width="3" height="11" rx="0.5" />
-      <rect x="17" y="15" width="3" height="11" rx="0.5" />
-      <rect x="22" y="16" width="3" height="11" rx="0.5" />
-      <rect x="27" y="18" width="3" height="11" rx="0.5" />
+      <path d="M4 17 H7 V23 H10 V17 H13 V31 H10 V25.5 H7 V31 H4 Z" />
+      <path d="M15 16 H18 V27 L20 20 H22 L24 27 V16 H27 V31 H24 L21 24 L18 31 H15 Z" />
+      <path d="M29 17 H33 C34.5 17 35 18 35 20 V28 C35 30 34.5 31 33 31 H29 Z M31 19.5 V28.5 H32.8 V19.5 Z" />
+      <path d="M1 43 Q18 28 35 43 Z" />
     </>
   ),
   'usa:24': makeEntry(
@@ -710,14 +713,14 @@ export const COUNTRY_LANDMARK_ART_MAP: Record<string, LandmarkArtEntry> = {
     </>
   ),
   'japan:6': makeEntry(
-    'japan-nikko-pagoda',
-    'Nikko Pagoda',
+    'japan-toshogu-shrine',
+    'Nikko Toshogu Shrine',
     <>
-      <rect x="17" y="4" width="2" height="5" />
-      <polygon points="18,9 26,15 10,15" />
-      <polygon points="18,16 28,23 8,23" />
-      <polygon points="18,24 30,32 6,32" />
-      <rect x="11" y="32" width="14" height="12" />
+      <path d="M4 15 Q18 7 32 15 L30 19 H6 Z" />
+      <path d="M9 12 Q18 8 27 12 L25 15 H11 Z" />
+      <rect x="5" y="19" width="26" height="4" rx="0.8" />
+      <path d="M7 23 H29 V41 H22 V29 C22 25.5 14 25.5 14 29 V41 H7 Z" />
+      <rect x="3" y="41" width="30" height="3" rx="0.8" />
     </>
   ),
   'japan:8': makeEntry(
@@ -1109,12 +1112,14 @@ export const COUNTRY_LANDMARK_ART_MAP: Record<string, LandmarkArtEntry> = {
     </>
   ),
   'france:8': makeEntry(
-    'france-strasbourg-spire',
-    'Strasbourg Cathedral',
+    'france-petite-france',
+    'Strasbourg Petite France',
     <>
-      <polygon points="10,4 14,18 6,18" />
-      <rect x="6" y="18" width="8" height="26" />
-      <rect x="14" y="23" width="16" height="21" />
+      <polygon points="10,7 18,18 2,18" />
+      <rect x="3" y="18" width="14" height="16" />
+      <polygon points="26,9 34,20 18,20" />
+      <rect x="19" y="20" width="14" height="14" />
+      <path d="M2 35 H34 V43 H24 C24 38, 12 38, 12 43 H2 Z" />
     </>
   ),
   'france:9': makeEntry(
@@ -1174,11 +1179,13 @@ export const COUNTRY_LANDMARK_ART_MAP: Record<string, LandmarkArtEntry> = {
     </>
   ),
   'france:19': makeEntry(
-    'france-montpellier-arch',
-    'Montpellier Peyrou Arch',
+    'france-place-comedie',
+    'Montpellier Place de la Comédie',
     <>
-      <rect x="5" y="12" width="26" height="32" rx="1.5" />
-      <path d="M13 44 V29 C13 24, 23 24, 23 29 V44 Z" fill="#ffffff" opacity="0.55" />
+      <path d="M18 6 C22 9, 24 12, 24 15 H12 C12 12, 14 9, 18 6 Z" />
+      <path d="M5 15 H31 V30 H5 Z M9 20 H13 V27 H9 Z M16 20 H20 V27 H16 Z M23 20 H27 V27 H23 Z" />
+      <ellipse cx="18" cy="39" rx="11" ry="4" />
+      <rect x="16.5" y="31" width="3" height="7" />
     </>
   ),
   'france:21': makeEntry(
@@ -1260,9 +1267,11 @@ export const COUNTRY_LANDMARK_ART_MAP: Record<string, LandmarkArtEntry> = {
     'france-versailles-palace',
     'Palace of Versailles',
     <>
-      <rect x="11" y="12" width="14" height="32" />
-      <rect x="3" y="21" width="8" height="23" />
-      <rect x="25" y="21" width="8" height="23" />
+      <polygon points="18,6 24,13 12,13" />
+      <rect x="11" y="13" width="14" height="20" />
+      <rect x="3" y="18" width="8" height="15" />
+      <rect x="25" y="18" width="8" height="15" />
+      <path d="M2 37 Q18 33 34 37 V43 H2 Z" />
     </>
   ),
   'france:39': makeEntry(
@@ -1291,12 +1300,14 @@ export function resolveCountryLandmarkKey(
  * Legacy silhouette artwork preserved for Classic and City editions
  * (`london`, `tokyo`, `newyork`, `dubai`, `paris`).
  */
-const PlaceCornerGraphicLegacy: React.FC<{ property: Property }> = React.memo(({ property }) => {
+const PlaceCornerGraphicLegacy: React.FC<{ property: Property; edge?: string }> = React.memo(
+  ({ property, edge }) => {
   const key = `${property.name} ${property.landmark ?? ''}`.toLowerCase();
+  const artClass = `tile-corner-place-art${edge ? ` landmark-edge-${edge}` : ''}`;
 
   if (key.includes('taj') || key.includes('agra') || key.includes('lucknow')) {
     return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+      <svg className={artClass} data-landmark-edge={edge} viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
         <path d="M18 4 C22 10, 26 14, 26 20 L10 20 C10 14, 14 10, 18 4 Z" />
         <rect x="6" y="20" width="24" height="24" rx="2" />
         <rect x="2" y="15" width="2.5" height="29" rx="1" />
@@ -1314,7 +1325,7 @@ const PlaceCornerGraphicLegacy: React.FC<{ property: Property }> = React.memo(({
     key.includes('marine')
   ) {
     return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+      <svg className={artClass} data-landmark-edge={edge} viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
         <rect x="5" y="10" width="26" height="34" rx="2" />
         <rect x="9" y="5" width="18" height="6" rx="1.5" />
         <path d="M13 44 L13 27 C13 21, 23 21, 23 27 L23 44 Z" fill="#ffffff" opacity="0.55" />
@@ -1331,7 +1342,7 @@ const PlaceCornerGraphicLegacy: React.FC<{ property: Property }> = React.memo(({
     key.includes('palace')
   ) {
     return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+      <svg className={artClass} data-landmark-edge={edge} viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
         <polygon points="18,4 30,15 6,15" />
         <rect x="5" y="15" width="26" height="29" rx="2" />
         <circle cx="12" cy="23" r="2" fill="#ffffff" opacity="0.55" />
@@ -1352,7 +1363,7 @@ const PlaceCornerGraphicLegacy: React.FC<{ property: Property }> = React.memo(({
     key.includes('kerala')
   ) {
     return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+      <svg className={artClass} data-landmark-edge={edge} viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
         <circle cx="24" cy="14" r="6" />
         <path d="M3 32 Q10 28 18 32 T33 32 L33 44 L3 44 Z" />
         <path d="M7 28 L27 28 L23 23 L11 23 Z" opacity="0.85" />
@@ -1362,7 +1373,7 @@ const PlaceCornerGraphicLegacy: React.FC<{ property: Property }> = React.memo(({
 
   if (key.includes('shimla') || key.includes('rishikesh') || key.includes('manali') || key.includes('bridge')) {
     return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+      <svg className={artClass} data-landmark-edge={edge} viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
         <polygon points="12,12 24,42 2,42" />
         <polygon points="24,18 35,42 13,42" opacity="0.85" />
       </svg>
@@ -1378,7 +1389,7 @@ const PlaceCornerGraphicLegacy: React.FC<{ property: Property }> = React.memo(({
     key.includes('champs')
   ) {
     return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+      <svg className={artClass} data-landmark-edge={edge} viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
         <path d="M18 3 L22 20 L29 44 L7 44 L14 20 Z" />
         <rect x="12" y="25" width="12" height="3.5" rx="1" fill="#ffffff" opacity="0.55" />
         <path d="M14 44 L18 33 L22 44 Z" fill="#ffffff" opacity="0.55" />
@@ -1388,7 +1399,7 @@ const PlaceCornerGraphicLegacy: React.FC<{ property: Property }> = React.memo(({
 
   if (key.includes('london') || key.includes('ben') || key.includes('piccadilly') || key.includes('oxford')) {
     return (
-      <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+      <svg className={artClass} data-landmark-edge={edge} viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
         <polygon points="18,3 24,14 12,14" />
         <rect x="11" y="14" width="14" height="30" rx="1.5" />
         <circle cx="18" cy="22" r="4" fill="#ffffff" opacity="0.6" />
@@ -1397,7 +1408,7 @@ const PlaceCornerGraphicLegacy: React.FC<{ property: Property }> = React.memo(({
   }
 
   return (
-    <svg className="tile-corner-place-art" viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
+    <svg className={artClass} data-landmark-edge={edge} viewBox="0 0 36 48" fill="currentColor" aria-hidden="true">
       <rect x="12" y="8" width="13" height="36" rx="1.5" />
       <rect x="16" y="3" width="5" height="6" rx="1" />
       <rect x="4" y="22" width="6" height="22" rx="1" />
@@ -1409,11 +1420,16 @@ const PlaceCornerGraphicLegacy: React.FC<{ property: Property }> = React.memo(({
 export const PlaceCornerGraphic: React.FC<{
   property: Property;
   boardEdition?: BoardEdition;
-}> = React.memo(({ property, boardEdition }) => {
+  edge?: 'bottom' | 'left' | 'top' | 'right' | 'corner';
+}> = React.memo(({ property, boardEdition, edge }) => {
   if (property.type !== PropertyType.STREET) return null;
   const resolvedKey = resolveCountryLandmarkKey(boardEdition, property);
   if (resolvedKey) {
-    return <>{COUNTRY_LANDMARK_ART_MAP[resolvedKey].svg}</>;
+    const svgElement = COUNTRY_LANDMARK_ART_MAP[resolvedKey].svg;
+    if (edge && React.isValidElement(svgElement)) {
+      return React.cloneElement(svgElement as React.ReactElement<{ edge?: string }>, { edge });
+    }
+    return <>{svgElement}</>;
   }
-  return <PlaceCornerGraphicLegacy property={property} />;
+  return <PlaceCornerGraphicLegacy property={property} edge={edge} />;
 });

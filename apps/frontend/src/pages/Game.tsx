@@ -27,6 +27,12 @@ import {
 import { RulebookModal } from '../components/RulebookModal';
 import { generateAIChatReplies } from '../services/localAI';
 import {
+  HUMAN_EMOTES,
+  createAIEmoteTracker,
+  evaluateAIEmoteReactions,
+  type AIEmoteTracker,
+} from '../services/emotes';
+import {
   Settings,
   Crown,
   Lock,
@@ -46,6 +52,7 @@ import {
   Trash2,
   MessageCircle,
   Send,
+  Check,
 } from 'lucide-react';
 import { useGame } from '../hooks/useGame';
 import {
@@ -66,7 +73,7 @@ import {
 import { AuctionModal } from '../components/game/AuctionModal';
 import { TradeCenterModal } from '../components/game/TradeModals';
 import type { AISpeedMode } from './Settings';
-import { formatMoney, PropertyGroup, WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
+import { formatMoney, PropertyGroup, WORLD_EDITIONS, type BoardEdition, type GameState } from '@monopoly/shared';
 import { pickFunnyPlayerName } from '../services/localAI';
 import {
   playDiceRollSound,
@@ -313,7 +320,7 @@ export function Game() {
   const [feedExpanded, setFeedExpanded] = useState(false);
   const [feedTab, setFeedTab] = useState<'feed' | 'chat'>('feed');
   const [chatMessages, setChatMessages] = useState<
-    Array<{ id: string; playerName: string; color: string; text: string; ts: number }>
+    Array<{ id: string; playerId?: string; playerName: string; color: string; text: string; ts: number }>
   >([]);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [appTheme, setAppTheme] = useAppTheme();
@@ -334,6 +341,8 @@ export function Game() {
     () => localStorage.getItem('greedstreet_autoflip') !== 'false'
   );
   const [myAvatarUrl, setMyAvatarUrl] = useState<string | null>(() => getStoredAvatar());
+  const [pendingGameAvatarPreview, setPendingGameAvatarPreview] = useState<string | null>(null);
+  const [gameAvatarError, setGameAvatarError] = useState<string | null>(null);
   const [prefPlayerName, setPrefPlayerName] = useState<string>(
     () => user?.username || localStorage.getItem('greedstreet_player_name') || ''
   );
@@ -402,6 +411,70 @@ export function Game() {
     clearBoardNotificationTimer();
     setBoardNotification(null);
   }, [clearBoardNotificationTimer]);
+
+  const emoteTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const seenEmoteKeysRef = useRef<Set<string>>(new Set());
+  const prevGameStateForEmoteRef = useRef<GameState | null>(null);
+  const aiEmoteTrackerRef = useRef<AIEmoteTracker | null>(null);
+  const desktopEmoteBtnRef = useRef<HTMLButtonElement | null>(null);
+  const desktopEmotePickerRef = useRef<HTMLDivElement | null>(null);
+  const mobileEmoteBtnRef = useRef<HTMLButtonElement | null>(null);
+  const mobileEmoteDrawerRef = useRef<HTMLDivElement | null>(null);
+
+  const triggerPlayerEmote = useCallback((playerId: string, emoji: string, ts: number) => {
+    const existingTimer = emoteTimersRef.current[playerId];
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+    setActiveEmotes((curr) => ({ ...curr, [playerId]: { emoji, ts } }));
+    emoteTimersRef.current[playerId] = setTimeout(() => {
+      delete emoteTimersRef.current[playerId];
+      setActiveEmotes((curr) => {
+        if (curr[playerId]?.ts !== ts) return curr;
+        const next = { ...curr };
+        delete next[playerId];
+        return next;
+      });
+    }, 3200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      for (const t of Object.values(emoteTimersRef.current)) {
+        clearTimeout(t);
+      }
+      emoteTimersRef.current = {};
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!showEmoteBar) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (
+        desktopEmotePickerRef.current?.contains(target) ||
+        mobileEmoteDrawerRef.current?.contains(target) ||
+        desktopEmoteBtnRef.current?.contains(target) ||
+        mobileEmoteBtnRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setShowEmoteBar(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowEmoteBar(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showEmoteBar]);
+
   const deckOpenModeRef = useRef<'manual' | 'auto' | null>(null);
   const autoDeckRollsLeftRef = useRef<number>(0);
   const prevDiceRollRef = useRef<unknown>(null);
@@ -665,25 +738,31 @@ export function Game() {
           const isRemoteSpec = curState?.spectators?.some((s) => s.clientId === msg.senderId);
           if (isRemoteSpec) return;
           const claimed = curState?.players.find((p) => p.id === msg.playerId);
-          if (claimed?.clientId && claimed.clientId !== msg.senderId && msg.senderId !== trustedHostId) {
+          if (claimed?.isAI && trustedHostId && msg.senderId !== trustedHostId) {
             return;
           }
-          if (msg.senderId !== TAB_CLIENT_ID && !chatEmoteLimiterRef.current.allow(`emote:${msg.senderId}`)) {
+          if (
+            claimed &&
+            !claimed.isAI &&
+            claimed.clientId &&
+            claimed.clientId !== msg.senderId &&
+            msg.senderId !== trustedHostId
+          ) {
             return;
           }
-          const ts = msg.ts;
-          setActiveEmotes((curr) => ({
-            ...curr,
-            [msg.playerId]: { emoji: msg.emoji, ts },
-          }));
-          setTimeout(() => {
-            setActiveEmotes((curr) => {
-              if (curr[msg.playerId]?.ts !== ts) return curr;
-              const next = { ...curr };
-              delete next[msg.playerId];
-              return next;
-            });
-          }, 3200);
+          const dedupeKey = `${msg.senderId}:${msg.playerId}:${msg.ts}:${msg.emoji}`;
+          if (seenEmoteKeysRef.current.has(dedupeKey)) {
+            return;
+          }
+          seenEmoteKeysRef.current.add(dedupeKey);
+          if (seenEmoteKeysRef.current.size > 160) {
+            const firstKey = seenEmoteKeysRef.current.values().next().value;
+            if (firstKey) seenEmoteKeysRef.current.delete(firstKey);
+          }
+          if (msg.senderId !== TAB_CLIENT_ID && !chatEmoteLimiterRef.current.allow(`emote:${msg.playerId}`)) {
+            return;
+          }
+          triggerPlayerEmote(msg.playerId, msg.emoji, msg.ts);
         } else if (msg.type === 'CHAT' && msg.senderId !== TAB_CLIENT_ID) {
           if (envelope.transportSender !== msg.senderId) return;
           const isRemoteSpec = curState?.spectators?.some((s) => s.clientId === msg.senderId);
@@ -700,6 +779,7 @@ export function Game() {
             ...prev.slice(-49),
             {
               id: `${msg.senderId}-${msg.ts}`,
+              playerId: msg.playerId,
               playerName: msg.playerName,
               color: msg.color,
               text: msg.text,
@@ -1638,18 +1718,15 @@ export function Game() {
     const senderPlayer = roomCode
       ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID)
       : (!currentPlayer?.isAI ? currentPlayer : gameState.players.find((p) => !p.isAI)) ||
-      currentPlayer;
+        currentPlayer;
     if (!senderPlayer) return;
+    if (!chatEmoteLimiterRef.current.allow(`emote:${senderPlayer.id}`)) {
+      setShowEmoteBar(false);
+      return;
+    }
     const ts = Date.now();
-    setActiveEmotes((curr) => ({ ...curr, [senderPlayer.id]: { emoji, ts } }));
-    setTimeout(() => {
-      setActiveEmotes((curr) => {
-        if (curr[senderPlayer.id]?.ts !== ts) return curr;
-        const next = { ...curr };
-        delete next[senderPlayer.id];
-        return next;
-      });
-    }, 3200);
+    seenEmoteKeysRef.current.add(`${TAB_CLIENT_ID}:${senderPlayer.id}:${ts}:${emoji}`);
+    triggerPlayerEmote(senderPlayer.id, emoji, ts);
     if (roomCode) {
       broadcastRoomMessage(roomCode, {
         type: 'EMOTE',
@@ -1662,6 +1739,47 @@ export function Game() {
     }
     setShowEmoteBar(false);
   };
+
+  // Host-authoritative, transition-driven AI emote reactions (zero game-state mutation)
+  useEffect(() => {
+    if (!gameState) {
+      prevGameStateForEmoteRef.current = null;
+      aiEmoteTrackerRef.current = null;
+      return;
+    }
+    const prevState = prevGameStateForEmoteRef.current;
+    if (!aiEmoteTrackerRef.current || !prevState || prevState.id !== gameState.id) {
+      aiEmoteTrackerRef.current = createAIEmoteTracker(gameState);
+      prevGameStateForEmoteRef.current = gameState;
+      return;
+    }
+    const isAuthority = !roomCode || isLocalRoomHost(roomCode);
+    if (!isAuthority) {
+      prevGameStateForEmoteRef.current = gameState;
+      return;
+    }
+    const reactions = evaluateAIEmoteReactions(
+      prevState,
+      gameState,
+      aiEmoteTrackerRef.current,
+      Date.now()
+    );
+    prevGameStateForEmoteRef.current = gameState;
+    for (const r of reactions) {
+      seenEmoteKeysRef.current.add(`${TAB_CLIENT_ID}:${r.playerId}:${r.ts}:${r.emoji}`);
+      triggerPlayerEmote(r.playerId, r.emoji, r.ts);
+      if (roomCode) {
+        broadcastRoomMessage(roomCode, {
+          type: 'EMOTE',
+          senderId: TAB_CLIENT_ID,
+          playerId: r.playerId,
+          playerName: r.playerName,
+          emoji: r.emoji,
+          ts: r.ts,
+        });
+      }
+    }
+  }, [gameState, roomCode, triggerPlayerEmote]);
 
   const handleSendChat = useCallback((trimmed: string) => {
     if (!trimmed || useGameStore.getState().isSpectator) return;
@@ -1679,6 +1797,7 @@ export function Game() {
       ...prev.slice(-49),
       {
         id: `${TAB_CLIENT_ID}-${ts}`,
+        playerId: senderPlayer.id,
         playerName: senderPlayer.name,
         color: senderPlayer.color,
         text: trimmed,
@@ -1719,6 +1838,7 @@ export function Game() {
             ...prev.slice(-49),
             {
               id: `${reply.playerId}-${replyTs}`,
+              playerId: reply.playerId,
               playerName: reply.playerName,
               color: reply.color,
               text: reply.text,
@@ -2477,21 +2597,35 @@ export function Game() {
                         No messages yet. Say hi to the table!
                       </p>
                     ) : (
-                      chatMessages.map((cm) => (
-                        <div
-                          key={cm.id}
-                          className="px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/15 flex items-start gap-1.5"
-                        >
-                          <span
-                            className="w-2 h-2 rounded-full mt-1 flex-shrink-0"
-                            style={{ backgroundColor: cm.color }}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <span className="font-bold text-amber-200 mr-1.5">{cm.playerName}:</span>
-                            <span className="text-white break-words">{cm.text}</span>
+                      chatMessages.map((cm) => {
+                        const senderObj = cm.playerId
+                          ? gameState.players.find((p) => p.id === cm.playerId)
+                          : gameState.players.find((p) => p.name === cm.playerName);
+                        const cmAvatar = senderObj?.avatarUrl;
+                        return (
+                          <div
+                            key={cm.id}
+                            className="px-2.5 py-1.5 rounded-xl bg-white/10 border border-white/15 flex items-start gap-1.5"
+                          >
+                            {cmAvatar && failedAvatarUrls[senderObj!.id] !== cmAvatar ? (
+                              <img
+                                src={cmAvatar}
+                                alt={cm.playerName}
+                                className="w-4 h-4 rounded-full object-cover mt-0.5 flex-shrink-0 border border-white/50"
+                              />
+                            ) : (
+                              <span
+                                className="w-2.5 h-2.5 rounded-full mt-1 flex-shrink-0"
+                                style={{ backgroundColor: cm.color }}
+                              />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <span className="font-bold text-amber-200 mr-1.5">{cm.playerName}:</span>
+                              <span className="text-white break-words">{cm.text}</span>
+                            </div>
                           </div>
-                        </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                   {isSpectator ? (
@@ -2797,8 +2931,10 @@ export function Game() {
               </div>
 
               <button
+                ref={desktopEmoteBtnRef}
                 type="button"
                 disabled={isSpectator}
+                aria-expanded={showEmoteBar}
                 onClick={() => {
                   if (!isSpectator) setShowEmoteBar((v) => !v);
                 }}
@@ -2809,25 +2945,23 @@ export function Game() {
               </button>
 
               {showEmoteBar && !isSpectator && (
-                <div className="grid grid-cols-2 gap-1 p-2 rounded-2xl bg-black/40 border border-white/20">
-                  {[
-                    { emoji: '😂', label: 'Haha' },
-                    { emoji: '🔥', label: 'Nice!' },
-                    { emoji: '😎', label: 'Cool' },
-                    { emoji: '😭', label: 'Rip!' },
-                    { emoji: '💸', label: 'Pay Up' },
-                    { emoji: '👑', label: 'King' },
-                    { emoji: '🤝', label: 'Trade?' },
-                    { emoji: '😈', label: 'Watch Out' },
-                  ].map((em) => (
+                <div
+                  ref={desktopEmotePickerRef}
+                  role="dialog"
+                  aria-label="Choose live reaction emote"
+                  className="grid grid-cols-4 gap-1 p-2 rounded-2xl bg-slate-950/90 border border-white/25 max-h-56 overflow-y-auto shadow-xl"
+                >
+                  {HUMAN_EMOTES.map((em) => (
                     <button
                       key={em.emoji}
                       type="button"
+                      title={em.label}
+                      aria-label={`${em.label} (${em.emoji})`}
                       onClick={() => handleSendEmote(em.emoji)}
-                      className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-white/5 hover:bg-white/20 active:scale-95 text-xs font-bold text-white transition-all"
+                      className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl bg-white/10 hover:bg-white/25 active:scale-95 text-white transition-all"
                     >
-                      <span className="text-base">{em.emoji}</span>
-                      <span className="truncate text-[10px]">{em.label}</span>
+                      <span className="text-base leading-none">{em.emoji}</span>
+                      <span className="truncate max-w-full text-[9px] font-bold text-slate-200">{em.label}</span>
                     </button>
                   ))}
                 </div>
@@ -3065,26 +3199,23 @@ export function Game() {
 
       {/* Mobile & Tablet Floating Emote Picker Drawer (< lg) */}
       {showEmoteBar && !isSpectator && (
-        <div className="fixed bottom-16 left-3 right-3 z-40 lg:hidden max-w-md mx-auto">
-          <div className="gs-surface bg-slate-950/95 border border-white/30 rounded-2xl p-2.5 shadow-2xl grid grid-cols-4 gap-1.5">
-            {[
-              { emoji: '😂', label: 'Haha' },
-              { emoji: '🔥', label: 'Nice!' },
-              { emoji: '😎', label: 'Cool' },
-              { emoji: '😭', label: 'Rip!' },
-              { emoji: '💸', label: 'Pay Up' },
-              { emoji: '👑', label: 'King' },
-              { emoji: '🤝', label: 'Trade?' },
-              { emoji: '😈', label: 'Watch Out' },
-            ].map((em) => (
+        <div ref={mobileEmoteDrawerRef} className="fixed bottom-16 left-3 right-3 z-40 lg:hidden max-w-md mx-auto">
+          <div
+            role="dialog"
+            aria-label="Choose live reaction emote"
+            className="gs-surface bg-slate-950/95 border border-white/30 rounded-2xl p-2.5 shadow-2xl grid grid-cols-5 gap-1.5 max-h-56 overflow-y-auto"
+          >
+            {HUMAN_EMOTES.map((em) => (
               <button
                 key={em.emoji}
                 type="button"
+                title={em.label}
+                aria-label={`${em.label} (${em.emoji})`}
                 onClick={() => handleSendEmote(em.emoji)}
                 className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-white transition-all"
               >
                 <span className="text-lg leading-none">{em.emoji}</span>
-                <span className="text-[9px] font-bold text-slate-200">{em.label}</span>
+                <span className="text-[9px] font-bold text-slate-200 truncate max-w-full">{em.label}</span>
               </button>
             ))}
           </div>
@@ -3095,8 +3226,10 @@ export function Game() {
       <div className="fixed bottom-2 inset-x-2 z-30 lg:hidden pb-[env(safe-area-inset-bottom)]">
         <div className="gs-surface bg-slate-900/95 border border-white/30 rounded-full px-3 py-1.5 shadow-xl flex items-center justify-center gap-2">
           <button
+            ref={mobileEmoteBtnRef}
             type="button"
             disabled={isSpectator}
+            aria-expanded={showEmoteBar}
             onClick={() => {
               if (!isSpectator) setShowEmoteBar((v) => !v);
             }}
@@ -3909,70 +4042,112 @@ export function Game() {
               </div>
             </div>
 
-            {/* Local Profile Photo (Upload + Remove) */}
-            <div className="flex items-center justify-between gap-2 bg-black/20 border border-white/15 rounded-2xl px-3 py-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-full bg-white/10 border border-amber-300/60 overflow-hidden flex items-center justify-center">
-                  {myAvatarUrl ? (
-                    <img
-                      src={myAvatarUrl}
-                      alt="Avatar"
-                      onError={() => setMyAvatarUrl(null)}
-                      className="w-full h-full object-cover"
-                    />
+            {/* Local Profile Photo (Upload GIF/Photo + Live Preview + Remove) */}
+            <div className="bg-black/20 border border-white/15 rounded-2xl px-3 py-2 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-full bg-white/10 border border-amber-300/60 overflow-hidden flex items-center justify-center flex-shrink-0">
+                    {(pendingGameAvatarPreview ?? myAvatarUrl) ? (
+                      <img
+                        src={pendingGameAvatarPreview ?? myAvatarUrl!}
+                        alt="Avatar"
+                        onError={() => {
+                          setPendingGameAvatarPreview(null);
+                          setMyAvatarUrl(null);
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Camera className="w-4 h-4 text-amber-300" />
+                    )}
+                  </div>
+                  <span className="text-xs font-bold text-white">Profile Photo / GIF</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {pendingGameAvatarPreview ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const confirmed = pendingGameAvatarPreview;
+                          saveStoredAvatar(confirmed);
+                          setMyAvatarUrl(confirmed);
+                          setPendingGameAvatarPreview(null);
+                          setGameAvatarError(null);
+                          if (viewerPlayer) {
+                            updatePlayerProfile(viewerPlayer.id, {
+                              avatarUrl: confirmed,
+                              avatarCleared: false,
+                            });
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-400 text-slate-950 text-xs font-extrabold"
+                      >
+                        <Check className="w-3 h-3" />
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingGameAvatarPreview(null);
+                          setGameAvatarError(null);
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-white/15 text-slate-200 text-xs font-bold"
+                      >
+                        Cancel
+                      </button>
+                    </>
                   ) : (
-                    <Camera className="w-4 h-4 text-amber-300" />
+                    <>
+                      <label className={`px-3 py-1 rounded-full bg-white/15 text-xs font-bold text-amber-200 ${isSpectator ? 'opacity-45 pointer-events-none' : 'cursor-pointer hover:bg-white/25'}`}>
+                        Upload
+                        <input
+                          type="file"
+                          accept="image/gif,image/png,image/jpeg,image/webp,.gif,.png,.jpg,.jpeg,.webp"
+                          disabled={isSpectator}
+                          className="hidden"
+                          onChange={async (e) => {
+                            if (isSpectator) return;
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            try {
+                              const prepared = await compressAvatarFile(file);
+                              setGameAvatarError(null);
+                              setPendingGameAvatarPreview(prepared);
+                            } catch (err) {
+                              setGameAvatarError(err instanceof Error ? err.message : 'Invalid image file.');
+                            }
+                          }}
+                        />
+                      </label>
+                      {myAvatarUrl && !isSpectator && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            saveStoredAvatar(null);
+                            setMyAvatarUrl(null);
+                            setPendingGameAvatarPreview(null);
+                            setGameAvatarError(null);
+                            if (viewerPlayer) {
+                              updatePlayerProfile(viewerPlayer.id, {
+                                avatarUrl: null,
+                                avatarCleared: true,
+                              });
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
-                <span className="text-xs font-bold text-white">Profile Photo</span>
               </div>
-              <div className="flex items-center gap-1.5">
-                <label className={`px-3 py-1 rounded-full bg-white/15 text-xs font-bold text-amber-200 ${isSpectator ? 'opacity-45 pointer-events-none' : 'cursor-pointer hover:bg-white/25'}`}>
-                  Upload
-                  <input
-                    type="file"
-                    accept="image/*"
-                    disabled={isSpectator}
-                    className="hidden"
-                    onChange={async (e) => {
-                      if (isSpectator) return;
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      try {
-                        const compressed = await compressAvatarFile(file);
-                        saveStoredAvatar(compressed);
-                        setMyAvatarUrl(compressed);
-                        if (viewerPlayer) {
-                          updatePlayerProfile(viewerPlayer.id, {
-                            avatarUrl: compressed,
-                            avatarCleared: false,
-                          });
-                        }
-                      } catch {
-                        // ignore invalid file
-                      }
-                    }}
-                  />
-                </label>
-                {myAvatarUrl && !isSpectator && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      saveStoredAvatar(null);
-                      setMyAvatarUrl(null);
-                      if (viewerPlayer) {
-                        updatePlayerProfile(viewerPlayer.id, {
-                          avatarUrl: null,
-                          avatarCleared: true,
-                        });
-                      }
-                    }}
-                    className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
+              {gameAvatarError && (
+                <p className="text-[11px] font-bold text-rose-300">{gameAvatarError}</p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2">

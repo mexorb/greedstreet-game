@@ -13,6 +13,7 @@ import {
   PropertyGroup as PropertyGroupEnum,
   WORLD_EDITIONS,
   formatMoney,
+  getEmoteAnimationClass,
 } from '@monopoly/shared';
 import { PlaceCornerGraphic } from './landmarkArt';
 import {
@@ -391,6 +392,8 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
   }
 
   const isStreet = property.type === PropertyTypeEnum.STREET;
+  const longestWordLen = property.name.split(/\s+/).reduce((max, w) => Math.max(max, w.length), 0);
+  const isLongTileName = longestWordLen >= 8 || property.name.length >= 13;
 
   return (
     <button
@@ -435,10 +438,10 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
         />
       )}
 
-      {isStreet && <PlaceCornerGraphic property={property} boardEdition={boardEdition} />}
+      {isStreet && <PlaceCornerGraphic property={property} boardEdition={boardEdition} edge={edge} />}
 
       <div className="tile-inner">
-        <span className="tile-name">{property.name}</span>
+        <span className={`tile-name${isLongTileName ? ' is-long-name' : ''}`}>{property.name}</span>
 
         {!isStreet && <div className="tile-icon-wrap">{getSpecialIcon(property, edge)}</div>}
 
@@ -468,6 +471,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
   prev.isStanding === next.isStanding &&
   prev.boardTheme === next.boardTheme &&
   prev.boardEdition === next.boardEdition &&
+  prev.edge === next.edge &&
   prev.onSelect === next.onSelect
 );
 
@@ -930,7 +934,8 @@ export const Board: React.FC<BoardProps> = React.memo(({
                   {activeEmotes?.[player.id] && (
                     <span
                       key={activeEmotes[player.id].ts}
-                      className="absolute -top-4 left-1/2 -translate-x-1/2 z-30 px-1.5 py-0.5 rounded-full bg-white text-sm shadow-lg border border-slate-900 pointer-events-none"
+                      data-testid={`pawn-emote-${player.id}`}
+                      className={`gs-emote-pill ${getEmoteAnimationClass(activeEmotes[player.id].emoji)} absolute -top-5 left-1/2 z-[45] px-1.5 py-0.5 rounded-full bg-white text-sm shadow-lg border border-slate-900 pointer-events-none select-none`}
                     >
                       {activeEmotes[player.id].emoji}
                     </span>

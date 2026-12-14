@@ -9,8 +9,8 @@ import type { GameState, Move, MoveActionResult, SpectatorMember } from '@monopo
  * authoritative backend/broker.
  */
 
-export const MAX_ROOM_PAYLOAD_BYTES = 256 * 1024;
-export const MAX_AVATAR_DATA_CHARS = 220_000;
+export const MAX_ROOM_PAYLOAD_BYTES = 1024 * 1024;
+export const MAX_AVATAR_DATA_CHARS = 720_000;
 export const MAX_CHAT_LENGTH = 160;
 export const MAX_EMOTE_LENGTH = 16;
 
@@ -239,7 +239,16 @@ function validatePayloadShape(p: unknown): p is RoomSyncMessage {
     case 'READY_TOGGLE':
       return isNonEmptyStr(p.memberId, 128) && typeof p.isReady === 'boolean';
     case 'MEMBER_UPDATE':
-      return isNonEmptyStr(p.memberId, 128) && isPlainObject(p.patch);
+      if (!isNonEmptyStr(p.memberId, 128) || !isPlainObject(p.patch)) return false;
+      if (typeof p.patch.avatarUrl === 'string') {
+        if (
+          p.patch.avatarUrl.startsWith('blob:') ||
+          p.patch.avatarUrl.length > MAX_AVATAR_DATA_CHARS
+        ) {
+          return false;
+        }
+      }
+      return true;
     case 'EMOTE':
       return (
         isNonEmptyStr(p.senderId, 128) &&
@@ -298,7 +307,10 @@ function validatePayloadShape(p: unknown): p is RoomSyncMessage {
         p.avatarVersion >= 0 &&
         (p.avatarCleared === true ||
           p.avatarUrl === null ||
-          (typeof p.avatarUrl === 'string' && p.avatarUrl.length <= MAX_AVATAR_DATA_CHARS))
+          (typeof p.avatarUrl === 'string' &&
+            !p.avatarUrl.startsWith('blob:') &&
+            p.avatarUrl.startsWith('data:image/') &&
+            p.avatarUrl.length <= MAX_AVATAR_DATA_CHARS))
       );
     case 'AVATAR_REQUEST':
       return isNonEmptyStr(p.requesterClientId, 128) && isNonEmptyStr(p.playerId, 128);

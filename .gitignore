@@ -64,3 +64,4 @@ debug.log
 # Playwright artifacts
 playwright-report/
 test-results/
+storybook-static/

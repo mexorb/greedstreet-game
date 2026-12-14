@@ -57,6 +57,8 @@ export function Settings() {
   const [appTheme, setAppTheme] = useAppTheme();
   const isLight = appTheme === 'light';
   const [avatarUrl, setAvatarUrl] = useState<string | null>(() => getStoredAvatar());
+  const [pendingAvatarPreview, setPendingAvatarPreview] = useState<string | null>(null);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
   const [savedToast, setSavedToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -303,77 +305,119 @@ export function Settings() {
 
           <div className="space-y-1.5">
             <label className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
-              Custom Profile Image
+              Custom Profile Image (PNG, JPG, WebP or Animated GIF)
             </label>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <div className="w-12 h-12 rounded-full bg-black/35 border-2 border-amber-300/70 overflow-hidden flex items-center justify-center flex-shrink-0">
-                {avatarUrl ? (
+                {(pendingAvatarPreview ?? avatarUrl) ? (
                   <img
-                    src={avatarUrl}
+                    src={pendingAvatarPreview ?? avatarUrl!}
                     alt="Profile"
-                    onError={() => setAvatarUrl(null)}
+                    onError={() => {
+                      setPendingAvatarPreview(null);
+                      setAvatarUrl(null);
+                    }}
                     className="w-full h-full object-cover"
                   />
                 ) : (
                   <Palette className="w-5 h-5 text-amber-300" />
                 )}
               </div>
-              <label className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold text-white">
-                <Camera className="w-3.5 h-3.5 text-amber-300" />
-                Upload Photo
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    try {
-                      const compressed = await compressAvatarFile(file);
-                      saveStoredAvatar(compressed);
-                      setAvatarUrl(compressed);
+              {pendingAvatarPreview ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const confirmed = pendingAvatarPreview;
+                      saveStoredAvatar(confirmed);
+                      setAvatarUrl(confirmed);
+                      setPendingAvatarPreview(null);
+                      setAvatarError(null);
                       const store = useGameStore.getState();
                       if (store.gameState && !store.isSpectator) {
                         const localSeat = store.gameState.players.find(
                           (p) => !p.isAI && (!p.clientId || p.clientId === TAB_CLIENT_ID)
                         );
                         if (localSeat) {
-                          store.updatePlayerProfile(localSeat.id, { avatarUrl: compressed });
+                          store.updatePlayerProfile(localSeat.id, { avatarUrl: confirmed, avatarCleared: false });
                         }
                       }
-                      showToast('Profile image updated!');
-                    } catch {
-                      showToast('Invalid image file');
-                    }
-                  }}
-                />
-              </label>
-              {avatarUrl && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    saveStoredAvatar(null);
-                    setAvatarUrl(null);
-                    const store = useGameStore.getState();
-                    if (store.gameState && !store.isSpectator) {
-                      const localSeat = store.gameState.players.find(
-                        (p) => !p.isAI && (!p.clientId || p.clientId === TAB_CLIENT_ID)
-                      );
-                      if (localSeat) {
-                        store.updatePlayerProfile(localSeat.id, {
-                          avatarUrl: null,
-                          avatarCleared: true,
-                        });
-                      }
-                    }
-                    showToast('Profile image removed');
-                  }}
-                  className="px-3 py-1.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold"
-                >
-                  Remove
-                </button>
+                      showToast('Profile image saved!');
+                    }}
+                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-extrabold"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Confirm Avatar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingAvatarPreview(null);
+                      setAvatarError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <label className="cursor-pointer inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold text-white">
+                    <Camera className="w-3.5 h-3.5 text-amber-300" />
+                    Upload Photo / GIF
+                    <input
+                      type="file"
+                      accept="image/gif,image/png,image/jpeg,image/webp,.gif,.png,.jpg,.jpeg,.webp"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        try {
+                          const prepared = await compressAvatarFile(file);
+                          setAvatarError(null);
+                          setPendingAvatarPreview(prepared);
+                        } catch (err) {
+                          const msg = err instanceof Error ? err.message : 'Invalid image file';
+                          setAvatarError(msg);
+                          showToast(msg);
+                        }
+                      }}
+                    />
+                  </label>
+                  {avatarUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        saveStoredAvatar(null);
+                        setAvatarUrl(null);
+                        setPendingAvatarPreview(null);
+                        setAvatarError(null);
+                        const store = useGameStore.getState();
+                        if (store.gameState && !store.isSpectator) {
+                          const localSeat = store.gameState.players.find(
+                            (p) => !p.isAI && (!p.clientId || p.clientId === TAB_CLIENT_ID)
+                          );
+                          if (localSeat) {
+                            store.updatePlayerProfile(localSeat.id, {
+                              avatarUrl: null,
+                              avatarCleared: true,
+                            });
+                          }
+                        }
+                        showToast('Profile image removed');
+                      }}
+                      className="px-3 py-1.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </>
               )}
             </div>
+            {avatarError && (
+              <p className="text-[11px] font-bold text-rose-300">{avatarError}</p>
+            )}
           </div>
 
           <div className="space-y-1.5">
