@@ -116,7 +116,10 @@ export interface TradeOffer {
   requestedProperties: UUID[];
   offeredGetOutOfJailFree: number;
   requestedGetOutOfJailFree: number;
-  status: 'pending' | 'accepted' | 'rejected' | 'cancelled';
+  status: 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'expired' | 'invalid';
+  invalidReason?: string;
+  cancelledBy?: UUID;
+  respondedAt?: number;
   createdAt: number;
   expiresAt: number;
 }
@@ -209,6 +212,8 @@ export interface DebtObligation {
 
 export interface Move {
   id: UUID;
+  actionId?: string;
+  idempotencyKey?: string;
   playerId: UUID;
   turn: number;
   phase: GamePhase;
@@ -217,19 +222,39 @@ export interface Move {
   timestamp: number;
 }
 
+export interface MoveActionResult {
+  status: 'committed' | 'busy' | 'rejected' | 'unauthorized';
+  error?: string;
+  actionId?: string;
+  requestId?: string;
+  reasonCode?: string;
+  stateVersion?: number;
+}
+
+export interface SpectatorMember {
+  id: string;
+  name: string;
+  clientId?: string;
+  joinedAt: number;
+}
+
 export interface GameState {
   id: UUID;
   lobbyId?: UUID;
+  hostClientId?: string;
+  hostPlayerId?: UUID;
   stateVersion?: number;
   phase: GamePhase;
   rulesConfig: RulesConfig;
   board: Property[];
   players: Player[];
+  spectators?: SpectatorMember[];
   currentPlayerIndex: number;
   turn: number;
   diceRoll?: DiceRoll;
   doublesCount: number;
   rollsUsedThisTurn?: number;
+  rollOpportunityId?: string;
   extraRollGrantedThisTurn?: boolean;
   declinedPropertyIdThisTurn?: UUID;
   gotOutOfJailWithDoubles?: boolean;
@@ -260,6 +285,8 @@ export interface GameState {
     timestamp: number;
   };
   activeTrade?: TradeOffer;
+  pendingTrades?: TradeOffer[];
+  tradeHistory?: TradeOffer[];
   activeAuction?: Auction;
   pendingJailDecisionPlayerId?: UUID;
   winnerId?: UUID;

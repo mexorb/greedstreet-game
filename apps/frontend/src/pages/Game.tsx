@@ -200,6 +200,11 @@ export function Game() {
     auctionOpenBidding,
     auctionPassedPlayerIds,
     aiTradeStatusMsg,
+    isSpectator,
+    roomTransportStatus,
+    setRoomTransportStatus,
+    setFocusedTradeId,
+    updatePlayerProfile,
     connectionError,
     clearError,
     diceRolling,
@@ -346,6 +351,10 @@ export function Game() {
   const lastCashChimeAtRef = useRef<number>(0);
   const lastPeerSyncAtRef = useRef<number>(Date.now());
   const missedTurnsRef = useRef<Record<string, number>>({});
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  );
+  const [failedAvatarUrls, setFailedAvatarUrls] = useState<Record<string, string>>({});
   const pawnMoveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>[]>>({});
   const chanceTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const boardNotificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -424,8 +433,14 @@ export function Game() {
 
   const [searchParams] = useSearchParams();
   const roomCode = searchParams.get('room')?.trim().toUpperCase() || null;
+  const spectatorQueryParam = searchParams.get('spectator') === '1';
   const setActiveRoomCode = useGameStore((s) => s.setActiveRoomCode);
+  const setSpectatorMode = useGameStore((s) => s.setSpectatorMode);
   const applyRemoteGameState = useGameStore((s) => s.applyRemoteGameState);
+
+  useEffect(() => {
+    setSpectatorMode(spectatorQueryParam);
+  }, [spectatorQueryParam, setSpectatorMode]);
 
   const pendingLeaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
@@ -449,23 +464,72 @@ export function Game() {
     if (!roomCode) return;
     const unsubscribe = openRoomChannel(
       roomCode,
-      (msg) => {
+      async (msg) => {
         if (msg.type === 'STATE_SYNC' && msg.senderTabId !== TAB_CLIENT_ID) {
           lastPeerSyncAtRef.current = Date.now();
           applyRemoteGameState(msg.gameState);
+          setRoomTransportStatus('ready');
           if (msg.gameState?.id) {
             saveActiveRoomMatch(roomCode, msg.gameState.id);
           }
         } else if (msg.type === 'SYNC_REQUEST' && msg.senderId !== TAB_CLIENT_ID) {
           lastPeerSyncAtRef.current = Date.now();
           const latest = useGameStore.getState().gameState;
-          if (latest) {
+          if (latest && (!roomCode || isLocalRoomHost(roomCode))) {
             broadcastRoomMessage(roomCode, {
               type: 'STATE_SYNC',
               gameState: latest,
               senderTabId: TAB_CLIENT_ID,
             });
           }
+        } else if (msg.type === 'ACTION_REQUEST' && isLocalRoomHost(roomCode)) {
+          lastPeerSyncAtRef.current = Date.now();
+          const store = useGameStore.getState();
+          const curState = store.gameState;
+          const isRemoteSpectator = Boolean(
+            curState?.spectators?.some((s) => s.clientId === msg.senderClientId)
+          );
+          const actor = curState?.players.find((p) => p.id === msg.move.playerId);
+          const isAuthorizedActor = Boolean(
+            !isRemoteSpectator &&
+              actor &&
+              !actor.isAI &&
+              (!actor.clientId || actor.clientId === msg.senderClientId)
+          );
+          if (!curState || !isAuthorizedActor) {
+            broadcastRoomMessage(roomCode, {
+              type: 'ACTION_ACK',
+              requestId: msg.requestId,
+              targetClientId: msg.senderClientId,
+              result: {
+                status: 'rejected',
+                error: isRemoteSpectator
+                  ? 'Spectators cannot submit gameplay actions.'
+                  : 'Unauthorized player action.',
+                reasonCode: isRemoteSpectator ? 'SPECTATOR_FORBIDDEN' : 'UNAUTHORIZED',
+                requestId: msg.requestId,
+              },
+            });
+            return;
+          }
+          const result = await store.makeMove({
+            ...msg.move,
+            id: msg.requestId,
+            actionId: msg.requestId,
+          });
+          broadcastRoomMessage(roomCode, {
+            type: 'ACTION_ACK',
+            requestId: msg.requestId,
+            targetClientId: msg.senderClientId,
+            result,
+            gameState: useGameStore.getState().gameState ?? undefined,
+          });
+        } else if (msg.type === 'PROFILE_UPDATE' && msg.senderClientId !== TAB_CLIENT_ID) {
+          updatePlayerProfile(
+            msg.playerId,
+            { name: msg.name, avatarUrl: msg.avatarUrl },
+            true
+          );
         } else if (msg.type === 'EMOTE') {
           const ts = msg.ts;
           setActiveEmotes((curr) => ({
@@ -497,25 +561,37 @@ export function Game() {
       },
       {
         onPeerStatus: (status) => {
+          setRoomTransportStatus(
+            status === 'ready' ? 'ready' : status === 'error' ? 'reconnecting' : 'connecting'
+          );
           if (status === 'ready') {
             broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
           }
         },
       }
     );
+    const onOnline = () => {
+      setIsOnline(true);
+      requestSyncNow();
+    };
+    const onOffline = () => {
+      setIsOnline(false);
+    };
     const requestSyncNow = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
     };
-    window.addEventListener('online', requestSyncNow);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
     document.addEventListener('visibilitychange', requestSyncNow);
     return () => {
-      window.removeEventListener('online', requestSyncNow);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
       document.removeEventListener('visibilitychange', requestSyncNow);
       unsubscribe();
       setActiveRoomCode(null);
     };
-  }, [roomCode, setActiveRoomCode, applyRemoteGameState]);
+  }, [roomCode, setActiveRoomCode, applyRemoteGameState, updatePlayerProfile, setRoomTransportStatus]);
 
   // Destroy idle multiplayer live match if no other player joins/syncs within 10 minutes
   useEffect(() => {
@@ -680,15 +756,24 @@ export function Game() {
     }
   }, [gameState?.id, gameState?.rentEvents, gameState?.lastRentEvent, roomCode, expireRent, showBoardNotification, clearTimersForRent]);
 
-  const handleCollectRent = (rentId?: string) => {
+  const handleCollectRent = async (rentId?: string) => {
     const targetAlert = rentId
       ? activeRentAlerts.find((a) => a.id === rentId)
       : activeRentAlerts.find((a) => a.canCollect);
-    if (!targetAlert || !targetAlert.canCollect) return;
-    lastCashChimeAtRef.current = Date.now();
-    playCashChimeSound(muted);
+    if (!targetAlert || !targetAlert.canCollect || isSpectator) return;
     const collectorId = targetAlert.ownerId;
     const alertId = targetAlert.id;
+    const result = await collectRent(alertId);
+    if (result.status !== 'committed') {
+      showBoardNotification({
+        id: `rent-err-${alertId}-${Date.now()}`,
+        tone: 'tax',
+        text: result.error || 'Could not collect rent yet. Retry or verify owner status.',
+      });
+      return;
+    }
+    lastCashChimeAtRef.current = Date.now();
+    playCashChimeSound(muted);
     collectedNotifiedIdsRef.current.add(alertId);
     clearTimersForRent(alertId);
     if (collectorId) {
@@ -705,7 +790,6 @@ export function Game() {
       text: `${targetAlert.ownerName} collected ${formatMoney(targetAlert.amount)} rent from ${targetAlert.visitorName}!`,
     });
     setActiveRentAlerts((prev) => prev.filter((a) => a.id !== alertId));
-    void collectRent(alertId);
   };
 
   // Surface AI trade evaluations / counter-offer messages cleanly on the board
@@ -738,9 +822,12 @@ export function Game() {
       passAuction(true);
       return;
     }
-    if (!currentPlayer) return;
-    if (roomCode && !currentPlayer.isAI && !isMyTurn) return;
-    if (!isMyTurn || currentPlayer.isAI) return;
+    if (!currentPlayer || currentPlayer.isAI) return;
+    const hostRecoveringRemoteTurn = Boolean(
+      roomCode && isLocalRoomHost(roomCode) && !isMyTurn
+    );
+    if (roomCode && !isMyTurn && !hostRecoveringRemoteTurn) return;
+    if (!roomCode && !isMyTurn) return;
 
     if (roomCode) {
       const nextMissed = (missedTurnsRef.current[currentPlayer.id] ?? 0) + 1;
@@ -751,22 +838,32 @@ export function Game() {
           tone: 'tax',
           text: `${currentPlayer.name} missed 3 rounds and was disconnected from the match.`,
         });
-        declareBankruptcy(currentPlayer.id, true);
+        void declareBankruptcy(currentPlayer.id, true);
         return;
       }
       showBoardNotification({
         id: `wait-${Date.now()}`,
         tone: 'tax',
-        text: `Waiting for ${currentPlayer.name} (${nextMissed}/3 missed rounds)...`,
+        text: `${hostRecoveringRemoteTurn ? 'Host timer recovery: ' : ''}Waiting for ${currentPlayer.name} (${nextMissed}/3 missed rounds)...`,
       });
+    }
+
+    if (hostRecoveringRemoteTurn) {
+      if (canEndTurnNow) {
+        void endTurn();
+      } else if (canRollNow && !diceRolling) {
+        playDiceRollSound(mutedRef.current);
+        void rollDice();
+      }
+      return;
     }
 
     if (canRollNow && !diceRolling && Date.now() - lastManualRollAtRef.current >= 1500) {
       lastManualRollAtRef.current = Date.now();
       playDiceRollSound(mutedRef.current);
-      rollDice();
+      void rollDice();
     } else if (canEndTurnNow) {
-      endTurn();
+      void endTurn();
     }
   };
 
@@ -1417,12 +1514,12 @@ export function Game() {
     }
   }, [roomCode, chatMessages]);
 
-  const handleRollWithSound = () => {
-    if (diceRolling || gameState?.diceRoll) return;
+  const handleRollWithSound = (useBonusRoll = false) => {
+    if (isSpectator || diceRolling || (gameState?.diceRoll && !useBonusRoll)) return;
     if (currentPlayer) missedTurnsRef.current[currentPlayer.id] = 0;
     lastManualRollAtRef.current = Date.now();
     playDiceRollSound(muted);
-    rollDice();
+    void rollDice(useBonusRoll);
   };
 
   if (!gameState || !currentPlayer) {
@@ -1459,8 +1556,12 @@ export function Game() {
         : undefined;
     switch (action) {
       case 'rollDice':
-        if (!isMyTurn) return;
-        handleRollWithSound();
+        if (!isMyTurn || isSpectator) return;
+        handleRollWithSound(false);
+        break;
+      case 'rollBonusDice':
+        if (!isMyTurn || isSpectator) return;
+        handleRollWithSound(true);
         break;
       case 'buyProperty':
         if (!isMyTurn) return;
@@ -1588,6 +1689,12 @@ export function Game() {
     (p) => p.boardPosition === currentPlayer.position
   );
   const viewerPlayer = localViewerPlayer ?? currentPlayer;
+  const pendingTradesList =
+    gameState.pendingTrades && gameState.pendingTrades.length > 0
+      ? gameState.pendingTrades
+      : activeTrade && activeTrade.status === 'pending'
+        ? [activeTrade]
+        : [];
   const getGroupProgress = (prop: (typeof myPurchasedProps)[number]) => {
     if (!prop.group) return { owned: 1, total: 1, fullSet: false };
     const groupProps = gameState.board.filter((p) => p.group === prop.group);
@@ -1666,10 +1773,13 @@ export function Game() {
           />
           <div className="relative z-10 flex items-center gap-2.5 pl-1">
             <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
-              {player.avatarUrl ? (
+              {player.avatarUrl && failedAvatarUrls[player.id] !== player.avatarUrl ? (
                 <img
                   src={player.avatarUrl}
                   alt={player.name}
+                  onError={() =>
+                    setFailedAvatarUrls((prev) => ({ ...prev, [player.id]: player.avatarUrl! }))
+                  }
                   className="w-10 h-10 rounded-full object-cover border-2 border-white shadow-md"
                 />
               ) : (
@@ -1743,10 +1853,13 @@ export function Game() {
 
         <div className="relative z-10 flex items-center gap-2.5">
           <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
-            {player.avatarUrl ? (
+            {player.avatarUrl && failedAvatarUrls[player.id] !== player.avatarUrl ? (
               <img
                 src={player.avatarUrl}
                 alt={player.name}
+                onError={() =>
+                  setFailedAvatarUrls((prev) => ({ ...prev, [player.id]: player.avatarUrl! }))
+                }
                 className="w-[42px] h-[42px] rounded-full object-cover border-2 border-white shadow-md"
               />
             ) : (
@@ -1814,6 +1927,35 @@ export function Game() {
     <div className="min-h-screen bg-transparent text-white relative overflow-x-hidden pb-20 lg:pb-1">
       {/* Main Full-Screen 16:9 3-Column Layout (Board Maximized to Full Viewport Height) */}
       <main className="relative z-10 max-w-[1640px] mx-auto px-2 sm:px-3 py-2">
+        {(isSpectator ||
+          (!isOnline && Boolean(roomCode)) ||
+          (Boolean(roomCode) &&
+            (roomTransportStatus === 'host_offline' || roomTransportStatus === 'reconnecting'))) && (
+          <div className="mb-2 px-3.5 py-2 rounded-2xl bg-slate-950/85 border border-sky-400/50 text-xs flex flex-wrap items-center justify-between gap-2 shadow-lg">
+            <div className="flex flex-wrap items-center gap-2">
+              {isSpectator && (
+                <span className="px-2.5 py-0.5 rounded-full bg-sky-400 text-slate-950 font-black uppercase text-[10px]">
+                  SPECTATOR MODE (READ-ONLY)
+                </span>
+              )}
+              {!isOnline && roomCode && (
+                <span className="text-amber-200 font-bold">
+                  Offline — multiplayer room actions paused until network reconnects. Local solo vs AI remains playable.
+                </span>
+              )}
+              {isOnline && roomCode && roomTransportStatus === 'host_offline' && (
+                <span className="text-rose-200 font-bold">
+                  Room host is unreachable or offline. Waiting for host confirmation...
+                </span>
+              )}
+              {isOnline && roomCode && roomTransportStatus === 'reconnecting' && (
+                <span className="text-amber-200 font-bold">
+                  Reconnecting to P2P room relay...
+                </span>
+              )}
+            </div>
+          </div>
+        )}
         {gameState.phase === 'gameOver' && (
           <div className="mb-2 p-4 bg-slate-950/90 border-2 border-amber-300 rounded-2xl flex flex-wrap items-center justify-between gap-4 shadow-xl gs-modal-pop-in">
             <div className="flex items-center gap-3">
@@ -2156,6 +2298,7 @@ export function Game() {
               }
               inspectPropertyLabel={auctionOpenBidding && (activeAuction || gameState.activeAuction) ? 'LIVE AUCTION' : 'BUY / PASS'}
               isMyTurn={isMyTurn}
+              isSpectator={isSpectator}
               boardNotification={boardNotification}
               onDismissNotification={dismissBoardNotification}
               debtResolutionOverlay={
@@ -2332,11 +2475,12 @@ export function Game() {
               <div className="space-y-1.5">
                 <button
                   type="button"
-                  disabled={viewerPlayer.isBankrupt && !activeTrade}
+                  disabled={isSpectator || (viewerPlayer.isBankrupt && pendingTradesList.length === 0)}
                   onClick={() => {
-                    if (activeTrade) {
+                    if (isSpectator) return;
+                    if (pendingTradesList.length > 0) {
                       setTradeModalTab('active');
-                      setShowTradeModal(true);
+                      setShowTradeModal(true, pendingTradesList[0]);
                     } else if (!viewerPlayer.isBankrupt) {
                       const firstOpponent = gameState.players.find(
                         (p) => p.id !== viewerPlayer.id && !p.isBankrupt
@@ -2346,30 +2490,36 @@ export function Game() {
                       setShowProposeTrade(true);
                     }
                   }}
-                  title={viewerPlayer.isBankrupt ? 'Bankrupt players cannot propose new trades' : 'Open Trade Center'}
+                  title={
+                    isSpectator
+                      ? 'Spectators cannot initiate trades'
+                      : viewerPlayer.isBankrupt
+                        ? 'Bankrupt players cannot propose new trades'
+                        : 'Open Trade Center'
+                  }
                   className="relative w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-amber-400 to-orange-600 hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98] border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(234,88,12,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-transform"
                 >
                   <ArrowLeftRight className="w-4 h-4" />
-                  <span>{activeTrade ? 'ACTIVE TRADES' : 'TRADE'}</span>
-                  {activeTrade && (
+                  <span>{pendingTradesList.length > 0 ? 'ACTIVE TRADES' : 'TRADE'}</span>
+                  {pendingTradesList.length > 0 && (
                     <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black border border-white/60">
-                      1
+                      {pendingTradesList.length}
                     </span>
                   )}
                 </button>
-                {activeTrade && (
+                {pendingTradesList.length > 0 && (
                   <button
                     type="button"
                     onClick={() => {
                       setTradeModalTab('active');
-                      setShowTradeModal(true);
+                      setShowTradeModal(true, pendingTradesList[0]);
                     }}
                     className="w-full px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-300/50 text-amber-100 text-[11px] font-bold flex items-center justify-between gap-2 transition-colors"
                   >
                     <span className="truncate">
-                      Pending:{' '}
-                      {gameState.players.find((p) => p.id === activeTrade.fromPlayerId)?.name ?? 'Player'} →{' '}
-                      {gameState.players.find((p) => p.id === activeTrade.toPlayerId)?.name ?? 'Player'}
+                      Pending ({pendingTradesList.length}):{' '}
+                      {gameState.players.find((p) => p.id === pendingTradesList[0].fromPlayerId)?.name ?? 'Player'} →{' '}
+                      {gameState.players.find((p) => p.id === pendingTradesList[0].toPlayerId)?.name ?? 'Player'}
                     </span>
                     <span className="text-[10px] font-black text-amber-300 flex-shrink-0">VIEW ▾</span>
                   </button>
@@ -2693,11 +2843,12 @@ export function Game() {
           </button>
           <button
             type="button"
-            disabled={viewerPlayer.isBankrupt && !activeTrade}
+            disabled={isSpectator || (viewerPlayer.isBankrupt && pendingTradesList.length === 0)}
             onClick={() => {
-              if (activeTrade) {
+              if (isSpectator) return;
+              if (pendingTradesList.length > 0) {
                 setTradeModalTab('active');
-                setShowTradeModal(true);
+                setShowTradeModal(true, pendingTradesList[0]);
               } else if (!viewerPlayer.isBankrupt) {
                 const firstOpponent = gameState.players.find(
                   (p) => p.id !== viewerPlayer.id && !p.isBankrupt
@@ -2710,10 +2861,10 @@ export function Game() {
             className="flex-1 py-1.5 rounded-full bg-gradient-to-b from-orange-400/90 to-orange-600/90 disabled:opacity-45 border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
-            <span>{activeTrade ? 'ACTIVE TRADE' : 'TRADE'}</span>
-            {activeTrade && (
+            <span>{pendingTradesList.length > 0 ? 'ACTIVE TRADES' : 'TRADE'}</span>
+            {pendingTradesList.length > 0 && (
               <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-black border border-white/70">
-                1
+                {pendingTradesList.length}
               </span>
             )}
           </button>
@@ -2945,6 +3096,8 @@ export function Game() {
           setTradeModalTab('propose');
           setShowProposeTrade(true);
         }}
+        onSelectTrade={(trade) => setFocusedTradeId(trade.id)}
+        isSpectator={isSpectator}
       />
 
       {/* Buy Property & Live AI/Human Auction Modal */}
@@ -2957,6 +3110,7 @@ export function Game() {
         auctionOpenBidding={auctionOpenBidding}
         auctionPassedPlayerIds={auctionPassedPlayerIds}
         isMyTurn={isMyTurn}
+        isSpectator={isSpectator}
         timerResetKey={turnTimerKey}
         durationSeconds={60}
         isActionPending={isMovePending}
@@ -3489,6 +3643,9 @@ export function Game() {
                         const compressed = await compressAvatarFile(file);
                         saveStoredAvatar(compressed);
                         setMyAvatarUrl(compressed);
+                        if (viewerPlayer && !isSpectator) {
+                          updatePlayerProfile(viewerPlayer.id, { avatarUrl: compressed });
+                        }
                       } catch {
                         // ignore invalid file
                       }
@@ -3501,6 +3658,9 @@ export function Game() {
                     onClick={() => {
                       saveStoredAvatar(null);
                       setMyAvatarUrl(null);
+                      if (viewerPlayer && !isSpectator) {
+                        updatePlayerProfile(viewerPlayer.id, { avatarUrl: '' });
+                      }
                     }}
                     className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold"
                   >

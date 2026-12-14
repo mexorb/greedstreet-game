@@ -77,7 +77,7 @@ function buildRuleSections(cfg: RulesConfig): RuleSection[] {
       points: [
         'Each turn gives 1 dice roll by default: roll two 6-sided dice, move clockwise, and resolve the destination immediately.',
         cfg.chanceChestBonusRoll !== false
-          ? 'Chance / Community Chest Bonus Roll: Landing on Chance or Community Chest awards 1 bonus roll (up to 2 rolls maximum in that turn, unless sent to Jail).'
+          ? 'Chance / Community Chest Bonus Roll: Landing on Chance or Community Chest awards 1 bonus roll. Click the single-step "ROLL AGAIN (BONUS!)" button directly to roll immediately (max 2 rolls in that turn, unless sent to Jail).'
           : 'Bonus rolls on Chance / Community Chest are disabled in this match.',
         cfg.doublesRollAgain
           ? 'Doubles House Rule Active: Rolling doubles awards another roll (3 consecutive doubles send you directly to Jail).'
@@ -96,7 +96,7 @@ function buildRuleSections(cfg: RulesConfig): RuleSection[] {
         cfg.auctionOnDecline
           ? 'When landing on an unowned property, buy at printed price or decline to open a Live Auction where all active players may bid.'
           : 'Auction on Decline is disabled in this match; declined properties remain unowned.',
-        'Rent Collection Popup (Human & AI): Whenever a player lands on another player’s unmortgaged property, a 16-second COLLECT RENT popup appears beside that space while owed rent cash is reserved. Both Human and AI owners decide dynamically whether to collect it within 16s to transfer the rent.',
+        'Rent Collection Popup (Human & AI): Whenever a player lands on another player’s unmortgaged property, owed rent cash is immediately reserved (locked against unrelated spending) while a 16-second COLLECT RENT popup appears beside that space. Collecting within 16s executes an atomic ledger transfer from visitor to owner; closing or missing the window expires the claim cleanly.',
         'Streets: Base rent normally; 2× base rent with a complete unbuilt color set; printed house/hotel rent once improved.',
         'Railroads: $25 (1), $50 (2), $100 (3), $200 (4). Utilities: 4× dice total (1) or 10× dice total (both). Chance cards use 2× Railroad and 10× Utility multipliers.',
         'Mortgaged properties collect $0 rent. Owners in Jail still collect rent normally.',
@@ -151,8 +151,8 @@ function buildRuleSections(cfg: RulesConfig): RuleSection[] {
         'Explicit Debt Resolution: If you cannot pay full rent, tax, or card penalties in cash, your cash becomes $0 and an active Debt Obligation tracks what you owe.',
         'While in debt, you cannot roll, end turn, buy deeds, or spend cash—but you CAN sell buildings, mortgage unbuilt deeds, and trade assets for cash with Human or AI players to clear the debt.',
         'Any cash raised while in debt automatically pays down your Debt Obligation until cleared.',
-        'Trading allows cash, unbuilt properties, and Get Out of Jail Free cards (no IOUs; mortgaged deeds trigger a 10% Bank transfer fee). AI opponents evaluate value dynamically and may accept, counter, or decline.',
-        'Bankruptcy: If debt cannot be settled, declaring bankruptcy transfers remaining cash, liquidated building refunds, deeds, and cards to the creditor (or returns unmortgaged deeds to the Bank). Last solvent player wins!',
+        'Trading allows cash, unbuilt properties, and Get Out of Jail Free cards (no IOUs; mortgaged deeds trigger a 10% Bank transfer fee). All pending offers remain persisted in the Active Trades Inbox across modal closes, turn changes, and reloads until accepted, declined, cancelled, or invalidated if a deed changes ownership or receives buildings.',
+        'Bankruptcy & Spectators: If debt cannot be settled, declaring bankruptcy transfers remaining cash, liquidated building refunds, deeds, and cards to the creditor (or returns unmortgaged deeds to the Bank). Last solvent player wins! Spectators in multiplayer rooms have read-only board, auction, and trade access.',
       ],
     },
     {

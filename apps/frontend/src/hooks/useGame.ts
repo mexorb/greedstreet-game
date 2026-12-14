@@ -20,6 +20,12 @@ export function useGame() {
     auctionOpenBidding,
     auctionPassedPlayerIds,
     aiTradeStatusMsg,
+    isSpectator,
+    viewerRole,
+    roomTransportStatus,
+    setRoomTransportStatus,
+    setFocusedTradeId,
+    updatePlayerProfile,
     diceRolling,
     isMovePending,
     lastDiceRoll,
@@ -55,110 +61,83 @@ export function useGame() {
     clearError,
   } = useGameStore();
 
-  const handleRollDice = useCallback(async () => {
-    await rollDice();
-  }, [rollDice]);
+  const handleRollDice = useCallback(
+    (useBonusRoll = false) => rollDice(useBonusRoll),
+    [rollDice]
+  );
 
   const handleBuyProperty = useCallback(
-    async (propertyId: string) => {
-      await buyProperty(propertyId);
-    },
+    (propertyId: string) => buyProperty(propertyId),
     [buyProperty]
   );
 
   const handlePassAuction = useCallback(
-    async (forceFinalize?: boolean, passerId?: string) => {
-      await passAuction(forceFinalize, passerId);
-    },
+    (forceFinalize?: boolean, passerId?: string) => passAuction(forceFinalize, passerId),
     [passAuction]
   );
 
   const handleAuctionBid = useCallback(
-    async (auctionId: string, amount: number, bidderId?: string) => {
-      await auctionBid(auctionId, amount, bidderId);
-    },
+    (auctionId: string, amount: number, bidderId?: string) => auctionBid(auctionId, amount, bidderId),
     [auctionBid]
   );
 
-  const handlePayJailBail = useCallback(async () => {
-    await payJailBail();
-  }, [payJailBail]);
+  const handlePayJailBail = useCallback(() => payJailBail(), [payJailBail]);
 
-  const handleUseGetOutOfJailFree = useCallback(async () => {
-    await useGetOutOfJailFree();
-  }, [useGetOutOfJailFree]);
+  const handleUseGetOutOfJailFree = useCallback(
+    () => useGetOutOfJailFree(),
+    [useGetOutOfJailFree]
+  );
 
   const handleBuildHouse = useCallback(
-    async (propertyId: string) => {
-      await buildHouse(propertyId);
-    },
+    (propertyId: string) => buildHouse(propertyId),
     [buildHouse]
   );
 
   const handleSellHouse = useCallback(
-    async (propertyId: string) => {
-      await sellHouse(propertyId);
-    },
+    (propertyId: string) => sellHouse(propertyId),
     [sellHouse]
   );
 
   const handleMortgageProperty = useCallback(
-    async (propertyId: string) => {
-      await mortgageProperty(propertyId);
-    },
+    (propertyId: string) => mortgageProperty(propertyId),
     [mortgageProperty]
   );
 
   const handleUnmortgageProperty = useCallback(
-    async (propertyId: string) => {
-      await unmortgageProperty(propertyId);
-    },
+    (propertyId: string) => unmortgageProperty(propertyId),
     [unmortgageProperty]
   );
 
   const handleProposeTrade = useCallback(
-    async (trade: any, proposerId?: string) => {
-      await proposeTrade(trade, proposerId);
-    },
+    (trade: any, proposerId?: string) => proposeTrade(trade, proposerId),
     [proposeTrade]
   );
 
   const handleAcceptTrade = useCallback(
-    async (tradeId: string, responderId?: string) => {
-      await acceptTrade(tradeId, responderId);
-    },
+    (tradeId: string, responderId?: string) => acceptTrade(tradeId, responderId),
     [acceptTrade]
   );
 
   const handleRejectTrade = useCallback(
-    async (tradeId: string, responderId?: string) => {
-      await rejectTrade(tradeId, responderId);
-    },
+    (tradeId: string, responderId?: string) => rejectTrade(tradeId, responderId),
     [rejectTrade]
   );
 
-  const handleEndTurn = useCallback(async () => {
-    await endTurn();
-  }, [endTurn]);
+  const handleEndTurn = useCallback(() => endTurn(), [endTurn]);
 
   const handleCollectRent = useCallback(
-    async (rentId?: string) => {
-      await collectRent(rentId);
-    },
+    (rentId?: string) => collectRent(rentId),
     [collectRent]
   );
 
   const handleExpireRent = useCallback(
-    async (rentId?: string) => {
-      await expireRent(rentId);
-    },
+    (rentId?: string) => expireRent(rentId),
     [expireRent]
   );
 
   const handleDeclareBankruptcy = useCallback(
-    async (targetPlayerId?: string, allowRemoteAFKKick?: boolean) => {
-      await declareBankruptcy(targetPlayerId, allowRemoteAFKKick);
-    },
+    (targetPlayerId?: string, allowRemoteAFKKick?: boolean) =>
+      declareBankruptcy(targetPlayerId, allowRemoteAFKKick),
     [declareBankruptcy]
   );
 
@@ -182,6 +161,12 @@ export function useGame() {
     auctionOpenBidding,
     auctionPassedPlayerIds,
     aiTradeStatusMsg,
+    isSpectator,
+    viewerRole,
+    roomTransportStatus,
+    setRoomTransportStatus,
+    setFocusedTradeId,
+    updatePlayerProfile,
     diceRolling,
     isMovePending,
     lastDiceRoll,

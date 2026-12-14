@@ -80,7 +80,10 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
       expect(afterLand.lastRentEvent?.status).toBe('pending');
 
       // Owner triggers COLLECT_RENT (human click or AI dynamic decision) -> atomically debits visitor & credits owner
+      const collectActionId = `collect-once-${afterLand.lastRentEvent!.id}`;
       const afterCollect = engine.applyMove({
+        id: collectActionId,
+        actionId: collectActionId,
         playerId: p2.id,
         turn: afterLand.turn,
         phase: afterLand.phase,
@@ -92,18 +95,33 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
       expect(afterCollect.lastRentEvent?.collected).toBe(true);
       expect(afterCollect.lastRentEvent?.pendingCredit).toBe(0);
 
-      // Re-submitting COLLECT_RENT or EXPIRE_RENT must never duplicate or reverse cash
-      const afterRepeat = engine.applyMove({
+      // Re-delivering the identical actionId is idempotent and never duplicates cash
+      const afterSameAction = engine.applyMove({
+        id: collectActionId,
+        actionId: collectActionId,
         playerId: p2.id,
         turn: afterCollect.turn,
         phase: afterCollect.phase,
         action: PlayerAction.COLLECT_RENT,
-        data: { rentId: afterCollect.lastRentEvent!.id },
+        data: { rentId: afterLand.lastRentEvent!.id },
       });
-      expect(afterRepeat.players[0].money).toBe(1496);
-      expect(afterRepeat.players[1].money).toBe(1504);
-      expect(afterRepeat.transactions?.some((t) => t.status === 'completed' && t.completedAt > 0)).toBe(true);
-      expect(afterRepeat.rentEvents?.length).toBeGreaterThanOrEqual(1);
+      expect(afterSameAction.players[0].money).toBe(1496);
+      expect(afterSameAction.players[1].money).toBe(1504);
+
+      // Submitting a fresh COLLECT_RENT after settlement rejects cleanly without mutating cash
+      expect(() =>
+        engine.applyMove({
+          playerId: p2.id,
+          turn: afterCollect.turn,
+          phase: afterCollect.phase,
+          action: PlayerAction.COLLECT_RENT,
+          data: { rentId: afterLand.lastRentEvent!.id },
+        })
+      ).toThrow('Rent has already been collected');
+      expect(engine.getState().players[0].money).toBe(1496);
+      expect(engine.getState().players[1].money).toBe(1504);
+      expect(afterSameAction.transactions?.some((t) => t.status === 'completed' && t.completedAt > 0)).toBe(true);
+      expect(afterSameAction.rentEvents?.length).toBeGreaterThanOrEqual(1);
     }
 
     // Stale-turn roll request must be rejected cleanly
@@ -408,5 +426,281 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
     }
     const endedAfterTwo = chanceSetup.applyMove(createEndTurnMove(p2.id));
     expect(endedAfterTwo.currentPlayerIndex).toBe(0);
+  });
+
+  it('preserves unresolved pending rent past 40 resolved rents and enforces authorization and expiry deadline', () => {
+    const base = createTestEngine(3).getState();
+    const visitor = { ...base.players[0], isAI: false, money: 500, position: 0 };
+    const owner = { ...base.players[1], isAI: false, money: 1000, properties: [] as string[] };
+    const bystander = { ...base.players[2], isAI: false, money: 1000, properties: [] as string[] };
+    const now = Date.now();
+    const resolvedHistory = Array.from({ length: 45 }, (_, idx) => ({
+      id: `resolved-${idx}`,
+      propertyId: 'p-1',
+      propertyName: 'Resolved Ave',
+      boardPosition: 1,
+      visitorId: visitor.id,
+      visitorName: visitor.name,
+      ownerId: owner.id,
+      amount: 10,
+      pendingCredit: 0,
+      collected: true,
+      expired: false,
+      status: 'collected' as const,
+      timestamp: now - 100000 + idx,
+    }));
+    const activePending = {
+      id: 'pending-survivor',
+      propertyId: 'p-3',
+      propertyName: 'Baltic Ave',
+      boardPosition: 3,
+      visitorId: visitor.id,
+      visitorName: visitor.name,
+      ownerId: owner.id,
+      amount: 100,
+      pendingCredit: 100,
+      collected: false,
+      expired: false,
+      status: 'pending' as const,
+      timestamp: now,
+      expiresAt: now + 16000,
+    };
+
+    const prop1 = base.board.find((p) => p.boardPosition === 1)!;
+    const engine = new GameEngine({
+      ...base,
+      currentPlayerIndex: 0,
+      hostPlayerId: owner.id,
+      players: [visitor, { ...owner, properties: [prop1.id] }, bystander],
+      board: base.board.map((p) => (p.id === prop1.id ? { ...p, ownerId: owner.id } : p)),
+      rentEvents: [...resolvedHistory, activePending],
+      lastRentEvent: activePending,
+    });
+
+    // Bystander (non-owner, non-host) cannot collect or expire owner's rent
+    expect(() =>
+      engine.applyMove({
+        playerId: bystander.id,
+        turn: 1,
+        phase: GamePhase.PLAYING,
+        action: PlayerAction.COLLECT_RENT,
+        timestamp: now + 500,
+        data: { rentId: activePending.id },
+      })
+    ).toThrow(/turn, not/);
+
+    expect(() =>
+      engine.applyMove({
+        playerId: bystander.id,
+        turn: 1,
+        phase: GamePhase.PLAYING,
+        action: PlayerAction.EXPIRE_RENT,
+        timestamp: now + 20000,
+        data: { rentId: activePending.id },
+      })
+    ).toThrow(/turn, not/);
+
+    // Premature expiry before 16s deadline is rejected even from owner
+    expect(() =>
+      engine.applyMove({
+        playerId: owner.id,
+        turn: 1,
+        phase: GamePhase.PLAYING,
+        action: PlayerAction.EXPIRE_RENT,
+        timestamp: now + 1000,
+        data: { rentId: activePending.id },
+      })
+    ).toThrow('Rent window has not expired yet');
+
+    // Triggering 40+ resolved rents by collecting another rent still keeps activePending intact
+    const propOther = base.board.find((p) => p.boardPosition === 3)!;
+    const engineWithTwoPending = new GameEngine({
+      ...base,
+      currentPlayerIndex: 0,
+      hostPlayerId: owner.id,
+      players: [visitor, { ...owner, properties: [prop1.id] }, bystander],
+      board: base.board.map((p) => (p.id === prop1.id ? { ...p, ownerId: owner.id } : p)),
+      rentEvents: [
+        ...resolvedHistory,
+        activePending,
+        {
+          ...activePending,
+          id: 'pending-second',
+          propertyId: propOther.id,
+          amount: 50,
+          pendingCredit: 50,
+          expiresAt: now + 16000,
+        },
+      ],
+    });
+    const afterSecondCollected = engineWithTwoPending.applyMove({
+      playerId: owner.id,
+      turn: 1,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.COLLECT_RENT,
+      timestamp: now + 1000,
+      data: { rentId: 'pending-second' },
+    });
+    expect(afterSecondCollected.rentEvents?.some((r) => r.id === activePending.id && r.status === 'pending')).toBe(true);
+    // Unrelated pending rent ($100) kept reserved while paying 'pending-second' ($50 -> cash now $450, spendable $350)
+    // Visitor cannot buy propOther for $400 because $100 is reserved for activePending
+    expect(() =>
+      engineWithTwoPending.applyMove({
+        playerId: visitor.id,
+        turn: 1,
+        phase: GamePhase.AUCTION,
+        action: PlayerAction.BUY_PROPERTY,
+        timestamp: now + 1500,
+        data: { propertyId: base.board.find((p) => p.price && p.price >= 400)!.id },
+      })
+    ).toThrow();
+
+    // Post-deadline expiry succeeds once, and late collect afterwards is rejected
+    const expired = engine.applyMove({
+      playerId: owner.id,
+      turn: 1,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.EXPIRE_RENT,
+      timestamp: now + 16001,
+      data: { rentId: activePending.id },
+    });
+    expect(expired.rentEvents?.find((r) => r.id === activePending.id)?.status).toBe('expired');
+    expect(() =>
+      engine.applyMove({
+        playerId: owner.id,
+        turn: 1,
+        phase: GamePhase.PLAYING,
+        action: PlayerAction.COLLECT_RENT,
+        timestamp: now + 16002,
+        data: { rentId: activePending.id },
+      })
+    ).toThrow('Rent collection window has already expired');
+  });
+
+  it('rejects duplicate rollOpportunityId, supports one-step bonus roll, preserves multi-offer trades, and blocks spectators', () => {
+    const base = createTestEngine(2).getState();
+    const p1 = { ...base.players[0], isAI: false, money: 1500, properties: [] as string[] };
+    const p2 = { ...base.players[1], isAI: false, money: 1500, properties: [] as string[] };
+    const propA = base.board.find((p) => p.boardPosition === 1)!;
+    const propB = base.board.find((p) => p.boardPosition === 3)!;
+    const propC = base.board.find((p) => p.boardPosition === 6)!;
+
+    const engine = new GameEngine({
+      ...base,
+      currentPlayerIndex: 0,
+      turn: 3,
+      phase: GamePhase.TURN_END,
+      diceRoll: { die1: 1, die2: 2, total: 3, isDouble: false },
+      extraRollGrantedThisTurn: true,
+      rollsUsedThisTurn: 1,
+      rollOpportunityId: 'opp-bonus-1',
+      spectators: [{ id: 'spec-1', name: 'Watcher', clientId: 'spec-client', joinedAt: Date.now() }],
+      players: [
+        { ...p1, properties: [propA.id] },
+        { ...p2, properties: [propB.id, propC.id] },
+      ],
+      board: base.board.map((p) => {
+        if (p.id === propA.id) return { ...p, ownerId: p1.id };
+        if (p.id === propB.id || p.id === propC.id) return { ...p, ownerId: p2.id };
+        return p;
+      }),
+    });
+
+    // Spectator move rejected at engine boundary
+    expect(() =>
+      engine.applyMove({
+        playerId: 'spec-1',
+        turn: 3,
+        phase: GamePhase.TURN_END,
+        action: PlayerAction.END_TURN,
+        data: {},
+      })
+    ).toThrow(/is not in game/);
+
+    // Concurrent multi-offer trade proposals persist without clobbering each other
+    const trade1 = {
+      fromPlayerId: p1.id,
+      toPlayerId: p2.id,
+      offeredProperties: [propA.id],
+      offeredMoney: 0,
+      offeredGetOutOfJailFree: 0,
+      requestedProperties: [propB.id],
+      requestedMoney: 0,
+      requestedGetOutOfJailFree: 0,
+    };
+    const trade2 = {
+      fromPlayerId: p1.id,
+      toPlayerId: p2.id,
+      offeredProperties: [propA.id],
+      offeredMoney: 50,
+      offeredGetOutOfJailFree: 0,
+      requestedProperties: [propC.id],
+      requestedMoney: 0,
+      requestedGetOutOfJailFree: 0,
+    };
+    engine.applyMove({
+      playerId: p1.id,
+      turn: 3,
+      phase: GamePhase.TRADING,
+      action: PlayerAction.PROPOSE_TRADE,
+      data: trade1,
+    });
+    const withTwoTrades = engine.applyMove({
+      playerId: p1.id,
+      turn: 3,
+      phase: GamePhase.TRADING,
+      action: PlayerAction.PROPOSE_TRADE,
+      data: trade2,
+    });
+    expect(withTwoTrades.pendingTrades?.length).toBe(2);
+    const trade1Id = withTwoTrades.pendingTrades![0].id;
+    const trade2Id = withTwoTrades.pendingTrades![1].id;
+
+    // Submitting an unmatching rollOpportunityId even when eligible to roll is rejected
+    expect(() =>
+      engine.applyMove({
+        playerId: p1.id,
+        turn: 3,
+        phase: GamePhase.PLAYING,
+        action: PlayerAction.ROLL_DICE,
+        data: { useBonusRoll: true, rollOpportunityId: 'opp-stale' },
+      })
+    ).toThrow(/already rolled this turn/);
+
+    // One-step bonus roll works even while pendingTrades exist, and consumes rollOpportunityId
+    const rng = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3 (non-double)
+    const afterBonusRoll = engine.applyMove({
+      playerId: p1.id,
+      turn: 3,
+      phase: GamePhase.PLAYING,
+      action: PlayerAction.ROLL_DICE,
+      data: { useBonusRoll: true, rollOpportunityId: 'opp-bonus-1' },
+    });
+    rng.mockRestore();
+    expect(afterBonusRoll.rollsUsedThisTurn).toBe(2);
+    expect(afterBonusRoll.rollOpportunityId).not.toBe('opp-bonus-1');
+
+    // Re-rolling after bonus roll with old opportunity id is also rejected cleanly
+    expect(() =>
+      engine.applyMove({
+        playerId: p1.id,
+        turn: 3,
+        phase: GamePhase.PLAYING,
+        action: PlayerAction.ROLL_DICE,
+        data: { useBonusRoll: true, rollOpportunityId: 'opp-bonus-1' },
+      })
+    ).toThrow(/already rolled this turn/);
+
+    // Accepting trade1 automatically invalidates incompatible trade2 (same propA no longer owned by p1)
+    const afterAccept = engine.applyMove({
+      playerId: p2.id,
+      turn: 3,
+      phase: GamePhase.TRADING,
+      action: PlayerAction.ACCEPT_TRADE,
+      data: { tradeId: trade1Id },
+    });
+    expect(afterAccept.pendingTrades?.length).toBe(0);
+    expect(afterAccept.tradeHistory?.some((t) => t.id === trade1Id && t.status === 'accepted')).toBe(true);
+    expect(afterAccept.tradeHistory?.some((t) => t.id === trade2Id && t.status === 'invalid' && Boolean(t.invalidReason))).toBe(true);
   });
 });

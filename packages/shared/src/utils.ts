@@ -314,6 +314,21 @@ export function cloneGameState(state: GameState): GameState {
           requestedProperties: [...state.activeTrade.requestedProperties],
         }
       : undefined,
+    pendingTrades: state.pendingTrades
+      ? state.pendingTrades.map((t) => ({
+          ...t,
+          offeredProperties: [...t.offeredProperties],
+          requestedProperties: [...t.requestedProperties],
+        }))
+      : [],
+    tradeHistory: state.tradeHistory
+      ? state.tradeHistory.map((t) => ({
+          ...t,
+          offeredProperties: [...t.offeredProperties],
+          requestedProperties: [...t.requestedProperties],
+        }))
+      : [],
+    spectators: state.spectators ? state.spectators.map((s) => ({ ...s })) : [],
     lastRentEvent: state.lastRentEvent ? { ...state.lastRentEvent } : undefined,
     rentEvents: state.rentEvents ? state.rentEvents.map((r) => ({ ...r })) : [],
     lastTaxPaid: state.lastTaxPaid ? { ...state.lastTaxPaid } : undefined,

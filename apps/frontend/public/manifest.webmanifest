@@ -1,0 +1,25 @@
+{
+  "name": "GREEDSTREET — Online Multiplayer Board Game",
+  "short_name": "GREEDSTREET",
+  "description": "Free multiplayer property trading and strategy board game. Challenge AI or play with friends.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07160f",
+  "theme_color": "#07160f",
+  "categories": ["games", "board"],
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./og-greedstreet.png",
+      "sizes": "1200x630",
+      "type": "image/png"
+    }
+  ]
+}

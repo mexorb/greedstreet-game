@@ -150,6 +150,7 @@ interface BoardProps {
   canInspectProperty?: boolean;
   inspectPropertyLabel?: string;
   isMyTurn?: boolean;
+  isSpectator?: boolean;
   boardNotification?: { id: string; text: string; tone: 'chance' | 'chest' | 'tax' } | null;
   onDismissNotification?: () => void;
   debtResolutionOverlay?: React.ReactNode;
@@ -604,6 +605,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
   canInspectProperty = false,
   inspectPropertyLabel = 'VIEW DEED',
   isMyTurn = true,
+  isSpectator = false,
   boardNotification = null,
   onDismissNotification,
   debtResolutionOverlay,
@@ -617,6 +619,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
 }) => {
   const [internalFlippedDeck, setInternalFlippedDeck] =
     useState<FlippedBoardCardType | null>(null);
+  const [failedAvatars, setFailedAvatars] = useState<Record<string, string>>({});
 
   const flippedDeck =
     externalFlippedDeck !== undefined ? externalFlippedDeck : internalFlippedDeck;
@@ -756,7 +759,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
             </div>
 
             {/* Center Board Turn Button: ROLL DICE / PAY BAIL / LIVE AUCTION / END TURN */}
-            {(isMyTurn && (canRollDice || canEndTurn || canPayBail || canUseJailCard)) || canInspectProperty ? (
+            {!isSpectator && ((isMyTurn && (canRollDice || canEndTurn || canPayBail || canUseJailCard)) || canInspectProperty) ? (
               <div className="flex items-center justify-center gap-1.5 flex-wrap">
                 {(!isMyTurn || !canRollDice) && canInspectProperty && (
                   <button
@@ -787,7 +790,9 @@ export const Board: React.FC<BoardProps> = React.memo(({
                       type="button"
                       disabled={diceRolling}
                       onClick={() =>
-                        onActionClick?.(canRollDice ? 'rollDice' : 'endTurn')
+                        onActionClick?.(
+                          canRollDice ? 'rollDice' : isBonusRoll ? 'rollBonusDice' : 'endTurn'
+                        )
                       }
                       className={`center-turn-btn ${
                         canRollDice || isBonusRoll ? 'is-roll' : 'is-end'
@@ -834,9 +839,11 @@ export const Board: React.FC<BoardProps> = React.memo(({
               </div>
             ) : (
               <div className="center-turn-status">
-                {currentPlayer.isAI
-                  ? `${currentPlayer.name} thinking...`
-                  : `${currentPlayer.name}'s Turn`}
+                {isSpectator
+                  ? `Spectator View • ${currentPlayer.name}'s Turn`
+                  : currentPlayer.isAI
+                    ? `${currentPlayer.name} thinking...`
+                    : `${currentPlayer.name}'s Turn`}
               </div>
             )}
 
@@ -1017,10 +1024,16 @@ export const Board: React.FC<BoardProps> = React.memo(({
                   title={`${player.name} • ${formatMoney(player.money)}${player.inJail ? ' (In Jail)' : ''}`}
                 >
                   <span className="board-pawn-gloss" />
-                  {player.avatarUrl ? (
+                  {player.avatarUrl && failedAvatars[player.id] !== player.avatarUrl ? (
                     <img
                       src={player.avatarUrl}
                       alt={player.name}
+                      onError={() =>
+                        setFailedAvatars((prev) => ({
+                          ...prev,
+                          [player.id]: player.avatarUrl!,
+                        }))
+                      }
                       className="w-full h-full rounded-full object-cover relative z-[1]"
                     />
                   ) : (
@@ -1097,7 +1110,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
                     ? Math.min(82, baseY + stackIdx * 6.4)
                     : Math.max(18, baseY - stackIdx * 6.4);
 
-            const itemCanCollect = alert.canCollect ?? canCollectRent;
+            const itemCanCollect = !isSpectator && (alert.canCollect ?? canCollectRent);
             const ownerUpper = alert.ownerName.toUpperCase();
             const isAlreadyPaidViewer =
               !itemCanCollect && (alert.collected === true || alert.collected === undefined);

@@ -1,5 +1,5 @@
 import mqtt, { type MqttClient } from 'mqtt';
-import type { GameState } from '@monopoly/shared';
+import type { GameState, Move, MoveActionResult, SpectatorMember } from '@monopoly/shared';
 
 export interface FriendLobbyMember {
   id: string;
@@ -173,6 +173,11 @@ export type RoomSyncMessage =
   | { type: 'SYNC_REQUEST'; senderId: string }
   | { type: 'START_GAME'; gameId: string; gameState: GameState }
   | { type: 'STATE_SYNC'; gameState: GameState; senderTabId: string }
+  | { type: 'ACTION_REQUEST'; requestId: string; senderClientId: string; move: Move }
+  | { type: 'ACTION_ACK'; requestId: string; targetClientId: string; result: MoveActionResult; gameState?: GameState }
+  | { type: 'PROFILE_UPDATE'; senderClientId: string; playerId: string; name?: string; avatarUrl?: string }
+  | { type: 'SPECTATOR_JOIN'; spectator: SpectatorMember }
+  | { type: 'PEER_HEARTBEAT'; senderClientId: string; playerId?: string; isSpectator?: boolean; ts: number }
   | { type: 'ROOM_CLOSED'; roomCode: string };
 
 function getOrCreateTabClientId(): string {
@@ -502,6 +507,68 @@ export function isLocalRoomHost(roomCode: string): boolean {
   return loadRoomRoster(roomCode).some((m) => m.id === TAB_CLIENT_ID && m.isHost);
 }
 
+export function isRoomHost(roomCode: string): boolean {
+  return isLocalRoomHost(roomCode);
+}
+
+export function hasActiveRoomTransport(roomCode?: string | null): boolean {
+  if (!roomCode || !activeRoomSession || activeRoomSession.roomCode !== roomCode) {
+    return false;
+  }
+  return Boolean(activeRoomSession.client?.connected || activeRoomSession.channel);
+}
+
+export function getRoomTransportStatus(
+  roomCode?: string | null
+): 'local' | 'connecting' | 'ready' | 'reconnecting' {
+  if (!roomCode || !activeRoomSession || activeRoomSession.roomCode !== roomCode) {
+    return 'local';
+  }
+  if (activeRoomSession.status === 'ready') return 'ready';
+  if (activeRoomSession.status === 'error') return 'reconnecting';
+  return 'connecting';
+}
+
+const pendingActionAcks = new Map<
+  string,
+  (ack: Extract<RoomSyncMessage, { type: 'ACTION_ACK' }>) => void
+>();
+
+export function sendRoomActionRequest(
+  roomCode: string,
+  move: Move,
+  senderClientId: string = TAB_CLIENT_ID,
+  timeoutMs = 6500
+): Promise<{ result: MoveActionResult; gameState?: GameState }> {
+  const requestId = move.actionId || move.id;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingActionAcks.delete(requestId);
+      resolve({
+        result: {
+          status: 'rejected',
+          error: 'Host did not confirm action in time (host may be offline or disconnected)',
+          reasonCode: 'HOST_TIMEOUT',
+          requestId,
+        },
+      });
+    }, timeoutMs);
+
+    pendingActionAcks.set(requestId, (ack) => {
+      clearTimeout(timer);
+      pendingActionAcks.delete(requestId);
+      resolve({ result: ack.result, gameState: ack.gameState });
+    });
+
+    broadcastRoomMessage(roomCode, {
+      type: 'ACTION_REQUEST',
+      requestId,
+      senderClientId,
+      move,
+    });
+  });
+}
+
 export function closeRoomChannel(roomCode?: string): void {
   if (!activeRoomSession) return;
   if (roomCode && activeRoomSession.roomCode !== roomCode) return;
@@ -580,6 +647,12 @@ export function openRoomChannel(
   );
 
   const emitMessage = (msg: RoomSyncMessage) => {
+    if (msg.type === 'ACTION_ACK' && msg.targetClientId === TAB_CLIENT_ID) {
+      const resolver = pendingActionAcks.get(msg.requestId);
+      if (resolver) {
+        resolver(msg);
+      }
+    }
     listeners.forEach((fn) => fn(msg));
   };
   const setStatus = (status: 'connecting' | 'ready' | 'error') => {

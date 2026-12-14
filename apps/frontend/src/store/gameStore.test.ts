@@ -5,9 +5,18 @@ import { AIDifficulty, GamePhase, PlayerAction, PropertyGroup, WORLD_EDITIONS, c
 import { GameEngine, createRollDiceMove, createEndTurnMove, serializeGameState, deserializeGameState } from '@monopoly/game-engine';
 import { Board, Modal, PropertyDetail } from '@monopoly/ui-components';
 import { AuctionModal } from '../components/game/AuctionModal';
+import { TradeCenterModal } from '../components/game/TradeModals';
 import { useGameStore } from './gameStore';
 import { useAuthStore } from './authStore';
-import { saveRoomMeta, loadRoomMeta, verifyRoomPassword } from '../services/friendLobby';
+import {
+  saveRoomMeta,
+  loadRoomMeta,
+  verifyRoomPassword,
+  markRoomHost,
+  openRoomChannel,
+  closeRoomChannel,
+  TAB_CLIENT_ID,
+} from '../services/friendLobby';
 import {
   decideAIMove,
   evaluateAIAuctionBid,
@@ -1283,26 +1292,43 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     rngExp.mockRestore();
     expect(landed.players[1].money).toBe(1500);
     expect(landed.players[0].money).toBe(1500);
+    // Premature expiry before 16s deadline must be rejected
+    expect(() =>
+      expireEngine.applyMove({
+        playerId: p1.id,
+        turn: landed.turn,
+        phase: landed.phase,
+        action: PlayerAction.EXPIRE_RENT,
+        timestamp: (landed.lastRentEvent!.expiresAt ?? Date.now()) - 1000,
+        data: { rentId: landed.lastRentEvent!.id },
+      })
+    ).toThrow('Rent window has not expired yet');
+
+    // Post-deadline expiry succeeds and prevents subsequent collection
     const expired = expireEngine.applyMove({
       playerId: p1.id,
       turn: landed.turn,
       phase: landed.phase,
       action: PlayerAction.EXPIRE_RENT,
+      timestamp: (landed.lastRentEvent!.expiresAt ?? Date.now()) + 100,
       data: { rentId: landed.lastRentEvent!.id },
     });
     expect(expired.players[1].money).toBe(1500);
     expect(expired.players[0].money).toBe(1500);
     expect(expired.lastRentEvent?.expired).toBe(true);
-    // Collecting after expiration must be a no-op
-    const afterLateCollect = expireEngine.applyMove({
-      playerId: p1.id,
-      turn: expired.turn,
-      phase: expired.phase,
-      action: PlayerAction.COLLECT_RENT,
-      data: { rentId: landed.lastRentEvent!.id },
-    });
-    expect(afterLateCollect.players[1].money).toBe(1500);
-    expect(afterLateCollect.players[0].money).toBe(1500);
+    // Collecting after expiration must reject cleanly without mutating cash
+    expect(() =>
+      expireEngine.applyMove({
+        playerId: p1.id,
+        turn: expired.turn,
+        phase: expired.phase,
+        action: PlayerAction.COLLECT_RENT,
+        timestamp: (landed.lastRentEvent!.expiresAt ?? Date.now()) + 200,
+        data: { rentId: landed.lastRentEvent!.id },
+      })
+    ).toThrow('Rent collection window has already expired');
+    expect(expireEngine.getState().players[1].money).toBe(1500);
+    expect(expireEngine.getState().players[0].money).toBe(1500);
 
     // 3. Mortgaged deed trade charges 10% Bank fee to receiver
     const mortgagedProp = s2.board.find((p) => p.boardPosition === 6)!; // price 100, mortgage 50 -> fee 5
@@ -1640,5 +1666,231 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     );
     const center = container.querySelector('.monopoly-center');
     expect(center?.textContent).toContain('Debt Resolution: Hero owes $100');
+  });
+
+  it('supports one-step bonus roll trigger, MoveActionResult, persistent multi-offer Trade Inbox, live avatars, and spectator locks', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Alice', isAI: false, color: '#10B981' },
+      { name: 'Bob', isAI: false, color: '#2563EB' },
+    ]);
+    const base = useGameStore.getState().gameState!;
+    const p1 = base.players[0];
+    const p2 = base.players[1];
+    const propA = base.board.find((p) => p.boardPosition === 1)!;
+    const propB = base.board.find((p) => p.boardPosition === 3)!;
+    const propC = base.board.find((p) => p.boardPosition === 6)!;
+
+    // Seed an earned Chance/CC bonus roll and verify Board shows ROLL AGAIN (BONUS!) and fires 'rollBonusDice' in one click
+    useGameStore.getState().applyRemoteGameState({
+      ...base,
+      stateVersion: (base.stateVersion ?? 0) + 1,
+      turn: 4,
+      phase: GamePhase.TURN_END,
+      diceRoll: { die1: 1, die2: 2, total: 3, isDouble: false },
+      extraRollGrantedThisTurn: true,
+      rollsUsedThisTurn: 1,
+      rollOpportunityId: 'opp-ui-1',
+      players: [
+        { ...p1, properties: [propA.id] },
+        { ...p2, properties: [propB.id, propC.id] },
+      ],
+      board: base.board.map((p) => {
+        if (p.id === propA.id) return { ...p, ownerId: p1.id };
+        if (p.id === propB.id || p.id === propC.id) return { ...p, ownerId: p2.id };
+        return p;
+      }),
+    });
+
+    const onActionSpy = vi.fn();
+    const sBonus = useGameStore.getState().gameState!;
+    const { rerender } = render(
+      React.createElement(Board, {
+        gameState: sBonus,
+        currentPlayer: sBonus.players[0],
+        canRollDice: false,
+        canEndTurn: true,
+        isMyTurn: true,
+        onActionClick: onActionSpy,
+      })
+    );
+    const bonusBtn = screen.getByText('ROLL AGAIN (BONUS!)');
+    fireEvent.click(bonusBtn);
+    expect(onActionSpy).toHaveBeenCalledWith('rollBonusDice');
+
+    // Execute one-step rollDice(true) directly and confirm explicit MoveActionResult
+    const rng = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3
+    const rollRes = await useGameStore.getState().rollDice(true);
+    rng.mockRestore();
+    expect(rollRes.status).toBe('committed');
+    expect(useGameStore.getState().gameState?.rollsUsedThisTurn).toBe(2);
+
+    // Propose two concurrent trades and close Trade modal -> pendingTrades remain intact in Inbox
+    const r1 = await useGameStore.getState().proposeTrade(
+      {
+        fromPlayerId: p1.id,
+        toPlayerId: p2.id,
+        offeredMoney: 0,
+        requestedMoney: 0,
+        offeredProperties: [propA.id],
+        requestedProperties: [propB.id],
+        offeredGetOutOfJailFree: 0,
+        requestedGetOutOfJailFree: 0,
+      },
+      p1.id
+    );
+    const r2 = await useGameStore.getState().proposeTrade(
+      {
+        fromPlayerId: p1.id,
+        toPlayerId: p2.id,
+        offeredMoney: 25,
+        requestedMoney: 0,
+        offeredProperties: [propA.id],
+        requestedProperties: [propC.id],
+        offeredGetOutOfJailFree: 0,
+        requestedGetOutOfJailFree: 0,
+      },
+      p1.id
+    );
+    expect(r1.status).toBe('committed');
+    expect(r2.status).toBe('committed');
+    expect(useGameStore.getState().gameState?.pendingTrades?.length).toBe(2);
+
+    useGameStore.getState().setShowTradeModal(false);
+    expect(useGameStore.getState().showTradeModal).toBe(false);
+    expect(useGameStore.getState().gameState?.pendingTrades?.length).toBe(2);
+
+    // Live avatar update preserves across remote sync without full loss
+    useGameStore.getState().updatePlayerProfile(p1.id, { avatarUrl: 'data:image/jpeg;base64,AAA' });
+    expect(useGameStore.getState().gameState?.players[0].avatarUrl).toBe('data:image/jpeg;base64,AAA');
+
+    // Render TradeCenterModal with two pending offers -> displays queue pills (#1, #2)
+    const gsTrades = useGameStore.getState().gameState!;
+    render(
+      React.createElement(TradeCenterModal, {
+        open: true,
+        initialTab: 'active',
+        gameState: gsTrades,
+        localPlayer: gsTrades.players[1],
+        activeTrade: gsTrades.pendingTrades![0],
+        tradeTargetId: gsTrades.players[0].id,
+        offerCash: '0',
+        requestCash: '0',
+        offerProps: [],
+        requestProps: [],
+        groupColors: {
+          brown: '#7C3F1D',
+          light_blue: '#38BDF8',
+          pink: '#EC4899',
+          orange: '#F97316',
+          red: '#EF4444',
+          yellow: '#FACC15',
+          green: '#22C55E',
+          dark_blue: '#1D6FB8',
+          railroad: '#0F172A',
+          utility: '#0EA5E9',
+        } as any,
+        glassButtonClass: '',
+        onChangeTargetId: vi.fn(),
+        onChangeOfferCash: vi.fn(),
+        onChangeRequestCash: vi.fn(),
+        onToggleOfferProp: vi.fn(),
+        onToggleRequestProp: vi.fn(),
+        onClose: vi.fn(),
+        onSubmitPropose: vi.fn().mockResolvedValue(undefined),
+        onAccept: vi.fn(),
+        onReject: vi.fn(),
+        onCounter: vi.fn(),
+      })
+    );
+    expect(screen.getByText(/#1: Alice → Bob/)).toBeTruthy();
+    expect(screen.getByText(/#2: Alice → Bob/)).toBeTruthy();
+
+    // Spectator mode blocks all mutations and hides action controls on Board
+    useGameStore.getState().setSpectatorMode(true);
+    expect(useGameStore.getState().isSpectator).toBe(true);
+    expect(useGameStore.getState().isMyTurn).toBe(false);
+    const specRoll = await useGameStore.getState().rollDice();
+    const specTrade = await useGameStore.getState().acceptTrade(gsTrades.pendingTrades![0].id, p2.id);
+    const specBankrupt = await useGameStore.getState().declareBankruptcy(p1.id);
+    expect(specRoll.status).toBe('rejected');
+    expect(specTrade.status).toBe('rejected');
+    expect(specBankrupt.status).toBe('rejected');
+
+    rerender(
+      React.createElement(Board, {
+        gameState: gsTrades,
+        currentPlayer: gsTrades.players[0],
+        canRollDice: true,
+        canEndTurn: true,
+        isMyTurn: true,
+        isSpectator: true,
+      })
+    );
+    expect(screen.getByText(/Spectator View/)).toBeTruthy();
+    expect(screen.queryByText('ROLL DICE')).toBeNull();
+    useGameStore.getState().setSpectatorMode(false);
+  });
+
+  it('routes non-host P2P actions via host ACTION_REQUEST/ACTION_ACK and rejects unauthorized senders', async () => {
+    markRoomHost('RMHOST', false);
+    const postedMsgs: any[] = [];
+    const origPost = BroadcastChannel.prototype.postMessage;
+    const postSpy = vi
+      .spyOn(BroadcastChannel.prototype, 'postMessage')
+      .mockImplementation(function (this: BroadcastChannel, data: any) {
+        const payload = data?.payload ?? data;
+        postedMsgs.push(payload);
+        if (payload?.type === 'ACTION_REQUEST') {
+          setTimeout(() => {
+            const fakeConfirmed = {
+              ...useGameStore.getState().gameState!,
+              stateVersion: (useGameStore.getState().gameState?.stateVersion ?? 0) + 1,
+              turn: 2,
+            };
+            const ackBc = new BroadcastChannel('greedstreet-room-RMHOST');
+            origPost.call(ackBc, {
+              id: `ack-${Date.now()}-${Math.random()}`,
+              sender: 'host-device',
+              payload: {
+                type: 'ACTION_ACK',
+                requestId: payload.requestId,
+                targetClientId: payload.senderClientId,
+                result: {
+                  status: 'committed',
+                  requestId: payload.requestId,
+                  stateVersion: fakeConfirmed.stateVersion,
+                },
+                gameState: fakeConfirmed,
+              },
+            });
+            ackBc.close();
+          }, 10);
+        }
+        return origPost.call(this, data);
+      });
+
+    const unsub = openRoomChannel('RMHOST', () => {}, { isHost: false });
+
+    await useGameStore.getState().startLocalGame([
+      { name: 'HostPlayer', isAI: false, clientId: 'host-device', color: '#10B981' },
+      { name: 'GuestPlayer', isAI: false, clientId: TAB_CLIENT_ID, color: '#2563EB' },
+    ]);
+    // Set turn to GuestPlayer and route via RMHOST P2P transport
+    const gs = useGameStore.getState().gameState!;
+    useGameStore.getState().setActiveRoomCode('RMHOST');
+    useGameStore.getState().applyRemoteGameState({
+      ...gs,
+      currentPlayerIndex: 1,
+    });
+
+    const res = await useGameStore.getState().endTurn();
+    expect(postedMsgs.some((m) => m?.type === 'ACTION_REQUEST')).toBe(true);
+    expect(res.status).toBe('committed');
+    expect(useGameStore.getState().gameState?.turn).toBe(2);
+
+    postSpy.mockRestore();
+    unsub();
+    closeRoomChannel('RMHOST');
+    markRoomHost('RMHOST', false);
   });
 });

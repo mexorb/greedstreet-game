@@ -10,16 +10,20 @@ export interface SerializedGameState {
   v: number; // Version
   id: string;
   lobbyId?: string;
+  hostClientId?: string;
+  hostPlayerId?: string;
   stateVersion?: number;
   phase: number; // GamePhase enum index
   rules: SerializedRulesConfig;
   board: SerializedProperty[];
   players: SerializedPlayer[];
+  spectators?: GameState['spectators'];
   currentPlayerIndex: number;
   turn: number;
   diceRoll?: SerializedDiceRoll;
   doublesCount: number;
   rollsUsedThisTurn?: number;
+  rollOpportunityId?: string;
   extraRollGrantedThisTurn?: boolean;
   declinedPropertyIdThisTurn?: string;
   gotOutOfJailWithDoubles?: boolean;
@@ -36,6 +40,8 @@ export interface SerializedGameState {
   rentEvents?: GameState['rentEvents'];
   lastAuctionResult?: GameState['lastAuctionResult'];
   activeTrade?: SerializedTradeOffer;
+  pendingTrades?: SerializedTradeOffer[];
+  tradeHistory?: SerializedTradeOffer[];
   activeAuction?: SerializedAuction;
   pendingJailDecisionPlayerId?: string;
   winnerId?: string;
@@ -168,16 +174,20 @@ export function serializeGameState(state: GameState): SerializedGameState {
     v: 1,
     id: state.id,
     lobbyId: state.lobbyId,
+    hostClientId: state.hostClientId,
+    hostPlayerId: state.hostPlayerId,
     stateVersion: state.stateVersion ?? 0,
     phase: Object.values(GamePhase).indexOf(state.phase),
     rules: serializeRulesConfig(state.rulesConfig),
     board: state.board.map(serializeProperty),
     players: state.players.map(serializePlayer),
+    spectators: state.spectators?.map(s => ({ ...s })),
     currentPlayerIndex: state.currentPlayerIndex,
     turn: state.turn,
     diceRoll: state.diceRoll ? serializeDiceRoll(state.diceRoll) : undefined,
     doublesCount: state.doublesCount,
     rollsUsedThisTurn: state.rollsUsedThisTurn,
+    rollOpportunityId: state.rollOpportunityId,
     extraRollGrantedThisTurn: state.extraRollGrantedThisTurn,
     declinedPropertyIdThisTurn: state.declinedPropertyIdThisTurn,
     gotOutOfJailWithDoubles: state.gotOutOfJailWithDoubles,
@@ -194,6 +204,8 @@ export function serializeGameState(state: GameState): SerializedGameState {
     rentEvents: state.rentEvents?.map(r => ({ ...r })),
     lastAuctionResult: state.lastAuctionResult ? { ...state.lastAuctionResult } : undefined,
     activeTrade: state.activeTrade ? serializeTradeOffer(state.activeTrade) : undefined,
+    pendingTrades: state.pendingTrades?.map(serializeTradeOffer),
+    tradeHistory: state.tradeHistory?.map(serializeTradeOffer),
     activeAuction: state.activeAuction ? serializeAuction(state.activeAuction) : undefined,
     pendingJailDecisionPlayerId: state.pendingJailDecisionPlayerId,
     winnerId: state.winnerId,
@@ -211,16 +223,20 @@ export function deserializeGameState(data: SerializedGameState): GameState {
   return {
     id: data.id,
     lobbyId: data.lobbyId,
+    hostClientId: data.hostClientId,
+    hostPlayerId: data.hostPlayerId,
     stateVersion: data.stateVersion ?? 0,
     phase: Object.values(GamePhase)[data.phase],
     rulesConfig: deserializeRulesConfig(data.rules),
     board: data.board.map(deserializeProperty),
     players: data.players.map(deserializePlayer),
+    spectators: data.spectators?.map(s => ({ ...s })) ?? [],
     currentPlayerIndex: data.currentPlayerIndex,
     turn: data.turn,
     diceRoll: data.diceRoll ? deserializeDiceRoll(data.diceRoll) : undefined,
     doublesCount: data.doublesCount,
     rollsUsedThisTurn: data.rollsUsedThisTurn,
+    rollOpportunityId: data.rollOpportunityId,
     extraRollGrantedThisTurn: data.extraRollGrantedThisTurn,
     declinedPropertyIdThisTurn: data.declinedPropertyIdThisTurn,
     gotOutOfJailWithDoubles: data.gotOutOfJailWithDoubles,
@@ -237,6 +253,8 @@ export function deserializeGameState(data: SerializedGameState): GameState {
     rentEvents: data.rentEvents?.map(r => ({ ...r })) ?? [],
     lastAuctionResult: data.lastAuctionResult ? { ...data.lastAuctionResult } : undefined,
     activeTrade: data.activeTrade ? deserializeTradeOffer(data.activeTrade) : undefined,
+    pendingTrades: data.pendingTrades?.map(deserializeTradeOffer) ?? [],
+    tradeHistory: data.tradeHistory?.map(deserializeTradeOffer) ?? [],
     activeAuction: data.activeAuction ? deserializeAuction(data.activeAuction) : undefined,
     pendingJailDecisionPlayerId: data.pendingJailDecisionPlayerId,
     winnerId: data.winnerId,

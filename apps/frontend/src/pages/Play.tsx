@@ -1767,16 +1767,32 @@ export function Play() {
                     <span className="text-xs font-bold text-emerald-200">
                       Live match in progress for this room!
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveRoomCode(roomCode);
-                        navigate(`/game/${activeRoomMatchId}?room=${encodeURIComponent(roomCode)}`);
-                      }}
-                      className="px-3.5 py-1 rounded-full bg-emerald-400 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold shadow hover:brightness-105"
-                    >
-                      Rejoin Live Match
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveRoomCode(roomCode);
+                          useGameStore.getState().setSpectatorMode(false);
+                          navigate(`/game/${activeRoomMatchId}?room=${encodeURIComponent(roomCode)}`);
+                        }}
+                        className="px-3.5 py-1 rounded-full bg-emerald-400 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold shadow hover:brightness-105"
+                      >
+                        Rejoin Live Match
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveRoomCode(roomCode);
+                          useGameStore.getState().setSpectatorMode(true);
+                          navigate(
+                            `/game/${activeRoomMatchId}?room=${encodeURIComponent(roomCode)}&spectator=1`
+                          );
+                        }}
+                        className="px-3 py-1 rounded-full bg-sky-400/20 border border-sky-300/60 text-sky-100 font-['Fredoka',sans-serif] text-xs font-bold hover:bg-sky-400/30"
+                      >
+                        Watch as Spectator
+                      </button>
+                    </div>
                   </div>
                 )}
 

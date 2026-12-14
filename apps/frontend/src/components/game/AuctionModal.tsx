@@ -31,6 +31,7 @@ interface AuctionModalProps {
   auctionOpenBidding: boolean;
   auctionPassedPlayerIds: UUID[];
   isMyTurn: boolean;
+  isSpectator?: boolean;
   timerResetKey?: string;
   durationSeconds?: number;
   turnSecondsLeft?: number;
@@ -91,6 +92,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
   auctionOpenBidding,
   auctionPassedPlayerIds,
   isMyTurn,
+  isSpectator = false,
   timerResetKey,
   durationSeconds = 60,
   isActionPending = false,
@@ -106,12 +108,13 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
   if (!open || !activeAuction) return null;
 
   const auctionProperty = gameState.board.find((p) => p.id === activeAuction.propertyId);
-  const humanBidder =
-    (localPlayerId
-      ? gameState.players.find((p) => p.id === localPlayerId && !p.isAI && !p.isBankrupt)
-      : undefined) ||
-    (!currentPlayer.isAI ? currentPlayer : undefined) ||
-    gameState.players.find((p) => !p.isAI && !p.isBankrupt);
+  const humanBidder = isSpectator
+    ? undefined
+    : (localPlayerId
+        ? gameState.players.find((p) => p.id === localPlayerId && !p.isAI && !p.isBankrupt)
+        : undefined) ||
+      (!currentPlayer.isAI ? currentPlayer : undefined) ||
+      gameState.players.find((p) => !p.isAI && !p.isBankrupt);
   const highBidder = activeAuction.currentBidderId
     ? gameState.players.find((p) => p.id === activeAuction.currentBidderId)
     : undefined;
@@ -120,6 +123,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
       Boolean(activeAuction.passedPlayerIds?.includes(humanBidder.id))
     : true;
   const canBuyOutright =
+    !isSpectator &&
     !auctionOpenBidding &&
     isMyTurn &&
     Boolean(auctionProperty) &&
@@ -366,11 +370,13 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
                 </div>
               ) : (
                 <div className="rounded-xl bg-rose-500/15 border border-rose-300/40 px-3 py-2 text-center text-xs font-bold text-rose-200">
-                  You passed on this auction — spectators cannot re-enter bidding.
+                  {isSpectator
+                    ? 'Spectator View — live auction is read-only for spectators.'
+                    : 'You passed on this auction — spectators cannot re-enter bidding.'}
                 </div>
               )}
             </div>
-          ) : !canBuyOutright ? (
+          ) : !canBuyOutright && !isSpectator ? (
             <div className="flex justify-end pt-1">
               {gameState.rulesConfig.auctionOnDecline ? (
                 <button

@@ -4,6 +4,8 @@ import { Volume2, VolumeX, Sparkles, Globe2, Trash2, Save, RotateCcw, Check, Pal
 import { WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { useAuth } from '../hooks/useAuth';
+import { useGameStore } from '../store/gameStore';
+import { TAB_CLIENT_ID } from '../services/friendLobby';
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
 import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
 import { pickFunnyPlayerName } from '../services/localAI';
@@ -77,6 +79,18 @@ export function Settings() {
     localStorage.setItem('greedstreet_reduce_motion', String(reduceMotion));
     localStorage.setItem('greedstreet_autoflip', String(autoFlipCards));
     localStorage.setItem('greedstreet_auto_end_turn', String(autoEndTurn));
+    const store = useGameStore.getState();
+    if (store.gameState && !store.isSpectator) {
+      const localSeat = store.gameState.players.find(
+        (p) => !p.isAI && (!p.clientId || p.clientId === TAB_CLIENT_ID)
+      );
+      if (localSeat) {
+        store.updatePlayerProfile(localSeat.id, {
+          name: cleanName,
+          avatarUrl: avatarUrl || '',
+        });
+      }
+    }
     showToast('Settings saved!');
   };
 
@@ -294,7 +308,12 @@ export function Settings() {
             <div className="flex items-center gap-3">
               <div className="w-12 h-12 rounded-full bg-black/35 border-2 border-amber-300/70 overflow-hidden flex items-center justify-center flex-shrink-0">
                 {avatarUrl ? (
-                  <img src={avatarUrl} alt="Profile" className="w-full h-full object-cover" />
+                  <img
+                    src={avatarUrl}
+                    alt="Profile"
+                    onError={() => setAvatarUrl(null)}
+                    className="w-full h-full object-cover"
+                  />
                 ) : (
                   <Palette className="w-5 h-5 text-amber-300" />
                 )}
@@ -313,6 +332,15 @@ export function Settings() {
                       const compressed = await compressAvatarFile(file);
                       saveStoredAvatar(compressed);
                       setAvatarUrl(compressed);
+                      const store = useGameStore.getState();
+                      if (store.gameState && !store.isSpectator) {
+                        const localSeat = store.gameState.players.find(
+                          (p) => !p.isAI && (!p.clientId || p.clientId === TAB_CLIENT_ID)
+                        );
+                        if (localSeat) {
+                          store.updatePlayerProfile(localSeat.id, { avatarUrl: compressed });
+                        }
+                      }
                       showToast('Profile image updated!');
                     } catch {
                       showToast('Invalid image file');
@@ -326,6 +354,15 @@ export function Settings() {
                   onClick={() => {
                     saveStoredAvatar(null);
                     setAvatarUrl(null);
+                    const store = useGameStore.getState();
+                    if (store.gameState && !store.isSpectator) {
+                      const localSeat = store.gameState.players.find(
+                        (p) => !p.isAI && (!p.clientId || p.clientId === TAB_CLIENT_ID)
+                      );
+                      if (localSeat) {
+                        store.updatePlayerProfile(localSeat.id, { avatarUrl: '' });
+                      }
+                    }
                     showToast('Profile image removed');
                   }}
                   className="px-3 py-1.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold"
