@@ -1,11 +1,13 @@
 import mqtt, { type MqttClient } from 'mqtt';
 import type { GameState, Move, MoveActionResult, SpectatorMember } from '@monopoly/shared';
+import { stripLargeAvatarsForSync } from './avatar';
 
 export interface FriendLobbyMember {
   id: string;
   name: string;
   color: string;
   avatarUrl?: string;
+  avatarVersion?: number;
   isHost: boolean;
   isReady?: boolean;
   readyAt?: number;
@@ -171,13 +173,46 @@ export type RoomSyncMessage =
       ts: number;
     }
   | { type: 'SYNC_REQUEST'; senderId: string }
-  | { type: 'START_GAME'; gameId: string; gameState: GameState }
+  | { type: 'START_GAME'; gameId: string; gameState: GameState; senderClientId?: string }
   | { type: 'STATE_SYNC'; gameState: GameState; senderTabId: string }
-  | { type: 'ACTION_REQUEST'; requestId: string; senderClientId: string; move: Move }
-  | { type: 'ACTION_ACK'; requestId: string; targetClientId: string; result: MoveActionResult; gameState?: GameState }
-  | { type: 'PROFILE_UPDATE'; senderClientId: string; playerId: string; name?: string; avatarUrl?: string }
+  | {
+      type: 'ACTION_REQUEST';
+      requestId: string;
+      senderClientId: string;
+      expectedStateVersion?: number;
+      move: Move;
+    }
+  | {
+      type: 'ACTION_ACK';
+      requestId: string;
+      targetClientId: string;
+      result: MoveActionResult;
+      gameState?: GameState;
+    }
+  | {
+      type: 'PROFILE_UPDATE';
+      senderClientId: string;
+      playerId: string;
+      name?: string;
+      avatarVersion?: number;
+      avatarUrl?: string;
+    }
+  | {
+      type: 'AVATAR_SYNC';
+      senderClientId: string;
+      playerId: string;
+      avatarVersion: number;
+      avatarUrl: string;
+    }
+  | {
+      type: 'AVATAR_REQUEST';
+      requesterClientId: string;
+      playerId: string;
+      avatarVersion?: number;
+    }
   | { type: 'SPECTATOR_JOIN'; spectator: SpectatorMember }
-  | { type: 'PEER_HEARTBEAT'; senderClientId: string; playerId?: string; isSpectator?: boolean; ts: number }
+  | { type: 'SPECTATOR_LEAVE'; spectatorId: string; clientId: string }
+  | { type: 'PEER_HEARTBEAT'; senderClientId: string; playerId?: string; isSpectator?: boolean; isHost?: boolean; ts: number }
   | { type: 'ROOM_CLOSED'; roomCode: string };
 
 function getOrCreateTabClientId(): string {
@@ -538,7 +573,8 @@ export function sendRoomActionRequest(
   roomCode: string,
   move: Move,
   senderClientId: string = TAB_CLIENT_ID,
-  timeoutMs = 6500
+  timeoutMs = 6500,
+  expectedStateVersion?: number
 ): Promise<{ result: MoveActionResult; gameState?: GameState }> {
   const requestId = move.actionId || move.id;
   return new Promise((resolve) => {
@@ -564,6 +600,7 @@ export function sendRoomActionRequest(
       type: 'ACTION_REQUEST',
       requestId,
       senderClientId,
+      expectedStateVersion,
       move,
     });
   });
@@ -853,7 +890,15 @@ export function deleteRoom(roomCode: string): void {
 }
 
 export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): void {
-  const env = { id: nextEnvelopeId(), sender: TAB_CLIENT_ID, payload: msg };
+  let wireMsg: RoomSyncMessage = msg;
+  if (msg.type === 'STATE_SYNC') {
+    wireMsg = { ...msg, gameState: stripLargeAvatarsForSync(msg.gameState) };
+  } else if (msg.type === 'START_GAME') {
+    wireMsg = { ...msg, gameState: stripLargeAvatarsForSync(msg.gameState) };
+  } else if (msg.type === 'ACTION_ACK' && msg.gameState) {
+    wireMsg = { ...msg, gameState: stripLargeAvatarsForSync(msg.gameState) };
+  }
+  const env = { id: nextEnvelopeId(), sender: TAB_CLIENT_ID, payload: wireMsg };
   rememberEnvelope(env.id);
 
   if (typeof BroadcastChannel !== 'undefined') {

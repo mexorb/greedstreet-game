@@ -9,6 +9,12 @@ import { TradeCenterModal } from '../components/game/TradeModals';
 import { useGameStore } from './gameStore';
 import { useAuthStore } from './authStore';
 import {
+  cachePlayerAvatar,
+  getCachedPlayerAvatar,
+  hydrateAvatarsFromCache,
+  stripLargeAvatarsForSync,
+} from '../services/avatar';
+import {
   saveRoomMeta,
   loadRoomMeta,
   verifyRoomPassword,
@@ -1892,5 +1898,132 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     unsub();
     closeRoomChannel('RMHOST');
     markRoomHost('RMHOST', false);
+  });
+
+  it('rejects forged non-host STATE_SYNC, enforces host-offline locks, restores turns from TRADING, syncs versioned avatars out-of-band, and locks Spectator PropertyDetail', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'HostHero', isAI: false, clientId: TAB_CLIENT_ID, color: '#10B981' },
+      { name: 'PeerFriend', isAI: false, clientId: 'peer-client-2', color: '#2563EB' },
+    ]);
+    const initial = useGameStore.getState().gameState!;
+    const p1 = initial.players[0];
+    const p2 = initial.players[1];
+    const propA = initial.board.find((p) => p.boardPosition === 1)!;
+    const propB = initial.board.find((p) => p.boardPosition === 3)!;
+
+    // 1. Proposing a trade must NEVER strip 'rollDice' from possibleActions (root fix for missing Roll button!)
+    useGameStore.getState().applyRemoteGameState({
+      ...initial,
+      stateVersion: (initial.stateVersion ?? 0) + 1,
+      players: [
+        { ...p1, properties: [propA.id] },
+        { ...p2, properties: [propB.id] },
+      ],
+      board: initial.board.map((p) => {
+        if (p.id === propA.id) return { ...p, ownerId: p1.id };
+        if (p.id === propB.id) return { ...p, ownerId: p2.id };
+        return p;
+      }),
+    });
+    await useGameStore.getState().proposeTrade(
+      {
+        fromPlayerId: p1.id,
+        toPlayerId: p2.id,
+        offeredMoney: 0,
+        requestedMoney: 0,
+        offeredProperties: [propA.id],
+        requestedProperties: [propB.id],
+        offeredGetOutOfJailFree: 0,
+        requestedGetOutOfJailFree: 0,
+      },
+      p1.id
+    );
+    expect(useGameStore.getState().gameState?.phase).toBe(GamePhase.TRADING);
+    expect(useGameStore.getState().possibleActions).toContain('rollDice');
+
+    // 2. Forged STATE_SYNC from non-host peer must be rejected and preserve authoritative turn & cash
+    const authVer = useGameStore.getState().gameState!.stateVersion!;
+    useGameStore.getState().applyRemoteGameState(
+      {
+        ...useGameStore.getState().gameState!,
+        stateVersion: authVer + 50,
+        turn: 99,
+        players: useGameStore.getState().gameState!.players.map((pl) => ({ ...pl, money: 99999 })),
+      },
+      'malicious-forger-client'
+    );
+    expect(useGameStore.getState().gameState?.turn).toBe(1);
+    expect(useGameStore.getState().gameState?.players[0].money).toBe(1500);
+    expect(useGameStore.getState().connectionError).toMatch(/unauthorized/i);
+
+    // 3. Out-of-band versioned avatar stripping & cache invalidation + unauthorized AVATAR_SYNC check
+    const bigDataUrl = 'data:image/jpeg;base64,' + 'A'.repeat(400);
+    useGameStore.getState().updatePlayerProfile(p1.id, { avatarUrl: bigDataUrl });
+    const v1State = useGameStore.getState().gameState!;
+    const ver1 = v1State.players[0].avatarVersion!;
+    expect(ver1).toBeGreaterThanOrEqual(1);
+    expect(v1State.turn).toBe(1); // Does not reset match state
+    const stripped = stripLargeAvatarsForSync(v1State);
+    expect(stripped.players[0].avatarUrl).toBeUndefined(); // Base64 omitted from STATE_SYNC frame!
+    expect(stripped.players[0].avatarVersion).toBe(ver1);
+    const rehydrated = hydrateAvatarsFromCache(stripped);
+    expect(rehydrated.players[0].avatarUrl).toBe(bigDataUrl);
+
+    // Cache invalidation on avatar update + reject spoofed sender
+    const newerDataUrl = 'data:image/jpeg;base64,' + 'B'.repeat(400);
+    useGameStore.getState().applyAvatarSync(p1.id, ver1 + 1, newerDataUrl, 'wrong-impersonator');
+    expect(useGameStore.getState().gameState?.players[0].avatarUrl).toBe(bigDataUrl);
+    useGameStore.getState().updatePlayerProfile(p1.id, { avatarUrl: newerDataUrl });
+    const ver2 = useGameStore.getState().gameState!.players[0].avatarVersion!;
+    expect(ver2).toBeGreaterThan(ver1);
+    expect(getCachedPlayerAvatar(p1.id, ver1)).toBeUndefined(); // old version invalidated
+    expect(getCachedPlayerAvatar(p1.id, ver2)).toBe(newerDataUrl);
+    cachePlayerAvatar(p1.id, ver2, undefined);
+
+    // 4. Register spectator at runtime & verify PropertyDetail + store enforcement
+    useGameStore.getState().registerSpectator({
+      id: 'runtime-spec-1',
+      name: 'LiveSpectator',
+      clientId: 'spectator-device-9',
+      joinedAt: Date.now(),
+    });
+    expect(useGameStore.getState().gameState?.spectators?.some((s) => s.id === 'runtime-spec-1')).toBe(true);
+    useGameStore.getState().setSpectatorMode(true);
+    const { container } = render(
+      React.createElement(PropertyDetail, {
+        property: propA,
+        gameState: useGameStore.getState().gameState!,
+        currentPlayer: useGameStore.getState().gameState!.players[0],
+        isSpectator: true,
+        onClose: vi.fn(),
+        onAction: vi.fn(),
+      })
+    );
+    expect(container.textContent).toContain('Spectator View');
+    expect(screen.queryByText('BUY')).toBeNull();
+    useGameStore.getState().setSpectatorMode(false);
+    useGameStore.getState().removeSpectator('runtime-spec-1');
+    expect(useGameStore.getState().gameState?.spectators?.length).toBe(0);
+
+    // 5. Host offline guard blocks remote peer actions cleanly & clears lock on reconnect
+    markRoomHost('RMOFF', false);
+    const unsubOff = openRoomChannel('RMOFF', () => {}, { isHost: false });
+    useGameStore.getState().setActiveRoomCode('RMOFF');
+    useGameStore.getState().setRoomTransportStatus('host_offline');
+    const offRes = await useGameStore.getState().endTurn();
+    expect(offRes.status).toBe('rejected');
+    expect(offRes.reasonCode).toBe('HOST_OFFLINE');
+    useGameStore.getState().setRoomTransportStatus('ready');
+    // Reconnect snapshot clears any stuck pending lock and restores turn
+    useGameStore.getState().applyRemoteGameState(
+      {
+        ...useGameStore.getState().gameState!,
+        stateVersion: (useGameStore.getState().gameState?.stateVersion ?? 0) + 1,
+      },
+      TAB_CLIENT_ID
+    );
+    expect(useGameStore.getState().isMovePending).toBe(false);
+    unsubOff();
+    closeRoomChannel('RMOFF');
   });
 });

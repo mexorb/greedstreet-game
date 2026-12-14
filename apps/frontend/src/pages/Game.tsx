@@ -11,9 +11,15 @@ import {
   destroyActiveRoomMatch,
   deleteRoom,
   isLocalRoomHost,
+  loadRoomMeta,
 } from '../services/friendLobby';
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
-import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
+import {
+  compressAvatarFile,
+  getCachedPlayerAvatar,
+  getStoredAvatar,
+  saveStoredAvatar,
+} from '../services/avatar';
 import { RulebookModal } from '../components/RulebookModal';
 import { generateAIChatReplies } from '../services/localAI';
 import {
@@ -350,6 +356,9 @@ export function Game() {
   const moveFinishAtRef = useRef<number>(0);
   const lastCashChimeAtRef = useRef<number>(0);
   const lastPeerSyncAtRef = useRef<number>(Date.now());
+  const lastHostHeartbeatRef = useRef<number>(Date.now());
+  const requestedAvatarsRef = useRef<Set<string>>(new Set());
+  const recentHostAcksRef = useRef<Map<string, { result: any; gameState?: any }>>(new Map());
   const missedTurnsRef = useRef<Record<string, number>>({});
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
@@ -465,71 +474,221 @@ export function Game() {
     const unsubscribe = openRoomChannel(
       roomCode,
       async (msg) => {
+        const store = useGameStore.getState();
+        const curState = store.gameState;
+        const trustedHostId =
+          curState?.hostClientId || loadRoomMeta(roomCode)?.hostClientId;
+
         if (msg.type === 'STATE_SYNC' && msg.senderTabId !== TAB_CLIENT_ID) {
+          if (trustedHostId && msg.senderTabId !== trustedHostId) {
+            return;
+          }
           lastPeerSyncAtRef.current = Date.now();
-          applyRemoteGameState(msg.gameState);
+          lastHostHeartbeatRef.current = Date.now();
+          applyRemoteGameState(msg.gameState, msg.senderTabId);
           setRoomTransportStatus('ready');
           if (msg.gameState?.id) {
             saveActiveRoomMatch(roomCode, msg.gameState.id);
           }
+          // Request out-of-band avatars once for any unknown avatarVersion
+          for (const rp of msg.gameState?.players ?? []) {
+            if (rp.avatarVersion && rp.avatarVersion > 0 && !rp.avatarUrl) {
+              const cached = getCachedPlayerAvatar(rp.id, rp.avatarVersion);
+              const reqKey = `${rp.id}:${rp.avatarVersion}`;
+              if (!cached && !requestedAvatarsRef.current.has(reqKey)) {
+                requestedAvatarsRef.current.add(reqKey);
+                broadcastRoomMessage(roomCode, {
+                  type: 'AVATAR_REQUEST',
+                  requesterClientId: TAB_CLIENT_ID,
+                  playerId: rp.id,
+                  avatarVersion: rp.avatarVersion,
+                });
+              }
+            }
+          }
+        } else if (msg.type === 'PEER_HEARTBEAT' && msg.senderClientId !== TAB_CLIENT_ID) {
+          lastPeerSyncAtRef.current = Date.now();
+          if (msg.isHost && (!trustedHostId || msg.senderClientId === trustedHostId)) {
+            lastHostHeartbeatRef.current = Date.now();
+            if (store.roomTransportStatus === 'host_offline') {
+              setRoomTransportStatus('ready');
+            }
+          }
         } else if (msg.type === 'SYNC_REQUEST' && msg.senderId !== TAB_CLIENT_ID) {
           lastPeerSyncAtRef.current = Date.now();
           const latest = useGameStore.getState().gameState;
-          if (latest && (!roomCode || isLocalRoomHost(roomCode))) {
+          if (latest && isLocalRoomHost(roomCode)) {
             broadcastRoomMessage(roomCode, {
               type: 'STATE_SYNC',
               gameState: latest,
               senderTabId: TAB_CLIENT_ID,
             });
           }
+        } else if (msg.type === 'SPECTATOR_JOIN' && isLocalRoomHost(roomCode)) {
+          if (msg.spectator?.clientId && msg.spectator.clientId !== TAB_CLIENT_ID) {
+            store.registerSpectator(msg.spectator);
+          }
+        } else if (msg.type === 'SPECTATOR_LEAVE' && isLocalRoomHost(roomCode)) {
+          store.removeSpectator(msg.spectatorId);
         } else if (msg.type === 'ACTION_REQUEST' && isLocalRoomHost(roomCode)) {
           lastPeerSyncAtRef.current = Date.now();
-          const store = useGameStore.getState();
-          const curState = store.gameState;
+          const cachedAck = recentHostAcksRef.current.get(msg.requestId);
+          if (cachedAck) {
+            broadcastRoomMessage(roomCode, {
+              type: 'ACTION_ACK',
+              requestId: msg.requestId,
+              targetClientId: msg.senderClientId,
+              result: cachedAck.result,
+              gameState: cachedAck.gameState ?? curState ?? undefined,
+            });
+            return;
+          }
+
           const isRemoteSpectator = Boolean(
             curState?.spectators?.some((s) => s.clientId === msg.senderClientId)
           );
           const actor = curState?.players.find((p) => p.id === msg.move.playerId);
+          const seatedWithClientIds = Boolean(
+            curState?.players.some((p) => !p.isAI && Boolean(p.clientId))
+          );
           const isAuthorizedActor = Boolean(
-            !isRemoteSpectator &&
+            curState &&
+              !isRemoteSpectator &&
               actor &&
               !actor.isAI &&
-              (!actor.clientId || actor.clientId === msg.senderClientId)
+              (seatedWithClientIds
+                ? actor.clientId === msg.senderClientId
+                : !actor.clientId)
           );
           if (!curState || !isAuthorizedActor) {
+            const rejectedResult = {
+              status: 'rejected' as const,
+              error: isRemoteSpectator
+                ? 'Spectators cannot submit gameplay actions.'
+                : 'Unauthorized player action sender.',
+              reasonCode: isRemoteSpectator ? 'SPECTATOR_FORBIDDEN' : 'UNAUTHORIZED',
+              requestId: msg.requestId,
+            };
+            broadcastRoomMessage(roomCode, {
+              type: 'ACTION_ACK',
+              requestId: msg.requestId,
+              targetClientId: msg.senderClientId,
+              result: rejectedResult,
+            });
+            return;
+          }
+
+          const activeTurnPlayer = curState.players[curState.currentPlayerIndex];
+          const outOfTurnAllowed = new Set<string>([
+            'acceptTrade',
+            'rejectTrade',
+            'expireTrade',
+            'auctionBid',
+            'passAuction',
+            'collectRent',
+            'expireRent',
+          ]);
+          const isTurnAllowed =
+            activeTurnPlayer?.id === actor!.id ||
+            outOfTurnAllowed.has(String(msg.move.action)) ||
+            String(msg.move.action) === 'proposeTrade';
+          if (!isTurnAllowed) {
             broadcastRoomMessage(roomCode, {
               type: 'ACTION_ACK',
               requestId: msg.requestId,
               targetClientId: msg.senderClientId,
               result: {
                 status: 'rejected',
-                error: isRemoteSpectator
-                  ? 'Spectators cannot submit gameplay actions.'
-                  : 'Unauthorized player action.',
-                reasonCode: isRemoteSpectator ? 'SPECTATOR_FORBIDDEN' : 'UNAUTHORIZED',
+                error: `Not ${actor!.name}'s turn right now.`,
+                reasonCode: 'NOT_YOUR_TURN',
                 requestId: msg.requestId,
               },
+              gameState: curState,
             });
             return;
           }
+
+          const turnCriticalActions = new Set<string>([
+            'rollDice',
+            'buyProperty',
+            'endTurn',
+            'payJailBail',
+            'useGetOutOfJailFree',
+            'startAuction',
+            'declareBankruptcy',
+          ]);
+          if (
+            turnCriticalActions.has(String(msg.move.action)) &&
+            typeof msg.expectedStateVersion === 'number' &&
+            typeof curState.stateVersion === 'number' &&
+            msg.expectedStateVersion < curState.stateVersion
+          ) {
+            broadcastRoomMessage(roomCode, {
+              type: 'ACTION_ACK',
+              requestId: msg.requestId,
+              targetClientId: msg.senderClientId,
+              result: {
+                status: 'rejected',
+                error: 'Game state updated — syncing latest turn state.',
+                reasonCode: 'STALE_STATE',
+                requestId: msg.requestId,
+              },
+              gameState: curState,
+            });
+            return;
+          }
+
           const result = await store.makeMove({
             ...msg.move,
             id: msg.requestId,
             actionId: msg.requestId,
           });
+          const latestState = useGameStore.getState().gameState ?? undefined;
+          recentHostAcksRef.current.set(msg.requestId, { result, gameState: latestState });
+          if (recentHostAcksRef.current.size > 80) {
+            const firstKey = recentHostAcksRef.current.keys().next().value;
+            if (firstKey) recentHostAcksRef.current.delete(firstKey);
+          }
           broadcastRoomMessage(roomCode, {
             type: 'ACTION_ACK',
             requestId: msg.requestId,
             targetClientId: msg.senderClientId,
             result,
-            gameState: useGameStore.getState().gameState ?? undefined,
+            gameState: latestState,
           });
         } else if (msg.type === 'PROFILE_UPDATE' && msg.senderClientId !== TAB_CLIENT_ID) {
           updatePlayerProfile(
             msg.playerId,
-            { name: msg.name, avatarUrl: msg.avatarUrl },
-            true
+            { name: msg.name, avatarUrl: msg.avatarUrl, avatarVersion: msg.avatarVersion },
+            true,
+            msg.senderClientId
           );
+        } else if (msg.type === 'AVATAR_SYNC' && msg.senderClientId !== TAB_CLIENT_ID) {
+          store.applyAvatarSync(
+            msg.playerId,
+            msg.avatarVersion,
+            msg.avatarUrl,
+            msg.senderClientId
+          );
+        } else if (msg.type === 'AVATAR_REQUEST' && msg.requesterClientId !== TAB_CLIENT_ID) {
+          const target = curState?.players.find((p) => p.id === msg.playerId);
+          if (target) {
+            const ver = msg.avatarVersion ?? target.avatarVersion ?? 1;
+            const imgData = target.avatarUrl || getCachedPlayerAvatar(target.id, ver);
+            const isLocalOrHost =
+              target.clientId === TAB_CLIENT_ID ||
+              (!target.clientId && isLocalRoomHost(roomCode)) ||
+              isLocalRoomHost(roomCode);
+            if (imgData && isLocalOrHost) {
+              broadcastRoomMessage(roomCode, {
+                type: 'AVATAR_SYNC',
+                senderClientId: TAB_CLIENT_ID,
+                playerId: target.id,
+                avatarVersion: ver,
+                avatarUrl: imgData,
+              });
+            }
+          }
         } else if (msg.type === 'EMOTE') {
           const ts = msg.ts;
           setActiveEmotes((curr) => ({
@@ -565,11 +724,40 @@ export function Game() {
             status === 'ready' ? 'ready' : status === 'error' ? 'reconnecting' : 'connecting'
           );
           if (status === 'ready') {
+            lastHostHeartbeatRef.current = Date.now();
             broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
+            if (useGameStore.getState().isSpectator) {
+              broadcastRoomMessage(roomCode, {
+                type: 'SPECTATOR_JOIN',
+                spectator: {
+                  id: TAB_CLIENT_ID,
+                  name: prefPlayerName || 'Spectator',
+                  clientId: TAB_CLIENT_ID,
+                  joinedAt: Date.now(),
+                },
+              });
+            }
           }
         },
       }
     );
+    const heartbeatTimer = setInterval(() => {
+      const amHost = isLocalRoomHost(roomCode);
+      if (amHost) {
+        broadcastRoomMessage(roomCode, {
+          type: 'PEER_HEARTBEAT',
+          senderClientId: TAB_CLIENT_ID,
+          isHost: true,
+          ts: Date.now(),
+        });
+      } else if (
+        navigator.onLine &&
+        Date.now() - lastHostHeartbeatRef.current > 18000 &&
+        useGameStore.getState().roomTransportStatus !== 'host_offline'
+      ) {
+        setRoomTransportStatus('host_offline');
+      }
+    }, 5000);
     const onOnline = () => {
       setIsOnline(true);
       requestSyncNow();
@@ -585,13 +773,39 @@ export function Game() {
     window.addEventListener('offline', onOffline);
     document.addEventListener('visibilitychange', requestSyncNow);
     return () => {
+      clearInterval(heartbeatTimer);
+      if (useGameStore.getState().isSpectator) {
+        broadcastRoomMessage(roomCode, {
+          type: 'SPECTATOR_LEAVE',
+          spectatorId: TAB_CLIENT_ID,
+          clientId: TAB_CLIENT_ID,
+        });
+      }
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       document.removeEventListener('visibilitychange', requestSyncNow);
       unsubscribe();
       setActiveRoomCode(null);
     };
-  }, [roomCode, setActiveRoomCode, applyRemoteGameState, updatePlayerProfile, setRoomTransportStatus]);
+  }, [roomCode, setActiveRoomCode, applyRemoteGameState, updatePlayerProfile, setRoomTransportStatus, prefPlayerName, muted]);
+
+  // Automatic background sweep for expired pending trade offers (runs cleanly even without recipient click)
+  useEffect(() => {
+    if (!gameState || gameState.phase === 'gameOver') return;
+    if (roomCode && !isLocalRoomHost(roomCode)) return;
+    const sweepTimer = setInterval(() => {
+      const cur = useGameStore.getState().gameState;
+      if (!cur || !cur.pendingTrades?.length) return;
+      const now = Date.now();
+      const hasExpired = cur.pendingTrades.some(
+        (t) => t.status === 'pending' && t.expiresAt > 0 && now > t.expiresAt
+      );
+      if (hasExpired && !useGameStore.getState().isMovePending) {
+        void useGameStore.getState().expireTrade();
+      }
+    }, 4000);
+    return () => clearInterval(sweepTimer);
+  }, [roomCode, gameState?.id, gameState?.phase]);
 
   // Destroy idle multiplayer live match if no other player joins/syncs within 10 minutes
   useEffect(() => {
@@ -823,6 +1037,10 @@ export function Game() {
       return;
     }
     if (!currentPlayer || currentPlayer.isAI) return;
+    // Never advance turns or penalize AFK simply because connection dropped temporarily
+    if (!isOnline || (Boolean(roomCode) && roomTransportStatus !== 'ready')) {
+      return;
+    }
     const hostRecoveringRemoteTurn = Boolean(
       roomCode && isLocalRoomHost(roomCode) && !isMyTurn
     );
@@ -1550,6 +1768,9 @@ export function Game() {
   const blockPopupsForMove = diceRolling || isPawnMoving || hasPendingPawnMove;
 
   const handleActionClick = (action: string, data?: any) => {
+    if (isSpectator && action !== 'inspectCurrentProperty') {
+      return;
+    }
     const ownedProp =
       data?.propertyId
         ? gameState.board.find((p) => p.id === data.propertyId)
@@ -1944,9 +2165,29 @@ export function Game() {
                 </span>
               )}
               {isOnline && roomCode && roomTransportStatus === 'host_offline' && (
-                <span className="text-rose-200 font-bold">
-                  Room host is unreachable or offline. Waiting for host confirmation...
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-rose-200 font-bold">
+                    Host Disconnected — Mutating actions are locked to prevent split-brain conflicts.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveRoomCode(null);
+                      setRoomTransportStatus('local');
+                      navigate(`/game/${gameState.id}`, { replace: true });
+                    }}
+                    className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-[10px]"
+                  >
+                    Continue Offline Solo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/play')}
+                    className="px-2.5 py-0.5 rounded-full bg-white/15 text-white font-bold text-[10px]"
+                  >
+                    Back to Lobby
+                  </button>
+                </div>
               )}
               {isOnline && roomCode && roomTransportStatus === 'reconnecting' && (
                 <span className="text-amber-200 font-bold">
@@ -2234,7 +2475,13 @@ export function Game() {
                       ))
                     )}
                   </div>
-                  <TableChatForm onSend={handleSendChat} />
+                  {isSpectator ? (
+                    <p className="text-[10px] font-bold text-sky-200/90 text-center py-1">
+                      Spectator View — Chat sending is disabled.
+                    </p>
+                  ) : (
+                    <TableChatForm onSend={handleSendChat} />
+                  )}
                 </div>
               )}
             </div>
@@ -2389,6 +2636,7 @@ export function Game() {
                     property={gameState.board.find((p) => p.id === selectedPropertyId)!}
                     gameState={gameState}
                     currentPlayer={currentPlayer}
+                    isSpectator={isSpectator}
                     onClose={() => setShowPropertyDetail(false)}
                     onAction={handleActionClick}
                   />
@@ -2460,8 +2708,11 @@ export function Game() {
 
               <button
                 type="button"
-                onClick={() => setShowBuildModal(true)}
-                className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-rose-500 to-red-600 hover:brightness-110 active:scale-[0.98] border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(225,29,72,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-transform"
+                disabled={isSpectator}
+                onClick={() => {
+                  if (!isSpectator) setShowBuildModal(true);
+                }}
+                className="w-full py-2.5 px-4 rounded-full bg-gradient-to-b from-rose-500 to-red-600 hover:brightness-110 disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98] border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_8px_20px_rgba(225,29,72,0.35)] text-white font-['Lilita_One',sans-serif] text-base tracking-wider flex items-center justify-center gap-2 transition-transform"
               >
                 <Hammer className="w-4 h-4" />
                 <span>BUILD</span>
@@ -2823,8 +3074,11 @@ export function Game() {
         <div className="gs-surface bg-slate-900/95 border border-white/30 rounded-full px-3 py-1.5 shadow-xl flex items-center justify-center gap-2">
           <button
             type="button"
-            onClick={() => setShowEmoteBar((v) => !v)}
-            className={`px-3 py-1.5 rounded-full border text-xs font-extrabold flex items-center justify-center gap-1 transition-colors ${showEmoteBar
+            disabled={isSpectator}
+            onClick={() => {
+              if (!isSpectator) setShowEmoteBar((v) => !v);
+            }}
+            className={`px-3 py-1.5 rounded-full border text-xs font-extrabold disabled:opacity-45 flex items-center justify-center gap-1 transition-colors ${showEmoteBar
               ? 'bg-amber-400 border-white text-slate-950'
               : 'bg-white/15 border-white/30 text-amber-200'
               }`}
@@ -2835,8 +3089,11 @@ export function Game() {
           </button>
           <button
             type="button"
-            onClick={() => setShowBuildModal(true)}
-            className="flex-1 py-1.5 rounded-full bg-gradient-to-b from-rose-500/90 to-red-600/90 border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+            disabled={isSpectator}
+            onClick={() => {
+              if (!isSpectator) setShowBuildModal(true);
+            }}
+            className="flex-1 py-1.5 rounded-full bg-gradient-to-b from-rose-500/90 to-red-600/90 disabled:opacity-45 border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
           >
             <Hammer className="w-3.5 h-3.5" />
             BUILD
@@ -3333,7 +3590,7 @@ export function Game() {
                     (!currentPlayer.isAI && !currentPlayer.isBankrupt
                       ? currentPlayer
                       : gameState.players.find((p) => !p.isAI && !p.isBankrupt));
-                  if (!selfPlayer) return null;
+                  if (!selfPlayer || isSpectator) return null;
                   if (!confirmBankrupt) {
                     return (
                       <Button
@@ -3622,7 +3879,12 @@ export function Game() {
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-full bg-white/10 border border-amber-300/60 overflow-hidden flex items-center justify-center">
                   {myAvatarUrl ? (
-                    <img src={myAvatarUrl} alt="Avatar" className="w-full h-full object-cover" />
+                    <img
+                      src={myAvatarUrl}
+                      alt="Avatar"
+                      onError={() => setMyAvatarUrl(null)}
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <Camera className="w-4 h-4 text-amber-300" />
                   )}

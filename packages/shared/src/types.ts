@@ -55,6 +55,7 @@ export interface Player {
   userId?: UUID; // undefined for AI players
   clientId?: string; // browser/device client ID for P2P turn & rent ownership
   avatarUrl?: string; // optional compressed local profile image data URL
+  avatarVersion?: number; // monotonic version for out-of-band avatar sync
   name: string;
   color: string;
   money: number;

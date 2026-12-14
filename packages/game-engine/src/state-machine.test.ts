@@ -703,4 +703,129 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
     expect(afterAccept.tradeHistory?.some((t) => t.id === trade1Id && t.status === 'accepted')).toBe(true);
     expect(afterAccept.tradeHistory?.some((t) => t.id === trade2Id && t.status === 'invalid' && Boolean(t.invalidReason))).toBe(true);
   });
+
+  it('automatically archives expired trade offers both on EXPIRE_TRADE sweep and when ACCEPT_TRADE throws TradeExpiredError', () => {
+    const base = createTestEngine(2).getState();
+    const p1 = { ...base.players[0], isAI: false, money: 1500, properties: [] as string[] };
+    const p2 = { ...base.players[1], isAI: false, money: 1500, properties: [] as string[] };
+    const propA = base.board.find((p) => p.boardPosition === 1)!;
+    const propB = base.board.find((p) => p.boardPosition === 3)!;
+    const createdAt = 1_700_000_000_000;
+
+    const engine = new GameEngine({
+      ...base,
+      currentPlayerIndex: 0,
+      hostPlayerId: p1.id,
+      turn: 2,
+      phase: GamePhase.PLAYING,
+      players: [
+        { ...p1, properties: [propA.id] },
+        { ...p2, properties: [propB.id] },
+      ],
+      board: base.board.map((p) => {
+        if (p.id === propA.id) return { ...p, ownerId: p1.id };
+        if (p.id === propB.id) return { ...p, ownerId: p2.id };
+        return p;
+      }),
+    });
+
+    // 1. Propose trade1 & let ACCEPT_TRADE arrive after expiry -> throws TradeExpiredError AND permanently archives trade1
+    const proposed1 = engine.applyMove({
+      playerId: p1.id,
+      turn: 2,
+      phase: GamePhase.PLAYING,
+      timestamp: createdAt,
+      action: PlayerAction.PROPOSE_TRADE,
+      data: {
+        fromPlayerId: p1.id,
+        toPlayerId: p2.id,
+        offeredMoney: 10,
+        requestedMoney: 0,
+        offeredProperties: [propA.id],
+        requestedProperties: [propB.id],
+        offeredGetOutOfJailFree: 0,
+        requestedGetOutOfJailFree: 0,
+      },
+    });
+    const offer1 = proposed1.pendingTrades![0];
+    expect(proposed1.phase).toBe(GamePhase.TRADING);
+
+    expect(() =>
+      engine.applyMove({
+        playerId: p2.id,
+        turn: 2,
+        phase: GamePhase.TRADING,
+        timestamp: offer1.expiresAt + 500,
+        action: PlayerAction.ACCEPT_TRADE,
+        data: { tradeId: offer1.id },
+      })
+    ).toThrow(/expired/i);
+
+    // Crucial lifecycle invariant: expired trade WAS persisted onto engine state despite thrown error!
+    const afterFailedAccept = engine.getState();
+    expect(afterFailedAccept.pendingTrades?.length).toBe(0);
+    expect(afterFailedAccept.activeTrade).toBeUndefined();
+    expect(afterFailedAccept.phase).toBe(GamePhase.PLAYING);
+    expect(afterFailedAccept.tradeHistory?.some((t) => t.id === offer1.id && t.status === 'expired')).toBe(true);
+    // Balances and ownership untouched (duplicate/late accept never mutates state)
+    expect(afterFailedAccept.players[0].money).toBe(1500);
+    expect(afterFailedAccept.players[1].money).toBe(1500);
+
+    // Re-attempting ACCEPT_TRADE after archival sees TradeAlreadyResolvedError, never accepts twice
+    expect(() =>
+      engine.applyMove({
+        playerId: p2.id,
+        turn: 2,
+        phase: GamePhase.PLAYING,
+        timestamp: offer1.expiresAt + 900,
+        action: PlayerAction.ACCEPT_TRADE,
+        data: { tradeId: offer1.id },
+      })
+    ).toThrow(/already.*resolved/i);
+
+    // 2. Propose trade2 and expire it cleanly without recipient clicking Accept via EXPIRE_TRADE sweep
+    const proposed2 = engine.applyMove({
+      playerId: p1.id,
+      turn: 2,
+      phase: GamePhase.PLAYING,
+      timestamp: createdAt + 50_000,
+      action: PlayerAction.PROPOSE_TRADE,
+      data: {
+        fromPlayerId: p1.id,
+        toPlayerId: p2.id,
+        offeredMoney: 25,
+        requestedMoney: 0,
+        offeredProperties: [propA.id],
+        requestedProperties: [propB.id],
+        offeredGetOutOfJailFree: 0,
+        requestedGetOutOfJailFree: 0,
+      },
+    });
+    const offer2 = proposed2.pendingTrades![0];
+
+    // Premature EXPIRE_TRADE before deadline must be rejected
+    expect(() =>
+      engine.applyMove({
+        playerId: p1.id,
+        turn: 2,
+        phase: GamePhase.TRADING,
+        timestamp: offer2.expiresAt - 100,
+        action: PlayerAction.EXPIRE_TRADE,
+        data: { tradeId: offer2.id },
+      })
+    ).toThrow(/has not expired yet/);
+
+    // Post-deadline EXPIRE_TRADE archives cleanly for both sender & recipient and restores phase
+    const swept = engine.applyMove({
+      playerId: p1.id,
+      turn: 2,
+      phase: GamePhase.TRADING,
+      timestamp: offer2.expiresAt + 100,
+      action: PlayerAction.EXPIRE_TRADE,
+      data: { tradeId: offer2.id },
+    });
+    expect(swept.pendingTrades?.length).toBe(0);
+    expect(swept.tradeHistory?.some((t) => t.id === offer2.id && t.status === 'expired')).toBe(true);
+    expect(swept.phase).toBe(GamePhase.PLAYING);
+  });
 });

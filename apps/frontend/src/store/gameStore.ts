@@ -4,6 +4,7 @@ import type {
   Player,
   Move,
   MoveActionResult,
+  SpectatorMember,
   UUID,
   TradeOffer,
   Auction,
@@ -27,8 +28,13 @@ import {
   getRoomTransportStatus,
   hasActiveRoomTransport,
   isLocalRoomHost,
+  loadRoomMeta,
   sendRoomActionRequest,
 } from '../services/friendLobby';
+import {
+  cachePlayerAvatar,
+  hydrateAvatarsFromCache,
+} from '../services/avatar';
 import {
   decideAIMove,
   evaluateAIAuctionBid,
@@ -115,11 +121,20 @@ interface GameStore {
   setRoomTransportStatus: (
     status: 'local' | 'connecting' | 'ready' | 'reconnecting' | 'host_offline'
   ) => void;
-  applyRemoteGameState: (state: GameState) => void;
+  applyRemoteGameState: (state: GameState, senderClientId?: string) => void;
+  registerSpectator: (spectator: SpectatorMember) => void;
+  removeSpectator: (spectatorId: string) => void;
+  applyAvatarSync: (
+    playerId: UUID,
+    avatarVersion: number,
+    avatarUrl: string,
+    senderClientId?: string
+  ) => void;
   updatePlayerProfile: (
     playerId: UUID,
-    patch: { name?: string; avatarUrl?: string },
-    fromRemote?: boolean
+    patch: { name?: string; avatarUrl?: string; avatarVersion?: number },
+    fromRemote?: boolean,
+    senderClientId?: string
   ) => void;
   startLocalGame: (
     players: LocalPlayerConfig[],
@@ -149,6 +164,7 @@ interface GameStore {
   ) => Promise<MoveActionResult>;
   acceptTrade: (tradeId: UUID, responderId?: UUID) => Promise<MoveActionResult>;
   rejectTrade: (tradeId: UUID, responderId?: UUID) => Promise<MoveActionResult>;
+  expireTrade: (tradeId?: UUID) => Promise<MoveActionResult>;
   clearTradeStatus: () => void;
   endTurn: () => Promise<MoveActionResult>;
   collectRent: (rentId?: string) => Promise<MoveActionResult>;
@@ -292,6 +308,16 @@ function getPossibleActions(state: GameState, player: Player): string[] {
       actions.push('pass');
       break;
     case GamePhase.TRADING:
+      if (!state.diceRoll && !inDebt) {
+        actions.push('rollDice');
+      }
+      if (state.diceRoll && !inDebt) {
+        actions.push('endTurn');
+      }
+      actions.push('manageProperties');
+      if (state.rulesConfig.allowTrading && (!player.inJail || state.rulesConfig.allowTradingWhileInJail)) {
+        actions.push('proposeTrade');
+      }
       actions.push('acceptTrade');
       actions.push('rejectTrade');
       break;
@@ -327,6 +353,7 @@ function buildPlayers(
     aiDifficulty: cfg.aiDifficulty,
     clientId: cfg.clientId,
     avatarUrl: cfg.avatarUrl,
+    avatarVersion: cfg.avatarUrl ? 1 : 0,
     isBankrupt: false,
     isConnected: true,
     playerIndex: index,
@@ -809,16 +836,90 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     setRoomTransportStatus: (status) => set({ roomTransportStatus: status }),
 
-    updatePlayerProfile: (playerId, patch, fromRemote = false) => {
+    registerSpectator: (spectator: SpectatorMember) => {
+      const { engine, activeRoomCode } = get();
+      if (!engine) return;
+      if (activeRoomCode && !isLocalRoomHost(activeRoomCode)) return;
+      const curState = engine.getState() as GameState;
+      if (curState.players.some((p) => !p.isAI && p.clientId && p.clientId === spectator.clientId)) {
+        return;
+      }
+      if (
+        curState.spectators?.some(
+          (s) => s.id === spectator.id || (spectator.clientId && s.clientId === spectator.clientId)
+        )
+      ) {
+        return;
+      }
+      const nextState: GameState = cloneGameState(curState);
+      if (!nextState.spectators) nextState.spectators = [];
+      nextState.spectators.push(spectator);
+      nextState.stateVersion = (nextState.stateVersion ?? 0) + 1;
+      syncFromEngine(new GameEngine(nextState));
+    },
+
+    removeSpectator: (spectatorId: string) => {
+      const { engine, activeRoomCode } = get();
+      if (!engine) return;
+      if (activeRoomCode && !isLocalRoomHost(activeRoomCode)) return;
+      const curState = engine.getState() as GameState;
+      if (!curState.spectators?.some((s) => s.id === spectatorId || s.clientId === spectatorId)) {
+        return;
+      }
+      const nextState: GameState = cloneGameState(curState);
+      nextState.spectators = (nextState.spectators ?? []).filter(
+        (s) => s.id !== spectatorId && s.clientId !== spectatorId
+      );
+      nextState.stateVersion = (nextState.stateVersion ?? 0) + 1;
+      syncFromEngine(new GameEngine(nextState));
+    },
+
+    applyAvatarSync: (playerId, avatarVersion, avatarUrl, senderClientId) => {
       const { engine, activeRoomCode } = get();
       if (!engine) return;
       const state = engine.getState() as GameState;
       const target = state.players.find((p) => p.id === playerId);
       if (!target) return;
-      if (!fromRemote && !get().isSpectator) {
-        if (target.clientId && target.clientId !== TAB_CLIENT_ID && !isLocalRoomHost(activeRoomCode || '')) {
+      const trustedHost =
+        state.hostClientId ||
+        (activeRoomCode ? loadRoomMeta(activeRoomCode)?.hostClientId : undefined);
+      if (senderClientId) {
+        const isOwner = Boolean(target.clientId && target.clientId === senderClientId);
+        const isHostSender = Boolean(trustedHost && trustedHost === senderClientId);
+        if (!isOwner && !isHostSender) return;
+      }
+      if ((target.avatarVersion ?? 0) > avatarVersion) return;
+      cachePlayerAvatar(playerId, avatarVersion, avatarUrl);
+      const nextState: GameState = cloneGameState(state);
+      const np = nextState.players.find((p) => p.id === playerId);
+      if (!np) return;
+      np.avatarVersion = avatarVersion;
+      np.avatarUrl = avatarUrl || undefined;
+      syncFromEngine(new GameEngine(nextState), false);
+    },
+
+    updatePlayerProfile: (playerId, patch, fromRemote = false, senderClientId) => {
+      const { engine, activeRoomCode } = get();
+      if (!engine) return;
+      const state = engine.getState() as GameState;
+      const target = state.players.find((p) => p.id === playerId);
+      if (!target) return;
+      if (!fromRemote) {
+        if (get().isSpectator) return;
+        if (
+          target.clientId &&
+          target.clientId !== TAB_CLIENT_ID &&
+          !isLocalRoomHost(activeRoomCode || '')
+        ) {
           return;
         }
+      } else if (senderClientId) {
+        const trustedHost =
+          state.hostClientId ||
+          (activeRoomCode ? loadRoomMeta(activeRoomCode)?.hostClientId : undefined);
+        const isOwner = Boolean(target.clientId && target.clientId === senderClientId);
+        const isHostSender = Boolean(trustedHost && trustedHost === senderClientId);
+        if (!isOwner && !isHostSender) return;
       }
       const nextState: GameState = cloneGameState(state);
       const nextPlayer = nextState.players.find((p) => p.id === playerId);
@@ -826,8 +927,18 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (typeof patch.name === 'string' && patch.name.trim()) {
         nextPlayer.name = patch.name.trim().slice(0, 28);
       }
+      let nextVersion = nextPlayer.avatarVersion ?? 0;
       if (patch.avatarUrl !== undefined) {
+        nextVersion =
+          typeof patch.avatarVersion === 'number' && patch.avatarVersion > nextVersion
+            ? patch.avatarVersion
+            : nextVersion + 1;
+        nextPlayer.avatarVersion = nextVersion;
         nextPlayer.avatarUrl = patch.avatarUrl || undefined;
+        cachePlayerAvatar(playerId, nextVersion, patch.avatarUrl || undefined);
+      } else if (typeof patch.avatarVersion === 'number' && patch.avatarVersion > nextVersion) {
+        nextVersion = patch.avatarVersion;
+        nextPlayer.avatarVersion = nextVersion;
       }
       nextState.stateVersion = (nextState.stateVersion ?? 0) + 1;
       const updatedEngine = new GameEngine(nextState);
@@ -838,13 +949,42 @@ export const useGameStore = create<GameStore>((set, get) => {
           senderClientId: TAB_CLIENT_ID,
           playerId,
           name: patch.name,
-          avatarUrl: patch.avatarUrl,
+          avatarVersion: nextVersion,
         });
+        if (patch.avatarUrl) {
+          broadcastRoomMessage(activeRoomCode, {
+            type: 'AVATAR_SYNC',
+            senderClientId: TAB_CLIENT_ID,
+            playerId,
+            avatarVersion: nextVersion,
+            avatarUrl: patch.avatarUrl,
+          });
+        }
       }
     },
 
-    applyRemoteGameState: (remoteState: GameState) => {
+    applyRemoteGameState: (remoteState: GameState, senderClientId?: string) => {
       const localState = get().gameState;
+      const activeRoomCode = get().activeRoomCode;
+      const trustedHostId =
+        localState?.hostClientId ||
+        (activeRoomCode ? loadRoomMeta(activeRoomCode)?.hostClientId : undefined);
+      if (senderClientId && trustedHostId && senderClientId !== trustedHostId) {
+        set({
+          connectionError: 'Ignored unauthorized state snapshot from non-host peer.',
+        });
+        return;
+      }
+      if (
+        localState?.hostClientId &&
+        remoteState.hostClientId &&
+        remoteState.hostClientId !== localState.hostClientId
+      ) {
+        set({
+          connectionError: 'Conflicting host snapshot ignored.',
+        });
+        return;
+      }
       if (localState && localState.id === remoteState.id) {
         const localVer = localState.stateVersion;
         const remoteVer = remoteState.stateVersion;
@@ -887,12 +1027,10 @@ export const useGameStore = create<GameStore>((set, get) => {
         }
       }
       const localPlayers = localState?.players ?? [];
-      const mergedRemote: GameState = cloneGameState(remoteState);
-      mergedRemote.players = mergedRemote.players.map((rp) => {
-        if (rp.avatarUrl) return rp;
-        const localMatch = localPlayers.find((lp) => lp.id === rp.id);
-        return localMatch?.avatarUrl ? { ...rp, avatarUrl: localMatch.avatarUrl } : rp;
-      });
+      const mergedRemote: GameState = hydrateAvatarsFromCache(
+        cloneGameState(remoteState),
+        localPlayers
+      );
       const updatedEngine = new GameEngine(mergedRemote);
       if (
         !localState ||
@@ -901,9 +1039,18 @@ export const useGameStore = create<GameStore>((set, get) => {
         !remoteState.diceRoll
       ) {
         clearDiceRollTimer();
-        set({ currentGameId: remoteState.id, diceRolling: false, isMovePending: false });
+        set({
+          currentGameId: remoteState.id,
+          diceRolling: false,
+          isMovePending: false,
+          actionLockReason: null,
+        });
       } else {
-        set({ currentGameId: remoteState.id });
+        set({
+          currentGameId: remoteState.id,
+          isMovePending: false,
+          actionLockReason: null,
+        });
       }
       syncFromEngine(updatedEngine, false);
     },
@@ -1002,6 +1149,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         auctionOpenBidding: false,
         auctionPassedPlayerIds: [],
         aiTradeStatusMsg: null,
+        activeRoomCode: null,
         viewerRole: 'player',
         isSpectator: false,
         roomTransportStatus: 'local',
@@ -1063,19 +1211,40 @@ export const useGameStore = create<GameStore>((set, get) => {
           activeRoomCode && !isLocalRoomHost(activeRoomCode) && hasActiveRoomTransport(activeRoomCode)
         );
         if (isRemotePeer) {
+          if (get().roomTransportStatus === 'host_offline') {
+            const errMsg = 'Room host is disconnected. Wait for host reconnect or switch to solo mode.';
+            set({ diceRolling: false, connectionError: errMsg });
+            return {
+              status: 'rejected',
+              error: errMsg,
+              reasonCode: 'HOST_OFFLINE',
+              requestId,
+            };
+          }
           const { result, gameState: confirmedState } = await sendRoomActionRequest(
             activeRoomCode!,
             enrichedMove,
-            TAB_CLIENT_ID
+            TAB_CLIENT_ID,
+            6500,
+            curState.stateVersion
           );
           if (result.status === 'committed' && confirmedState) {
-            get().applyRemoteGameState(confirmedState);
+            get().applyRemoteGameState(
+              confirmedState,
+              confirmedState.hostClientId || loadRoomMeta(activeRoomCode!)?.hostClientId
+            );
             set({ roomTransportStatus: 'ready' });
             return {
               ...result,
               requestId,
               stateVersion: confirmedState.stateVersion,
             };
+          }
+          if (confirmedState) {
+            get().applyRemoteGameState(
+              confirmedState,
+              confirmedState.hostClientId || loadRoomMeta(activeRoomCode!)?.hostClientId
+            );
           }
           const errMsg = result.error || 'Action rejected by room host.';
           set({
@@ -1155,7 +1324,12 @@ export const useGameStore = create<GameStore>((set, get) => {
             }
           }
         }
-        const friendlyErr = formatFriendlyMoveError(err?.message, state);
+        const stateAfterError = engine.getState() as GameState;
+        if ((stateAfterError.stateVersion ?? 0) > (curState.stateVersion ?? 0)) {
+          // e.g. TradeExpiredError archived expired trade(s) on engine state before throwing
+          syncFromEngine(engine);
+        }
+        const friendlyErr = formatFriendlyMoveError(err?.message, stateAfterError);
         set({
           diceRolling: false,
           connectionError: friendlyErr,
@@ -1459,6 +1633,36 @@ export const useGameStore = create<GameStore>((set, get) => {
         phase: GamePhase.TRADING,
         action: PlayerAction.REJECT_TRADE,
         data: { tradeId },
+      });
+    },
+
+    expireTrade: async (tradeId?: UUID): Promise<MoveActionResult> => {
+      const { engine, activeRoomCode, gameState, currentPlayerId, isSpectator, makeMove } = get();
+      if (isSpectator) {
+        return { status: 'rejected', error: 'Spectators cannot expire trades.', reasonCode: 'SPECTATOR_FORBIDDEN' };
+      }
+      if (!engine || !gameState) {
+        return { status: 'rejected', error: 'Game not initialized.', reasonCode: 'NOT_INITIALIZED' };
+      }
+      const target = tradeId
+        ? gameState.pendingTrades?.find((t) => t.id === tradeId)
+        : gameState.pendingTrades?.find((t) => t.status === 'pending' && Date.now() > t.expiresAt);
+      const actorId =
+        (activeRoomCode && isLocalRoomHost(activeRoomCode) && gameState.hostPlayerId
+          ? gameState.hostPlayerId
+          : undefined) ||
+        target?.fromPlayerId ||
+        target?.toPlayerId ||
+        currentPlayerId;
+      if (!actorId) {
+        return { status: 'rejected', error: 'No player available to expire trade.', reasonCode: 'NO_PLAYER' };
+      }
+      return makeMove({
+        playerId: actorId,
+        turn: gameState.turn,
+        phase: gameState.phase,
+        action: PlayerAction.EXPIRE_TRADE,
+        data: tradeId ? { tradeId } : {},
       });
     },
 

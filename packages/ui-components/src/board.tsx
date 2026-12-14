@@ -1184,6 +1184,7 @@ interface PropertyDetailProps {
   property: Property;
   gameState: GameState;
   currentPlayer: Player;
+  isSpectator?: boolean;
   onClose: () => void;
   onAction: (action: string, data?: unknown) => void;
 }
@@ -1192,6 +1193,7 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
   property,
   gameState,
   currentPlayer,
+  isSpectator = false,
   onClose,
   onAction,
 }) => {
@@ -1389,7 +1391,12 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
         )}
       </div>
 
-      <div className="title-deed-actions">
+      {isSpectator ? (
+        <div className="px-3 py-2 text-center text-[11px] font-bold text-slate-600 bg-slate-100 border-t border-slate-200 rounded-b-xl">
+          Spectator View — Inspect Only
+        </div>
+      ) : (
+        <div className="title-deed-actions">
         <button
           type="button"
           className="deed-btn deed-btn-primary disabled:opacity-45"
@@ -1439,6 +1446,7 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
           {property.isMortgaged ? 'UNMORTGAGE' : 'MORTGAGE'}
         </button>
       </div>
+      )}
     </div>
   );
 };

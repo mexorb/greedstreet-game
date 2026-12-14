@@ -1,4 +1,4 @@
-import React, { Component, useEffect } from 'react';
+import React, { Component, useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Layout } from './components/shared/Layout';
 import { Landing as LandingPage } from './pages/Landing';
@@ -71,12 +71,42 @@ const PageWrapper = ({ children }: { children: React.ReactNode }) => {
 export default function App() {
   const { initializeAuth } = useAuth();
   const location = useLocation();
+  const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
   useEffect(() => {
     void initializeAuth();
   }, [initializeAuth]);
 
+  useEffect(() => {
+    const onSwUpdate = (ev: Event) => {
+      const worker = (ev as CustomEvent<ServiceWorker>).detail;
+      if (worker) setWaitingWorker(worker);
+    };
+    window.addEventListener('greedstreet-sw-update', onSwUpdate);
+    return () => window.removeEventListener('greedstreet-sw-update', onSwUpdate);
+  }, []);
+
   return (
     <RouteErrorBoundary resetKey={location.pathname}>
+      {waitingWorker && (
+        <div className="fixed bottom-4 right-4 z-[90] flex items-center gap-2.5 px-4 py-2 rounded-full bg-slate-950/95 border border-emerald-400/70 text-xs text-white shadow-2xl">
+          <span className="font-bold text-emerald-200">New GREEDSTREET update ready</span>
+          <button
+            type="button"
+            onClick={() => waitingWorker.postMessage({ type: 'SKIP_WAITING' })}
+            className="px-3 py-1 rounded-full bg-emerald-400 text-slate-950 font-black"
+          >
+            Update &amp; Reload
+          </button>
+          <button
+            type="button"
+            onClick={() => setWaitingWorker(null)}
+            aria-label="Dismiss update banner"
+            className="text-slate-300 hover:text-white font-bold"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <Layout>
         <Routes>
           <Route path="/" element={<PageWrapper><LandingPage /></PageWrapper>} />

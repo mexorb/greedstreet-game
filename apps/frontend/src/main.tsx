@@ -50,6 +50,33 @@ if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in 
     const swUrl = `${import.meta.env.BASE_URL}sw.js`;
     navigator.serviceWorker
       .register(swUrl, { scope: import.meta.env.BASE_URL })
+      .then((reg) => {
+        const notifyUpdate = (worker: ServiceWorker | null) => {
+          if (worker && navigator.serviceWorker.controller) {
+            window.dispatchEvent(new CustomEvent('greedstreet-sw-update', { detail: worker }));
+          }
+        };
+        if (reg.waiting) {
+          notifyUpdate(reg.waiting);
+        }
+        reg.addEventListener('updatefound', () => {
+          const installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed') {
+              notifyUpdate(installing);
+            }
+          });
+        });
+      })
       .catch(() => undefined);
+
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!reloading) {
+        reloading = true;
+        window.location.reload();
+      }
+    });
   });
 }

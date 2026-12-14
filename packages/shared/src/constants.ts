@@ -127,6 +127,7 @@ export enum PlayerAction {
   PROPOSE_TRADE = 'proposeTrade',
   ACCEPT_TRADE = 'acceptTrade',
   REJECT_TRADE = 'rejectTrade',
+  EXPIRE_TRADE = 'expireTrade',
   END_TURN = 'endTurn',
   DECLARE_BANKRUPTCY = 'declareBankruptcy',
   COLLECT_RENT = 'collectRent',

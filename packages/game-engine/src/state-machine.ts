@@ -101,12 +101,32 @@ export class GameEngine {
       timestamp: typeof move.timestamp === 'number' && Number.isFinite(move.timestamp) ? move.timestamp : Date.now(),
     };
 
-    // Validate move
-    this.validateMove(newState, fullMove);
+    try {
+      // Validate move
+      this.validateMove(newState, fullMove);
 
-    // Execute move based on action
-    this.executeMove(newState, fullMove);
-    this.invalidateIncompatibleTrades(newState);
+      // Automatically archive stale pending trades whose deadline passed (unless accept/reject rejects with TradeExpiredError)
+      if (
+        fullMove.action !== PlayerActionEnum.ACCEPT_TRADE &&
+        fullMove.action !== PlayerActionEnum.REJECT_TRADE &&
+        fullMove.action !== PlayerActionEnum.EXPIRE_TRADE
+      ) {
+        this.expireStaleTrades(newState, fullMove.timestamp);
+      }
+
+      // Execute move based on action
+      this.executeMove(newState, fullMove);
+      this.invalidateIncompatibleTrades(newState);
+    } catch (err) {
+      if (err instanceof TradeExpiredError) {
+        const archivedState = cloneGameState(this.state);
+        if (this.expireStaleTrades(archivedState, fullMove.timestamp) > 0) {
+          archivedState.stateVersion = (archivedState.stateVersion ?? 0) + 1;
+          this.state = archivedState;
+        }
+      }
+      throw err;
+    }
 
     // Sync player net worth & monotonic stateVersion after every validated state transition
     for (const p of newState.players) {
@@ -169,6 +189,7 @@ export class GameEngine {
     const outOfTurnActions = [
       PlayerActionEnum.ACCEPT_TRADE,
       PlayerActionEnum.REJECT_TRADE,
+      PlayerActionEnum.EXPIRE_TRADE,
       PlayerActionEnum.AUCTION_BID,
       PlayerActionEnum.PASS_AUCTION,
       PlayerActionEnum.COLLECT_RENT,
@@ -296,6 +317,7 @@ export class GameEngine {
         break;
       case PlayerActionEnum.COLLECT_RENT:
       case PlayerActionEnum.EXPIRE_RENT:
+      case PlayerActionEnum.EXPIRE_TRADE:
         if (phase === GamePhaseEnum.GAME_OVER) {
           throw new InvalidGamePhaseError(state.id, phase, GamePhaseEnum.PLAYING);
         }
@@ -351,6 +373,9 @@ export class GameEngine {
         break;
       case PlayerActionEnum.REJECT_TRADE:
         this.executeRejectTrade(state, move);
+        break;
+      case PlayerActionEnum.EXPIRE_TRADE:
+        this.executeExpireTrade(state, move);
         break;
       case PlayerActionEnum.END_TURN:
         this.executeEndTurn(state, move);
@@ -1513,6 +1538,81 @@ export class GameEngine {
     state.pendingTrades = valid;
     if (!state.activeTrade && valid.length > 0) {
       state.activeTrade = valid[0];
+    } else if (valid.length === 0) {
+      state.activeTrade = undefined;
+      if (state.phase === GamePhaseEnum.TRADING) {
+        state.phase = state.diceRoll ? GamePhaseEnum.TURN_END : GamePhaseEnum.PLAYING;
+      }
+    }
+  }
+
+  private expireStaleTrades(state: GameState, now: number): number {
+    const queue =
+      state.pendingTrades && state.pendingTrades.length > 0
+        ? state.pendingTrades
+        : state.activeTrade && state.activeTrade.status === 'pending'
+          ? [state.activeTrade]
+          : [];
+    if (queue.length === 0) return 0;
+
+    let expiredCount = 0;
+    const stillValid: TradeOffer[] = [];
+    for (const t of queue) {
+      if (t.status === 'pending' && t.expiresAt > 0 && now > t.expiresAt) {
+        t.status = 'expired';
+        t.invalidReason = 'Trade offer expired';
+        t.respondedAt = t.expiresAt;
+        if (!state.tradeHistory) state.tradeHistory = [];
+        if (!state.tradeHistory.some((h) => h.id === t.id)) {
+          state.tradeHistory.push({ ...t });
+          if (state.tradeHistory.length > 30) {
+            state.tradeHistory.splice(0, state.tradeHistory.length - 30);
+          }
+        }
+        if (state.activeTrade?.id === t.id) {
+          state.activeTrade = undefined;
+        }
+        expiredCount++;
+      } else {
+        stillValid.push(t);
+      }
+    }
+    state.pendingTrades = stillValid;
+    if (!state.activeTrade && stillValid.length > 0) {
+      state.activeTrade = stillValid[0];
+    }
+    if (stillValid.length === 0 && state.phase === GamePhaseEnum.TRADING) {
+      state.phase = state.diceRoll ? GamePhaseEnum.TURN_END : GamePhaseEnum.PLAYING;
+    }
+    return expiredCount;
+  }
+
+  private executeExpireTrade(state: GameState, move: Move): void {
+    const { tradeId } = (move.data ?? {}) as { tradeId?: UUID };
+    const now = move.timestamp || Date.now();
+    if (tradeId) {
+      const trade = this.getTradeById(state, tradeId);
+      if (!trade) throw new TradeNotFoundError(tradeId);
+      const isParticipantOrHost =
+        move.playerId === trade.fromPlayerId ||
+        move.playerId === trade.toPlayerId ||
+        (Boolean(state.hostPlayerId) && move.playerId === state.hostPlayerId);
+      if (!isParticipantOrHost) {
+        throw new InvalidTradeError('Only trade participants or host can expire this trade');
+      }
+      if (trade.status !== 'pending') {
+        throw new TradeAlreadyResolvedError(tradeId);
+      }
+      if (trade.expiresAt > 0 && now <= trade.expiresAt) {
+        throw new InvalidTradeError('Trade offer has not expired yet');
+      }
+    }
+    const count = this.expireStaleTrades(state, now);
+    if (count === 0 && !tradeId) {
+      throw new InvalidTradeError('No expired trades to archive');
+    }
+    if (count > 0) {
+      this.moveEvents.push(`${count} expired trade offer${count === 1 ? '' : 's'} archived`);
     }
   }
 
@@ -1582,6 +1682,9 @@ export class GameEngine {
     const trade = this.getTradeById(state, tradeId);
     if (!trade) throw new TradeNotFoundError(tradeId);
     if (trade.status !== 'pending') throw new TradeAlreadyResolvedError(tradeId);
+    if (trade.expiresAt > 0 && move.timestamp > trade.expiresAt) {
+      throw new TradeExpiredError(tradeId);
+    }
 
     const toPlayer = state.players.find(p => p.id === trade.toPlayerId);
     const fromPlayer = state.players.find(p => p.id === trade.fromPlayerId);
