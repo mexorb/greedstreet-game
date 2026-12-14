@@ -104,7 +104,7 @@ export const TradeOfferSchema = z.object({
   requestedProperties: z.array(UUIDSchema),
   offeredGetOutOfJailFree: z.number().int().min(0).max(2),
   requestedGetOutOfJailFree: z.number().int().min(0).max(2),
-  status: z.enum(['pending', 'accepted', 'rejected', 'cancelled']),
+  status: z.enum(['pending', 'accepted', 'rejected', 'cancelled', 'expired', 'invalid']),
   createdAt: z.number().int(),
   expiresAt: z.number().int(),
 });

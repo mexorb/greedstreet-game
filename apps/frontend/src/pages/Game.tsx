@@ -13,6 +13,10 @@ import {
   isLocalRoomHost,
   loadRoomMeta,
 } from '../services/friendLobby';
+import {
+  SlidingRateLimiter,
+  validateHostActionEnvelope,
+} from '../services/roomProtocol';
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
 import {
   compressAvatarFile,
@@ -357,6 +361,8 @@ export function Game() {
   const lastCashChimeAtRef = useRef<number>(0);
   const lastPeerSyncAtRef = useRef<number>(Date.now());
   const lastHostHeartbeatRef = useRef<number>(Date.now());
+  const lastHostHeartbeatTsRef = useRef<number>(0);
+  const chatEmoteLimiterRef = useRef<SlidingRateLimiter>(new SlidingRateLimiter(12, 8000));
   const requestedAvatarsRef = useRef<Set<string>>(new Set());
   const recentHostAcksRef = useRef<Map<string, { result: any; gameState?: any }>>(new Map());
   const missedTurnsRef = useRef<Record<string, number>>({});
@@ -473,26 +479,31 @@ export function Game() {
     if (!roomCode) return;
     const unsubscribe = openRoomChannel(
       roomCode,
-      async (msg) => {
+      async (msg, envelope) => {
+        if (!envelope) return;
         const store = useGameStore.getState();
         const curState = store.gameState;
         const trustedHostId =
           curState?.hostClientId || loadRoomMeta(roomCode)?.hostClientId;
 
         if (msg.type === 'STATE_SYNC' && msg.senderTabId !== TAB_CLIENT_ID) {
+          if (envelope.transportSender !== msg.senderTabId) return;
           if (trustedHostId && msg.senderTabId !== trustedHostId) {
             return;
+          }
+          if (store.roomTransportStatus === 'host_offline' || store.roomTransportStatus === 'reconnecting') {
+            setRoomTransportStatus('recovering');
           }
           lastPeerSyncAtRef.current = Date.now();
           lastHostHeartbeatRef.current = Date.now();
           applyRemoteGameState(msg.gameState, msg.senderTabId);
-          setRoomTransportStatus('ready');
+          setRoomTransportStatus('connected');
           if (msg.gameState?.id) {
             saveActiveRoomMatch(roomCode, msg.gameState.id);
           }
-          // Request out-of-band avatars once for any unknown avatarVersion
+          // Request out-of-band avatars once for any unknown non-cleared avatarVersion
           for (const rp of msg.gameState?.players ?? []) {
-            if (rp.avatarVersion && rp.avatarVersion > 0 && !rp.avatarUrl) {
+            if (rp.avatarVersion && rp.avatarVersion > 0 && !rp.avatarUrl && !rp.avatarCleared) {
               const cached = getCachedPlayerAvatar(rp.id, rp.avatarVersion);
               const reqKey = `${rp.id}:${rp.avatarVersion}`;
               if (!cached && !requestedAvatarsRef.current.has(reqKey)) {
@@ -507,13 +518,23 @@ export function Game() {
             }
           }
         } else if (msg.type === 'PEER_HEARTBEAT' && msg.senderClientId !== TAB_CLIENT_ID) {
+          if (envelope.transportSender !== msg.senderClientId) return;
           lastPeerSyncAtRef.current = Date.now();
-          if (msg.isHost && (!trustedHostId || msg.senderClientId === trustedHostId)) {
+          if (msg.isHost) {
+            if (trustedHostId && msg.senderClientId !== trustedHostId) return;
+            if (msg.ts <= lastHostHeartbeatTsRef.current) return;
+            lastHostHeartbeatTsRef.current = msg.ts;
             lastHostHeartbeatRef.current = Date.now();
-            if (store.roomTransportStatus === 'host_offline') {
-              setRoomTransportStatus('ready');
+            if (store.roomTransportStatus === 'host_offline' || store.roomTransportStatus === 'reconnecting') {
+              setRoomTransportStatus('recovering');
+              broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
             }
           }
+        } else if (msg.type === 'ROOM_CLOSED' && msg.senderClientId !== TAB_CLIENT_ID) {
+          if (trustedHostId && msg.senderClientId && msg.senderClientId !== trustedHostId) {
+            return;
+          }
+          setRoomTransportStatus('room_ended');
         } else if (msg.type === 'SYNC_REQUEST' && msg.senderId !== TAB_CLIENT_ID) {
           lastPeerSyncAtRef.current = Date.now();
           const latest = useGameStore.getState().gameState;
@@ -544,96 +565,37 @@ export function Game() {
             return;
           }
 
-          const isRemoteSpectator = Boolean(
-            curState?.spectators?.some((s) => s.clientId === msg.senderClientId)
-          );
-          const actor = curState?.players.find((p) => p.id === msg.move.playerId);
-          const seatedWithClientIds = Boolean(
-            curState?.players.some((p) => !p.isAI && Boolean(p.clientId))
-          );
-          const isAuthorizedActor = Boolean(
-            curState &&
-              !isRemoteSpectator &&
-              actor &&
-              !actor.isAI &&
-              (seatedWithClientIds
-                ? actor.clientId === msg.senderClientId
-                : !actor.clientId)
-          );
-          if (!curState || !isAuthorizedActor) {
-            const rejectedResult = {
-              status: 'rejected' as const,
-              error: isRemoteSpectator
-                ? 'Spectators cannot submit gameplay actions.'
-                : 'Unauthorized player action sender.',
-              reasonCode: isRemoteSpectator ? 'SPECTATOR_FORBIDDEN' : 'UNAUTHORIZED',
-              requestId: msg.requestId,
-            };
-            broadcastRoomMessage(roomCode, {
-              type: 'ACTION_ACK',
-              requestId: msg.requestId,
-              targetClientId: msg.senderClientId,
-              result: rejectedResult,
-            });
-            return;
-          }
-
-          const activeTurnPlayer = curState.players[curState.currentPlayerIndex];
-          const outOfTurnAllowed = new Set<string>([
-            'acceptTrade',
-            'rejectTrade',
-            'expireTrade',
-            'auctionBid',
-            'passAuction',
-            'collectRent',
-            'expireRent',
-          ]);
-          const isTurnAllowed =
-            activeTurnPlayer?.id === actor!.id ||
-            outOfTurnAllowed.has(String(msg.move.action)) ||
-            String(msg.move.action) === 'proposeTrade';
-          if (!isTurnAllowed) {
+          if (store.roomTransportStatus === 'room_ended') {
             broadcastRoomMessage(roomCode, {
               type: 'ACTION_ACK',
               requestId: msg.requestId,
               targetClientId: msg.senderClientId,
               result: {
                 status: 'rejected',
-                error: `Not ${actor!.name}'s turn right now.`,
-                reasonCode: 'NOT_YOUR_TURN',
+                error: 'Room session has ended.',
+                reasonCode: 'ROOM_ENDED',
                 requestId: msg.requestId,
               },
-              gameState: curState,
             });
             return;
           }
 
-          const turnCriticalActions = new Set<string>([
-            'rollDice',
-            'buyProperty',
-            'endTurn',
-            'payJailBail',
-            'useGetOutOfJailFree',
-            'startAuction',
-            'declareBankruptcy',
-          ]);
-          if (
-            turnCriticalActions.has(String(msg.move.action)) &&
-            typeof msg.expectedStateVersion === 'number' &&
-            typeof curState.stateVersion === 'number' &&
-            msg.expectedStateVersion < curState.stateVersion
-          ) {
+          const envelopeCheck = validateHostActionEnvelope(curState, {
+            ...envelope,
+            payload: msg,
+          });
+          if (!envelopeCheck.ok) {
             broadcastRoomMessage(roomCode, {
               type: 'ACTION_ACK',
               requestId: msg.requestId,
               targetClientId: msg.senderClientId,
               result: {
                 status: 'rejected',
-                error: 'Game state updated — syncing latest turn state.',
-                reasonCode: 'STALE_STATE',
+                error: envelopeCheck.error,
+                reasonCode: envelopeCheck.reasonCode,
                 requestId: msg.requestId,
               },
-              gameState: curState,
+              gameState: envelopeCheck.includeState ? curState ?? undefined : undefined,
             });
             return;
           }
@@ -657,22 +619,30 @@ export function Game() {
             gameState: latestState,
           });
         } else if (msg.type === 'PROFILE_UPDATE' && msg.senderClientId !== TAB_CLIENT_ID) {
+          if (envelope.transportSender !== msg.senderClientId) return;
           updatePlayerProfile(
             msg.playerId,
-            { name: msg.name, avatarUrl: msg.avatarUrl, avatarVersion: msg.avatarVersion },
+            {
+              name: msg.name,
+              avatarUrl: msg.avatarUrl,
+              avatarVersion: msg.avatarVersion,
+              avatarCleared: msg.avatarCleared,
+            },
             true,
             msg.senderClientId
           );
         } else if (msg.type === 'AVATAR_SYNC' && msg.senderClientId !== TAB_CLIENT_ID) {
+          if (envelope.transportSender !== msg.senderClientId) return;
           store.applyAvatarSync(
             msg.playerId,
             msg.avatarVersion,
             msg.avatarUrl,
-            msg.senderClientId
+            msg.senderClientId,
+            msg.avatarCleared
           );
         } else if (msg.type === 'AVATAR_REQUEST' && msg.requesterClientId !== TAB_CLIENT_ID) {
           const target = curState?.players.find((p) => p.id === msg.playerId);
-          if (target) {
+          if (target && !target.avatarCleared) {
             const ver = msg.avatarVersion ?? target.avatarVersion ?? 1;
             const imgData = target.avatarUrl || getCachedPlayerAvatar(target.id, ver);
             const isLocalOrHost =
@@ -686,10 +656,21 @@ export function Game() {
                 playerId: target.id,
                 avatarVersion: ver,
                 avatarUrl: imgData,
+                avatarCleared: false,
               });
             }
           }
         } else if (msg.type === 'EMOTE') {
+          if (envelope.transportSender !== msg.senderId) return;
+          const isRemoteSpec = curState?.spectators?.some((s) => s.clientId === msg.senderId);
+          if (isRemoteSpec) return;
+          const claimed = curState?.players.find((p) => p.id === msg.playerId);
+          if (claimed?.clientId && claimed.clientId !== msg.senderId && msg.senderId !== trustedHostId) {
+            return;
+          }
+          if (msg.senderId !== TAB_CLIENT_ID && !chatEmoteLimiterRef.current.allow(`emote:${msg.senderId}`)) {
+            return;
+          }
           const ts = msg.ts;
           setActiveEmotes((curr) => ({
             ...curr,
@@ -704,6 +685,16 @@ export function Game() {
             });
           }, 3200);
         } else if (msg.type === 'CHAT' && msg.senderId !== TAB_CLIENT_ID) {
+          if (envelope.transportSender !== msg.senderId) return;
+          const isRemoteSpec = curState?.spectators?.some((s) => s.clientId === msg.senderId);
+          if (isRemoteSpec) return;
+          const claimed = curState?.players.find((p) => p.id === msg.playerId);
+          if (claimed && !claimed.isAI && claimed.clientId && claimed.clientId !== msg.senderId && msg.senderId !== trustedHostId) {
+            return;
+          }
+          if (!chatEmoteLimiterRef.current.allow(`chat:${msg.senderId}`)) {
+            return;
+          }
           playChatMessageSound(muted);
           setChatMessages((prev) => [
             ...prev.slice(-49),
@@ -720,11 +711,24 @@ export function Game() {
       },
       {
         onPeerStatus: (status) => {
-          setRoomTransportStatus(
-            status === 'ready' ? 'ready' : status === 'error' ? 'reconnecting' : 'connecting'
-          );
+          const currStatus = useGameStore.getState().roomTransportStatus;
+          if (currStatus === 'room_ended') return;
+          if (status === 'error') {
+            setRoomTransportStatus('reconnecting');
+            return;
+          }
+          if (status === 'connecting') {
+            setRoomTransportStatus('connecting');
+            return;
+          }
+          const amHost = isLocalRoomHost(roomCode);
           if (status === 'ready') {
             lastHostHeartbeatRef.current = Date.now();
+            setRoomTransportStatus(
+              !amHost && (currStatus === 'host_offline' || currStatus === 'reconnecting')
+                ? 'recovering'
+                : 'connected'
+            );
             broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
             if (useGameStore.getState().isSpectator) {
               broadcastRoomMessage(roomCode, {
@@ -743,6 +747,8 @@ export function Game() {
     );
     const heartbeatTimer = setInterval(() => {
       const amHost = isLocalRoomHost(roomCode);
+      const currStatus = useGameStore.getState().roomTransportStatus;
+      if (currStatus === 'room_ended') return;
       if (amHost) {
         broadcastRoomMessage(roomCode, {
           type: 'PEER_HEARTBEAT',
@@ -753,7 +759,7 @@ export function Game() {
       } else if (
         navigator.onLine &&
         Date.now() - lastHostHeartbeatRef.current > 18000 &&
-        useGameStore.getState().roomTransportStatus !== 'host_offline'
+        currStatus !== 'host_offline'
       ) {
         setRoomTransportStatus('host_offline');
       }
@@ -1037,8 +1043,8 @@ export function Game() {
       return;
     }
     if (!currentPlayer || currentPlayer.isAI) return;
-    // Never advance turns or penalize AFK simply because connection dropped temporarily
-    if (!isOnline || (Boolean(roomCode) && roomTransportStatus !== 'ready')) {
+    // Never advance turns or penalize AFK simply because connection dropped or is recovering
+    if (!isOnline || (Boolean(roomCode) && roomTransportStatus !== 'connected')) {
       return;
     }
     const hostRecoveringRemoteTurn = Boolean(
@@ -1623,12 +1629,16 @@ export function Game() {
       });
   }, [gameState, localViewerPlayer?.id]);
 
+  useEffect(() => {
+    if (isSpectator) setShowEmoteBar(false);
+  }, [isSpectator]);
+
   const handleSendEmote = (emoji: string) => {
-    if (!gameState) return;
-    const senderPlayer =
-      (roomCode ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID) : undefined) ||
-      (!currentPlayer?.isAI ? currentPlayer : gameState.players.find((p) => !p.isAI)) ||
-      currentPlayer;
+    if (!gameState || isSpectator || useGameStore.getState().isSpectator) return;
+    const senderPlayer = roomCode
+      ? gameState.players.find((p) => p.clientId === TAB_CLIENT_ID)
+      : (!currentPlayer?.isAI ? currentPlayer : gameState.players.find((p) => !p.isAI)) ||
+        currentPlayer;
     if (!senderPlayer) return;
     const ts = Date.now();
     setActiveEmotes((curr) => ({ ...curr, [senderPlayer.id]: { emoji, ts } }));
@@ -1654,13 +1664,14 @@ export function Game() {
   };
 
   const handleSendChat = useCallback((trimmed: string) => {
-    if (!trimmed) return;
+    if (!trimmed || useGameStore.getState().isSpectator) return;
     const latestState = useGameStore.getState().gameState;
     const activeCurr = latestState?.players[latestState.currentPlayerIndex];
-    const senderPlayer =
-      latestState?.players.find((p) => p.clientId === TAB_CLIENT_ID) ??
-      latestState?.players.find((p) => !p.isAI) ??
-      activeCurr;
+    const senderPlayer = roomCode
+      ? latestState?.players.find((p) => p.clientId === TAB_CLIENT_ID)
+      : latestState?.players.find((p) => p.clientId === TAB_CLIENT_ID) ??
+        latestState?.players.find((p) => !p.isAI) ??
+        activeCurr;
     if (!senderPlayer) return;
     const ts = Date.now();
     playChatMessageSound(mutedRef.current);
@@ -1718,7 +1729,7 @@ export function Game() {
           if (roomCode) {
             broadcastRoomMessage(roomCode, {
               type: 'CHAT',
-              senderId: reply.playerId,
+              senderId: TAB_CLIENT_ID,
               playerId: reply.playerId,
               playerName: reply.playerName,
               color: reply.color,
@@ -1800,6 +1811,7 @@ export function Game() {
         break;
       case 'useGOOJF':
         if (!isMyTurn) return;
+        // eslint-disable-next-line react-hooks/rules-of-hooks -- store action method, not a React Hook
         useGetOutOfJailFree();
         break;
       case 'endTurn':
@@ -2151,7 +2163,10 @@ export function Game() {
         {(isSpectator ||
           (!isOnline && Boolean(roomCode)) ||
           (Boolean(roomCode) &&
-            (roomTransportStatus === 'host_offline' || roomTransportStatus === 'reconnecting'))) && (
+            (roomTransportStatus === 'host_offline' ||
+              roomTransportStatus === 'reconnecting' ||
+              roomTransportStatus === 'recovering' ||
+              roomTransportStatus === 'room_ended'))) && (
           <div className="mb-2 px-3.5 py-2 rounded-2xl bg-slate-950/85 border border-sky-400/50 text-xs flex flex-wrap items-center justify-between gap-2 shadow-lg">
             <div className="flex flex-wrap items-center gap-2">
               {isSpectator && (
@@ -2164,10 +2179,12 @@ export function Game() {
                   Offline — multiplayer room actions paused until network reconnects. Local solo vs AI remains playable.
                 </span>
               )}
-              {isOnline && roomCode && roomTransportStatus === 'host_offline' && (
+              {isOnline && roomCode && (roomTransportStatus === 'host_offline' || roomTransportStatus === 'room_ended') && (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-rose-200 font-bold">
-                    Host Disconnected — Mutating actions are locked to prevent split-brain conflicts.
+                    {roomTransportStatus === 'room_ended'
+                      ? 'Room Ended — Host closed this multiplayer session.'
+                      : 'Host Disconnected — Mutating actions are locked to prevent split-brain conflicts.'}
                   </span>
                   <button
                     type="button"
@@ -2189,9 +2206,11 @@ export function Game() {
                   </button>
                 </div>
               )}
-              {isOnline && roomCode && roomTransportStatus === 'reconnecting' && (
+              {isOnline && roomCode && (roomTransportStatus === 'reconnecting' || roomTransportStatus === 'recovering') && (
                 <span className="text-amber-200 font-bold">
-                  Reconnecting to P2P room relay...
+                  {roomTransportStatus === 'recovering'
+                    ? 'Recovering — Syncing verified game state with host...'
+                    : 'Reconnecting to P2P room relay...'}
                 </span>
               )}
             </div>
@@ -2779,14 +2798,17 @@ export function Game() {
 
               <button
                 type="button"
-                onClick={() => setShowEmoteBar((v) => !v)}
-                className={`w-full py-1.5 px-3 rounded-full text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 ${iphoneGlassBtn}`}
+                disabled={isSpectator}
+                onClick={() => {
+                  if (!isSpectator) setShowEmoteBar((v) => !v);
+                }}
+                className={`w-full py-1.5 px-3 rounded-full text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-45 ${iphoneGlassBtn}`}
               >
                 <Smile className="w-3.5 h-3.5" />
                 <span>EMOTES</span>
               </button>
 
-              {showEmoteBar && (
+              {showEmoteBar && !isSpectator && (
                 <div className="grid grid-cols-2 gap-1 p-2 rounded-2xl bg-black/40 border border-white/20">
                   {[
                     { emoji: '😂', label: 'Haha' },
@@ -3042,7 +3064,7 @@ export function Game() {
       </main>
 
       {/* Mobile & Tablet Floating Emote Picker Drawer (< lg) */}
-      {showEmoteBar && (
+      {showEmoteBar && !isSpectator && (
         <div className="fixed bottom-16 left-3 right-3 z-40 lg:hidden max-w-md mx-auto">
           <div className="gs-surface bg-slate-950/95 border border-white/30 rounded-2xl p-2.5 shadow-2xl grid grid-cols-4 gap-1.5">
             {[
@@ -3892,21 +3914,26 @@ export function Game() {
                 <span className="text-xs font-bold text-white">Profile Photo</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <label className="cursor-pointer px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold text-amber-200">
+                <label className={`px-3 py-1 rounded-full bg-white/15 text-xs font-bold text-amber-200 ${isSpectator ? 'opacity-45 pointer-events-none' : 'cursor-pointer hover:bg-white/25'}`}>
                   Upload
                   <input
                     type="file"
                     accept="image/*"
+                    disabled={isSpectator}
                     className="hidden"
                     onChange={async (e) => {
+                      if (isSpectator) return;
                       const file = e.target.files?.[0];
                       if (!file) return;
                       try {
                         const compressed = await compressAvatarFile(file);
                         saveStoredAvatar(compressed);
                         setMyAvatarUrl(compressed);
-                        if (viewerPlayer && !isSpectator) {
-                          updatePlayerProfile(viewerPlayer.id, { avatarUrl: compressed });
+                        if (viewerPlayer) {
+                          updatePlayerProfile(viewerPlayer.id, {
+                            avatarUrl: compressed,
+                            avatarCleared: false,
+                          });
                         }
                       } catch {
                         // ignore invalid file
@@ -3914,14 +3941,17 @@ export function Game() {
                     }}
                   />
                 </label>
-                {myAvatarUrl && (
+                {myAvatarUrl && !isSpectator && (
                   <button
                     type="button"
                     onClick={() => {
                       saveStoredAvatar(null);
                       setMyAvatarUrl(null);
-                      if (viewerPlayer && !isSpectator) {
-                        updatePlayerProfile(viewerPlayer.id, { avatarUrl: '' });
+                      if (viewerPlayer) {
+                        updatePlayerProfile(viewerPlayer.id, {
+                          avatarUrl: null,
+                          avatarCleared: true,
+                        });
                       }
                     }}
                     className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-xs font-bold"

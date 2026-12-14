@@ -106,7 +106,9 @@ export interface SerializedPlayer {
   id: string;
   userId?: string;
   clientId?: string;
-  avatarUrl?: string;
+  avatarUrl?: string | null;
+  avatarVersion?: number;
+  avatarCleared?: boolean;
   name: string;
   color: string;
   money: number;
@@ -389,6 +391,8 @@ function serializePlayer(player: Player): SerializedPlayer {
     userId: player.userId,
     clientId: player.clientId,
     avatarUrl: player.avatarUrl,
+    avatarVersion: player.avatarVersion,
+    avatarCleared: player.avatarCleared,
     name: player.name,
     color: player.color,
     money: player.money,
@@ -410,6 +414,8 @@ function deserializePlayer(data: SerializedPlayer): Player {
     userId: data.userId,
     clientId: data.clientId,
     avatarUrl: data.avatarUrl,
+    avatarVersion: data.avatarVersion,
+    avatarCleared: data.avatarCleared,
     name: data.name,
     color: data.color,
     money: data.money,

@@ -1,11 +1,24 @@
-import React, { Component, useEffect, useState } from 'react';
+import React, { Component, Suspense, lazy, useEffect, useState } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Layout } from './components/shared/Layout';
 import { Landing as LandingPage } from './pages/Landing';
-import { Play as PlayPage } from './pages/Play';
-import { Game as GamePage } from './pages/Game';
-import { Settings as SettingsPage } from './pages/Settings';
 import { useAuth } from './hooks/useAuth';
+
+const PlayPage = lazy(() => import('./pages/Play').then((m) => ({ default: m.Play })));
+const GamePage = lazy(() => import('./pages/Game').then((m) => ({ default: m.Game })));
+const SettingsPage = lazy(() =>
+  import('./pages/Settings').then((m) => ({ default: m.Settings }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center p-6">
+      <div className="px-5 py-3 rounded-2xl bg-slate-900/80 border border-amber-300/30 text-amber-200 font-['Fredoka',sans-serif] text-sm font-bold shadow-lg">
+        Loading GREEDSTREET...
+      </div>
+    </div>
+  );
+}
 
 class RouteErrorBoundary extends Component<
   { children: React.ReactNode; resetKey?: string },
@@ -108,13 +121,15 @@ export default function App() {
         </div>
       )}
       <Layout>
-        <Routes>
-          <Route path="/" element={<PageWrapper><LandingPage /></PageWrapper>} />
-          <Route path="/play" element={<PageWrapper><PlayPage /></PageWrapper>} />
-          <Route path="/game/:gameId" element={<PageWrapper><GamePage /></PageWrapper>} />
-          <Route path="/settings" element={<PageWrapper><SettingsPage /></PageWrapper>} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <Routes>
+            <Route path="/" element={<PageWrapper><LandingPage /></PageWrapper>} />
+            <Route path="/play" element={<PageWrapper><PlayPage /></PageWrapper>} />
+            <Route path="/game/:gameId" element={<PageWrapper><GamePage /></PageWrapper>} />
+            <Route path="/settings" element={<PageWrapper><SettingsPage /></PageWrapper>} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </Layout>
     </RouteErrorBoundary>
   );

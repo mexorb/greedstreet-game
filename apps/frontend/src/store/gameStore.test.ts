@@ -12,6 +12,7 @@ import {
   cachePlayerAvatar,
   getCachedPlayerAvatar,
   hydrateAvatarsFromCache,
+  isAvatarClearedAtVersion,
   stripLargeAvatarsForSync,
 } from '../services/avatar';
 import {
@@ -1535,12 +1536,15 @@ describe('Local Browser Monopoly GameStore & Board', () => {
 
     const onModalClose = vi.fn();
     render(
-      React.createElement(Modal, {
-        isOpen: true,
-        onClose: onModalClose,
-        title: 'Esc Modal',
-        children: React.createElement('p', null, 'Body'),
-      })
+      React.createElement(
+        Modal,
+        {
+          isOpen: true,
+          onClose: onModalClose,
+          title: 'Esc Modal',
+        } as unknown as React.ComponentProps<typeof Modal>,
+        React.createElement('p', null, 'Body')
+      )
     );
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onModalClose).toHaveBeenCalledTimes(1);
@@ -2013,7 +2017,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const offRes = await useGameStore.getState().endTurn();
     expect(offRes.status).toBe('rejected');
     expect(offRes.reasonCode).toBe('HOST_OFFLINE');
-    useGameStore.getState().setRoomTransportStatus('ready');
+    useGameStore.getState().setRoomTransportStatus('connected');
     // Reconnect snapshot clears any stuck pending lock and restores turn
     useGameStore.getState().applyRemoteGameState(
       {
@@ -2023,6 +2027,42 @@ describe('Local Browser Monopoly GameStore & Board', () => {
       TAB_CLIENT_ID
     );
     expect(useGameStore.getState().isMovePending).toBe(false);
+    // 6. Explicit avatar clear contract & monotonic version stale/duplicate rejection
+    useGameStore.getState().updatePlayerProfile(p1.id, { avatarUrl: null, avatarCleared: true });
+    const clearedPlayer = useGameStore.getState().gameState!.players[0];
+    const clearedVer = clearedPlayer.avatarVersion!;
+    expect(clearedPlayer.avatarUrl).toBeNull();
+    expect(clearedPlayer.avatarCleared).toBe(true);
+    expect(isAvatarClearedAtVersion(p1.id, clearedVer)).toBe(true);
+
+    // Duplicate/stale AVATAR_SYNC at clearedVer must NOT resurrect cached image
+    useGameStore.getState().applyAvatarSync(
+      p1.id,
+      clearedVer,
+      'data:image/jpeg;base64,resurrectAttempt',
+      TAB_CLIENT_ID
+    );
+    expect(useGameStore.getState().gameState!.players[0].avatarUrl).toBeNull();
+    expect(useGameStore.getState().gameState!.players[0].avatarCleared).toBe(true);
+
+    const hydratedAfterClear = hydrateAvatarsFromCache(
+      stripLargeAvatarsForSync(useGameStore.getState().gameState!)
+    );
+    expect(hydratedAfterClear.players[0].avatarUrl).toBeNull();
+    expect(hydratedAfterClear.players[0].avatarCleared).toBe(true);
+
+    // 7. Recovering & room_ended lifecycle lock mutations cleanly
+    useGameStore.getState().setActiveRoomCode('RMOFF');
+    useGameStore.getState().setRoomTransportStatus('recovering');
+    const recRes = await useGameStore.getState().endTurn();
+    expect(recRes.status).toBe('rejected');
+    expect(recRes.reasonCode).toBe('HOST_RECOVERING');
+
+    useGameStore.getState().setRoomTransportStatus('room_ended');
+    const endedRes = await useGameStore.getState().endTurn();
+    expect(endedRes.status).toBe('rejected');
+    expect(endedRes.reasonCode).toBe('ROOM_ENDED');
+
     unsubOff();
     closeRoomChannel('RMOFF');
   });

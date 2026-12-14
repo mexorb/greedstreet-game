@@ -1,51 +1,27 @@
 import mqtt, { type MqttClient } from 'mqtt';
 import type { GameState, Move, MoveActionResult, SpectatorMember } from '@monopoly/shared';
 import { stripLargeAvatarsForSync } from './avatar';
+import {
+  MAX_ROOM_PAYLOAD_BYTES,
+  parseAndValidateRoomEnvelope,
+  type ConnectionLifecycleState,
+  type FriendLobbyMember,
+  type InboundRoomMessage,
+  type RoomAIBotConfig,
+  type RoomLobbyConfig,
+  type RoomMeta,
+  type RoomSyncMessage,
+} from './roomProtocol';
 
-export interface FriendLobbyMember {
-  id: string;
-  name: string;
-  color: string;
-  avatarUrl?: string;
-  avatarVersion?: number;
-  isHost: boolean;
-  isReady?: boolean;
-  readyAt?: number;
-  joinedAt: number;
-}
-
-export interface RoomAIBotConfig {
-  id?: string;
-  name: string;
-  color: string;
-  aiDifficulty?: string;
-}
-
-export interface RoomLobbyConfig {
-  aiBots: RoomAIBotConfig[];
-  boardEdition?: string;
-  startingMoney?: number;
-  auctionOnDecline?: boolean;
-  freeParkingJackpot?: boolean;
-  freeParkingCollectsTaxes?: boolean;
-  freeParkingJackpotAmount?: number;
-  incomeTaxMode?: 'flat' | 'classic10Percent';
-  bailAmount?: number;
-}
-
-export const ROOM_INACTIVITY_TTL_MS = 30 * 60 * 1000;
-
-export interface RoomMeta {
-  code: string;
-  name: string;
-  visibility: 'public' | 'private';
-  password?: string;
-  hostName: string;
-  hostClientId?: string;
-  playerCount?: number;
-  createdAt: number;
-  lastActivityAt?: number;
-}
+export type {
+  ConnectionLifecycleState,
+  FriendLobbyMember,
+  InboundRoomMessage,
+  RoomAIBotConfig,
+  RoomLobbyConfig,
+  RoomMeta,
+  RoomSyncMessage,
+};
 
 function getDeletedRoomsMap(): Record<string, number> {
   try {
@@ -147,73 +123,12 @@ export function listRooms(): RoomMeta[] {
 export function verifyRoomPassword(roomCode: string, inputPassword: string): boolean {
   const meta = loadRoomMeta(roomCode);
   if (!meta || meta.visibility === 'public') return true;
-  return (meta.password ?? '') === inputPassword;
+  const expected = (meta.password || '').trim();
+  if (!expected) return true;
+  return expected === inputPassword.trim();
 }
 
-export type RoomSyncMessage =
-  | { type: 'ROOM_META'; meta: RoomMeta }
-  | { type: 'LOBBY_ROSTER'; members: FriendLobbyMember[] }
-  | { type: 'ROOM_CONFIG'; config: RoomLobbyConfig }
-  | { type: 'JOIN_REQUEST'; member: FriendLobbyMember; password?: string }
-  | { type: 'JOIN_REJECTED'; targetId: string; reason: string }
-  | { type: 'READY_TOGGLE'; memberId: string; isReady: boolean; readyAt?: number }
-  | {
-      type: 'MEMBER_UPDATE';
-      memberId: string;
-      patch: Partial<Pick<FriendLobbyMember, 'name' | 'color' | 'avatarUrl'>>;
-    }
-  | { type: 'EMOTE'; senderId: string; playerId: string; playerName: string; emoji: string; ts: number }
-  | {
-      type: 'CHAT';
-      senderId: string;
-      playerId: string;
-      playerName: string;
-      color: string;
-      text: string;
-      ts: number;
-    }
-  | { type: 'SYNC_REQUEST'; senderId: string }
-  | { type: 'START_GAME'; gameId: string; gameState: GameState; senderClientId?: string }
-  | { type: 'STATE_SYNC'; gameState: GameState; senderTabId: string }
-  | {
-      type: 'ACTION_REQUEST';
-      requestId: string;
-      senderClientId: string;
-      expectedStateVersion?: number;
-      move: Move;
-    }
-  | {
-      type: 'ACTION_ACK';
-      requestId: string;
-      targetClientId: string;
-      result: MoveActionResult;
-      gameState?: GameState;
-    }
-  | {
-      type: 'PROFILE_UPDATE';
-      senderClientId: string;
-      playerId: string;
-      name?: string;
-      avatarVersion?: number;
-      avatarUrl?: string;
-    }
-  | {
-      type: 'AVATAR_SYNC';
-      senderClientId: string;
-      playerId: string;
-      avatarVersion: number;
-      avatarUrl: string;
-    }
-  | {
-      type: 'AVATAR_REQUEST';
-      requesterClientId: string;
-      playerId: string;
-      avatarVersion?: number;
-    }
-  | { type: 'SPECTATOR_JOIN'; spectator: SpectatorMember }
-  | { type: 'SPECTATOR_LEAVE'; spectatorId: string; clientId: string }
-  | { type: 'PEER_HEARTBEAT'; senderClientId: string; playerId?: string; isSpectator?: boolean; isHost?: boolean; ts: number }
-  | { type: 'ROOM_CLOSED'; roomCode: string };
+export const ROOM_INACTIVITY_TTL_MS = 30 * 60 * 1000;
 
 function getOrCreateTabClientId(): string {
   const fallback =
@@ -409,7 +324,7 @@ interface ActiveRoomSession {
   isHost: boolean;
   client: MqttClient | null;
   channel: BroadcastChannel | null;
-  listeners: Set<(msg: RoomSyncMessage) => void>;
+  listeners: Set<(msg: RoomSyncMessage, envelope?: InboundRoomMessage) => void>;
   statusListeners: Set<(status: 'connecting' | 'ready' | 'error') => void>;
   status: 'connecting' | 'ready' | 'error';
   failoverTimer?: ReturnType<typeof setTimeout>;
@@ -555,11 +470,11 @@ export function hasActiveRoomTransport(roomCode?: string | null): boolean {
 
 export function getRoomTransportStatus(
   roomCode?: string | null
-): 'local' | 'connecting' | 'ready' | 'reconnecting' {
+): ConnectionLifecycleState {
   if (!roomCode || !activeRoomSession || activeRoomSession.roomCode !== roomCode) {
     return 'local';
   }
-  if (activeRoomSession.status === 'ready') return 'ready';
+  if (activeRoomSession.status === 'ready') return 'connected';
   if (activeRoomSession.status === 'error') return 'reconnecting';
   return 'connecting';
 }
@@ -646,7 +561,7 @@ function publishRetainedSnapshot(roomCode: string, client: MqttClient): void {
 
 export function openRoomChannel(
   roomCode: string,
-  onMessage: (msg: RoomSyncMessage) => void,
+  onMessage: (msg: RoomSyncMessage, envelope?: InboundRoomMessage) => void,
   opts?: { isHost?: boolean; onPeerStatus?: (status: 'connecting' | 'ready' | 'error') => void }
 ): () => void {
   const hostMode =
@@ -678,19 +593,19 @@ export function openRoomChannel(
   // Close any previous room session before opening a new room
   closeRoomChannel();
 
-  const listeners = new Set<(msg: RoomSyncMessage) => void>([onMessage]);
+  const listeners = new Set<(msg: RoomSyncMessage, envelope?: InboundRoomMessage) => void>([onMessage]);
   const statusListeners = new Set<(status: 'connecting' | 'ready' | 'error') => void>(
     opts?.onPeerStatus ? [opts.onPeerStatus] : []
   );
 
-  const emitMessage = (msg: RoomSyncMessage) => {
+  const emitMessage = (msg: RoomSyncMessage, envelope?: InboundRoomMessage) => {
     if (msg.type === 'ACTION_ACK' && msg.targetClientId === TAB_CLIENT_ID) {
       const resolver = pendingActionAcks.get(msg.requestId);
       if (resolver) {
         resolver(msg);
       }
     }
-    listeners.forEach((fn) => fn(msg));
+    listeners.forEach((fn) => fn(msg, envelope));
   };
   const setStatus = (status: 'connecting' | 'ready' | 'error') => {
     if (activeRoomSession && activeRoomSession.roomCode === roomCode) {
@@ -699,7 +614,7 @@ export function openRoomChannel(
     statusListeners.forEach((fn) => fn(status));
   };
 
-  // 1. Same-browser BroadcastChannel (fast local tab sync)
+  // 1. Same-browser BroadcastChannel (fast local tab sync, validated identically to MQTT)
   const channel =
     typeof BroadcastChannel !== 'undefined'
       ? new BroadcastChannel(`greedstreet-room-${roomCode}`)
@@ -709,13 +624,10 @@ export function openRoomChannel(
       ev: MessageEvent<{ id?: string; sender?: string; payload?: RoomSyncMessage } | RoomSyncMessage>
     ) => {
       if (!ev.data) return;
-      const wrapped = ev.data as { id?: string; sender?: string; payload?: RoomSyncMessage };
-      if (wrapped.id && wrapped.payload) {
-        if (!rememberEnvelope(wrapped.id)) return;
-        emitMessage(wrapped.payload);
-      } else {
-        emitMessage(ev.data as RoomSyncMessage);
-      }
+      const inbound = parseAndValidateRoomEnvelope(ev.data);
+      if (!inbound) return;
+      if (!rememberEnvelope(inbound.envelopeId)) return;
+      emitMessage(inbound.payload, inbound);
     };
   }
 
@@ -788,30 +700,39 @@ export function openRoomChannel(
       client.on('message', (topic, rawPayload) => {
         if (activeRoomSession !== session) return;
         const text = rawPayload.toString();
-        if (!text) return;
+        if (!text || text.length > MAX_ROOM_PAYLOAD_BYTES) return;
         try {
           if (topic === snapshotTopic(roomCode)) {
             if (hostMode) return; // host owns local canonical meta/roster/config
             const snap = JSON.parse(text) as RoomSnapshot;
-            if (snap.meta) emitMessage({ type: 'ROOM_META', meta: snap.meta });
+            const snapSender = snap.meta?.hostClientId || 'retained-snapshot';
+            const now = Date.now();
+            if (snap.meta) {
+              emitMessage(
+                { type: 'ROOM_META', meta: snap.meta },
+                { envelopeId: `snap-meta-${now}`, transportSender: snapSender, receivedAt: now, payload: { type: 'ROOM_META', meta: snap.meta } }
+              );
+            }
             if (snap.members && snap.members.length > 0) {
-              emitMessage({ type: 'LOBBY_ROSTER', members: snap.members });
+              emitMessage(
+                { type: 'LOBBY_ROSTER', members: snap.members },
+                { envelopeId: `snap-roster-${now}`, transportSender: snapSender, receivedAt: now, payload: { type: 'LOBBY_ROSTER', members: snap.members } }
+              );
             }
             if (snap.config) {
-              emitMessage({ type: 'ROOM_CONFIG', config: snap.config });
+              emitMessage(
+                { type: 'ROOM_CONFIG', config: snap.config },
+                { envelopeId: `snap-cfg-${now}`, transportSender: snapSender, receivedAt: now, payload: { type: 'ROOM_CONFIG', config: snap.config } }
+              );
             }
             return;
           }
 
-          const env = JSON.parse(text) as {
-            id?: string;
-            sender?: string;
-            payload?: RoomSyncMessage;
-          };
-          if (!env?.payload) return;
-          if (env.sender === TAB_CLIENT_ID) return;
-          if (env.id && !rememberEnvelope(env.id)) return;
-          emitMessage(env.payload);
+          const inbound = parseAndValidateRoomEnvelope(text);
+          if (!inbound) return;
+          if (inbound.transportSender === TAB_CLIENT_ID) return;
+          if (!rememberEnvelope(inbound.envelopeId)) return;
+          emitMessage(inbound.payload, inbound);
         } catch {
           // ignore malformed messages
         }
@@ -875,7 +796,7 @@ export function deleteRoom(roomCode: string): void {
     }
   }
 
-  broadcastRoomMessage(roomCode, { type: 'ROOM_CLOSED', roomCode });
+  broadcastRoomMessage(roomCode, { type: 'ROOM_CLOSED', roomCode, senderClientId: TAB_CLIENT_ID });
   try {
     localStorage.removeItem(`greedstreet_room_meta_${roomCode}`);
     localStorage.removeItem(`greedstreet_room_${roomCode}`);

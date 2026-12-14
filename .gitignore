@@ -59,4 +59,8 @@ debug.log
 .turbo/
 
 # pnpm
-pnpm-lock.yaml
+# Lockfile should be committed (remove only if overriding locally)
+
+# Playwright artifacts
+playwright-report/
+test-results/

@@ -1,4 +1,21 @@
 import { defineConfig, devices } from '@playwright/test';
+import fs from 'fs';
+import path from 'path';
+
+function resolveLocalChromiumExecutable(): string | undefined {
+  if (process.env.PLAYWRIGHT_EXECUTABLE_PATH) return process.env.PLAYWRIGHT_EXECUTABLE_PATH;
+  if (process.env.CI || process.platform !== 'win32') return undefined;
+  const base = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'ms-playwright') : '';
+  if (!base || !fs.existsSync(base)) return undefined;
+  const entries = fs.readdirSync(base).filter((d) => d.startsWith('chromium-')).sort().reverse();
+  for (const dir of entries) {
+    const candidate = path.join(base, dir, 'chrome-win64', 'chrome.exe');
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+const localChromiumExecutable = resolveLocalChromiumExecutable();
 
 export default defineConfig({
   testDir: './e2e',
@@ -16,7 +33,12 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        ...(localChromiumExecutable
+          ? { launchOptions: { executablePath: localChromiumExecutable } }
+          : {}),
+      },
     },
     {
       name: 'firefox',

@@ -30,7 +30,13 @@ jobs:
           node-version: 20
 
       - name: Install dependencies
-        run: pnpm install --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Lint, typecheck & unit tests
+        run: |
+          pnpm lint
+          pnpm typecheck
+          pnpm test
 
       - name: Build frontend for GitHub Pages
         env:

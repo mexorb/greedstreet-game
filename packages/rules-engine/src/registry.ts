@@ -530,10 +530,11 @@ export class RuleEngine {
       case 'target':
         // Would need trade context
         return [];
-      default:
+      default: {
         // UUID
         const player = context.gameState.players.find(p => p.id === target);
         return player ? [player] : [];
+      }
     }
   }
 
@@ -547,10 +548,11 @@ export class RuleEngine {
       case 'group':
         // Would need group context
         return [];
-      default:
+      default: {
         // UUID
         const prop = context.gameState.board.find(p => p.id === target);
         return prop ? [prop] : [];
+      }
     }
   }
 }

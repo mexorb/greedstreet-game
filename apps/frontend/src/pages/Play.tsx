@@ -240,12 +240,21 @@ export function Play() {
     }
   };
 
-  const updatePlayer = (index: number, patch: Partial<LocalPlayerConfig>) => {
+  const updatePlayer = (
+    index: number,
+    patch: Partial<LocalPlayerConfig> & { avatarCleared?: boolean; avatarVersion?: number }
+  ) => {
     const target = players[index];
     if (!target) return;
 
+    const cleanAvatarUrl = patch.avatarCleared ? undefined : patch.avatarUrl;
+    const playerPatch: Partial<LocalPlayerConfig> = {
+      ...patch,
+      ...(patch.avatarCleared || patch.avatarUrl !== undefined ? { avatarUrl: cleanAvatarUrl } : {}),
+    };
+
     // Prevent duplicate colors: block if another human owns it; auto-reassign if an AI owns it
-    let nextPlayers = players.map((p, i) => (i === index ? { ...p, ...patch } : p));
+    let nextPlayers = players.map((p, i) => (i === index ? { ...p, ...playerPatch } : p));
     if (patch.color) {
       const targetHex = patch.color.toLowerCase();
       const humanConflict = players.some(
@@ -296,7 +305,9 @@ export function Play() {
         (target.clientId === TAB_CLIENT_ID || (!target.isAI && index === 0 && isHost))
     );
     if (isSelfInRoom) {
-      const memberPatch: Partial<Pick<FriendLobbyMember, 'name' | 'color' | 'avatarUrl'>> = {};
+      const memberPatch: Partial<
+        Pick<FriendLobbyMember, 'name' | 'color' | 'avatarUrl' | 'avatarVersion' | 'avatarCleared'>
+      > = {};
       if (patch.name !== undefined) {
         memberPatch.name = patch.name;
         selfLocalDraftRef.current.name = patch.name;
@@ -307,29 +318,56 @@ export function Play() {
         selfLocalDraftRef.current.color = patch.color;
         selfLocalDraftRef.current.dirtyAt = Date.now();
       }
-      if (patch.avatarUrl !== undefined) {
-        memberPatch.avatarUrl = patch.avatarUrl;
-        selfLocalDraftRef.current.avatarUrl = patch.avatarUrl;
+      if (patch.avatarCleared || patch.avatarUrl !== undefined) {
+        const isCleared = Boolean(patch.avatarCleared || !patch.avatarUrl);
+        memberPatch.avatarUrl = isCleared ? null : patch.avatarUrl;
+        memberPatch.avatarCleared = isCleared;
+        if (typeof patch.avatarVersion === 'number') {
+          memberPatch.avatarVersion = patch.avatarVersion;
+        }
+        selfLocalDraftRef.current.avatarUrl = isCleared ? '' : patch.avatarUrl ?? undefined;
         selfLocalDraftRef.current.dirtyAt = Date.now();
       }
       if (Object.keys(memberPatch).length > 0) {
         setRoomMembers((prev) =>
-          prev.map((m) => (m.id === TAB_CLIENT_ID ? { ...m, ...memberPatch } : m))
+          prev.map((m) =>
+            m.id === TAB_CLIENT_ID
+              ? {
+                  ...m,
+                  ...memberPatch,
+                  avatarUrl: memberPatch.avatarCleared ? undefined : memberPatch.avatarUrl ?? m.avatarUrl,
+                }
+              : m
+          )
         );
         if (memberSyncTimerRef.current) clearTimeout(memberSyncTimerRef.current);
         const syncDelay = patch.name !== undefined ? 320 : 0;
         memberSyncTimerRef.current = setTimeout(() => {
           const latestSelf = selfLocalDraftRef.current;
-          const payloadPatch: Partial<Pick<FriendLobbyMember, 'name' | 'color' | 'avatarUrl'>> = {
+          const payloadPatch: Partial<
+            Pick<FriendLobbyMember, 'name' | 'color' | 'avatarUrl' | 'avatarVersion' | 'avatarCleared'>
+          > = {
             ...memberPatch,
             ...(latestSelf.name !== undefined ? { name: latestSelf.name } : {}),
             ...(latestSelf.color !== undefined ? { color: latestSelf.color } : {}),
-            ...(latestSelf.avatarUrl !== undefined ? { avatarUrl: latestSelf.avatarUrl } : {}),
+            ...(latestSelf.avatarUrl !== undefined
+              ? latestSelf.avatarUrl === ''
+                ? { avatarUrl: null, avatarCleared: true }
+                : { avatarUrl: latestSelf.avatarUrl, avatarCleared: false }
+              : {}),
           };
           if (isHost) {
             setRoomMembers((curr) => {
               const next = curr.map((m) =>
-                m.id === TAB_CLIENT_ID ? { ...m, ...payloadPatch } : m
+                m.id === TAB_CLIENT_ID
+                  ? {
+                      ...m,
+                      ...payloadPatch,
+                      avatarUrl: payloadPatch.avatarCleared
+                        ? undefined
+                        : payloadPatch.avatarUrl ?? m.avatarUrl,
+                    }
+                  : m
               );
               saveRoomRoster(roomCode, next);
               broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
@@ -349,7 +387,9 @@ export function Play() {
       const qPatch: Partial<Pick<OnlineQueueMember, 'name' | 'color' | 'avatarUrl'>> = {};
       if (patch.name !== undefined) qPatch.name = patch.name;
       if (patch.color !== undefined) qPatch.color = patch.color;
-      if (patch.avatarUrl !== undefined) qPatch.avatarUrl = patch.avatarUrl;
+      if (patch.avatarUrl !== undefined || patch.avatarCleared) {
+        qPatch.avatarUrl = patch.avatarCleared ? undefined : patch.avatarUrl ?? undefined;
+      }
       if (Object.keys(qPatch).length > 0) {
         queueSessionRef.current.updateMember(qPatch);
       }
@@ -371,7 +411,8 @@ export function Play() {
 
     const unsubscribe = openRoomChannel(
       roomCode,
-      async (msg) => {
+      async (msg, envelope) => {
+        const trustedHostId = loadRoomMeta(roomCode)?.hostClientId;
         if (msg.type === 'ROOM_META') {
           saveRoomMeta(msg.meta);
           setRemoteRoomMeta(msg.meta);
@@ -486,6 +527,7 @@ export function Play() {
             return next;
           });
         } else if (msg.type === 'MEMBER_UPDATE' && isHost) {
+          if (envelope && envelope.transportSender !== msg.memberId) return;
           setRoomMembers((prev) => {
             const otherColors = prev
               .filter((m) => m.id !== msg.memberId)
@@ -494,8 +536,15 @@ export function Play() {
             if (safePatch.color && otherColors.includes(safePatch.color.toLowerCase())) {
               delete safePatch.color;
             }
+            const clearAvatar = Boolean(safePatch.avatarCleared || safePatch.avatarUrl === null || safePatch.avatarUrl === '');
             const next = prev.map((m) =>
-              m.id === msg.memberId ? { ...m, ...safePatch } : m
+              m.id === msg.memberId
+                ? {
+                    ...m,
+                    ...safePatch,
+                    avatarUrl: clearAvatar ? undefined : safePatch.avatarUrl ?? m.avatarUrl,
+                  }
+                : m
             );
             saveRoomRoster(roomCode, next);
             broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
@@ -525,6 +574,7 @@ export function Play() {
             setPasswordModalRoomCode(roomCode);
           }
         } else if (msg.type === 'ROOM_CLOSED') {
+          if (envelope && trustedHostId && envelope.transportSender !== trustedHostId) return;
           closeRoomChannel(roomCode);
           markRoomHost(roomCode, false);
           setRoomCode('');
@@ -538,12 +588,16 @@ export function Play() {
           setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
           setRoomError('This room was deleted by the host.');
         } else if (msg.type === 'START_GAME') {
+          if (envelope && trustedHostId && envelope.transportSender !== trustedHostId) return;
+          if (trustedHostId && msg.gameState?.hostClientId && msg.gameState.hostClientId !== trustedHostId) return;
           await saveGameOffline(msg.gameState.id, msg.gameState);
           saveActiveRoomMatch(roomCode, msg.gameId);
           setActiveRoomMatchId(msg.gameId);
           setActiveRoomCode(roomCode);
           navigate(`/game/${msg.gameId}?room=${encodeURIComponent(roomCode)}`);
         } else if (msg.type === 'STATE_SYNC' && msg.gameState?.id) {
+          if (trustedHostId && msg.senderTabId !== trustedHostId) return;
+          if (envelope && envelope.transportSender !== msg.senderTabId) return;
           await saveGameOffline(msg.gameState.id, msg.gameState);
           saveActiveRoomMatch(roomCode, msg.gameState.id);
           setActiveRoomMatchId(msg.gameState.id);
@@ -1050,7 +1104,7 @@ export function Play() {
         isAI: false,
         color: m.color,
         clientId: m.id,
-        avatarUrl: m.avatarUrl,
+        avatarUrl: m.avatarUrl || undefined,
       }));
       const aiFillers = players.filter((p) => p.isAI);
       finalPlayers = [...friendHumans, ...aiFillers].slice(0, 6);
@@ -1086,6 +1140,7 @@ export function Play() {
           type: 'START_GAME',
           gameId,
           gameState: createdState,
+          senderClientId: TAB_CLIENT_ID,
         });
       }
       navigate(`/game/${gameId}?room=${encodeURIComponent(roomCode)}`);
@@ -2149,28 +2204,52 @@ export function Play() {
                           placeholder={`Player ${index + 1}`}
                         />
                         {isSelfRow && (
-                          <label
-                            title="Upload custom profile image"
-                            className="cursor-pointer w-7 h-7 rounded-full bg-white/10 hover:bg-white/25 border border-white/25 flex items-center justify-center flex-shrink-0"
-                          >
-                            <Camera className="w-3.5 h-3.5 text-amber-300" />
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={async (e) => {
-                                const file = e.target.files?.[0];
-                                if (!file) return;
-                                try {
-                                  const dataUrl = await compressAvatarFile(file);
-                                  saveStoredAvatar(dataUrl);
-                                  updatePlayer(index, { avatarUrl: dataUrl });
-                                } catch {
-                                  // ignore invalid image
-                                }
-                              }}
-                            />
-                          </label>
+                          <>
+                            <label
+                              title="Upload custom profile image"
+                              className="cursor-pointer w-7 h-7 rounded-full bg-white/10 hover:bg-white/25 border border-white/25 flex items-center justify-center flex-shrink-0"
+                            >
+                              <Camera className="w-3.5 h-3.5 text-amber-300" />
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={async (e) => {
+                                  const file = e.target.files?.[0];
+                                  if (!file) return;
+                                  try {
+                                    const dataUrl = await compressAvatarFile(file);
+                                    const nextVer = saveStoredAvatar(dataUrl);
+                                    updatePlayer(index, {
+                                      avatarUrl: dataUrl,
+                                      avatarVersion: nextVer,
+                                      avatarCleared: false,
+                                    });
+                                  } catch {
+                                    // ignore invalid image
+                                  }
+                                }}
+                              />
+                            </label>
+                            {player.avatarUrl && (
+                              <button
+                                type="button"
+                                title="Remove profile image"
+                                aria-label="Remove profile image"
+                                onClick={() => {
+                                  const nextVer = saveStoredAvatar(null);
+                                  updatePlayer(index, {
+                                    avatarUrl: undefined,
+                                    avatarVersion: nextVer,
+                                    avatarCleared: true,
+                                  });
+                                }}
+                                className="w-7 h-7 rounded-full bg-rose-500/20 hover:bg-rose-500/40 border border-rose-400/50 text-rose-200 text-[10px] font-black flex items-center justify-center flex-shrink-0"
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </>
                         )}
                         {roomCode && !player.isAI && memberInfo?.isHost && (
                           <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wide flex-shrink-0">

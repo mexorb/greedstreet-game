@@ -2504,7 +2504,7 @@ export class GameEngine {
     const inDebt = Boolean(this.getActiveDebtForPlayer(state, player.id));
 
     switch (state.phase) {
-      case GamePhaseEnum.PLAYING:
+      case GamePhaseEnum.PLAYING: {
         if (!state.diceRoll && !inDebt) {
           actions.push(PlayerActionEnum.ROLL_DICE);
         }
@@ -2543,6 +2543,7 @@ export class GameEngine {
         }
         actions.push(PlayerActionEnum.DECLARE_BANKRUPTCY);
         break;
+      }
 
       case GamePhaseEnum.TURN_END:
         if (!inDebt) {

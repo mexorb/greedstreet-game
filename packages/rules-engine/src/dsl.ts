@@ -254,9 +254,10 @@ export class RuleBuilder {
         return [];
       case 'target':
         return [];
-      default:
+      default: {
         const player = context.gameState.players.find(p => p.id === target);
         return player ? [player] : [];
+      }
     }
   }
 }

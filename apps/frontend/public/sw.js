@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'greedstreet-shell-v2';
+const CACHE_VERSION = '__GREEDSTREET_SW_VERSION__';
 
 function getScopeUrl() {
   return (self.registration && self.registration.scope) || self.location.href;
@@ -80,12 +80,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const isStaticAsset =
+  const isImmutableHashedAsset = url.pathname.includes('/assets/') || url.origin === 'https://fonts.gstatic.com';
+  const isMutablePublicAsset =
     isGoogleFont ||
-    url.pathname.includes('/assets/') ||
     /\.(?:js|css|svg|png|jpg|jpeg|webp|woff2?|webmanifest|mp3|wav|ogg)$/i.test(url.pathname);
 
-  if (isStaticAsset) {
+  // Content-hashed bundle chunks & immutable Google Font binaries: Cache-First
+  if (isImmutableHashedAsset) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;
@@ -101,6 +102,30 @@ self.addEventListener('fetch', (event) => {
           return response;
         });
       })
+    );
+    return;
+  }
+
+  // Mutable unhashed public assets (icons, manifest, screenshots, stylesheets): Stale-While-Revalidate
+  if (isMutablePublicAsset) {
+    event.respondWith(
+      caches.open(CACHE_VERSION).then((cache) =>
+        cache.match(request).then((cached) => {
+          const networkPromise = fetch(request)
+            .then((response) => {
+              if (
+                response &&
+                response.ok &&
+                (response.type === 'basic' || (isGoogleFont && response.type === 'cors'))
+              ) {
+                cache.put(request, response.clone()).catch(() => {});
+              }
+              return response;
+            })
+            .catch(() => cached);
+          return cached || networkPromise;
+        })
+      )
     );
   }
 });

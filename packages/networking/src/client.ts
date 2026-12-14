@@ -66,9 +66,9 @@ export class MonopolyClient {
   private socket: Socket;
   private options: Required<ClientOptions>;
   private connectionInfo: ConnectionInfo;
-  private eventHandlers: Map<keyof ClientEventMap, Set<Function>> = new Map();
+  private eventHandlers: Map<keyof ClientEventMap, Set<(...args: any[]) => any>> = new Map();
   private heartbeatInterval?: ReturnType<typeof setInterval>;
-  private pendingRequests: Map<string, { resolve: Function; reject: Function; timeout: ReturnType<typeof setTimeout> }> = new Map();
+  private pendingRequests: Map<string, { resolve: (value: any) => void; reject: (reason?: any) => void; timeout: ReturnType<typeof setTimeout> }> = new Map();
   private requestId = 0;
 
   constructor(options: ClientOptions) {
@@ -290,7 +290,7 @@ export class MonopolyClient {
   private emit<T extends keyof ClientEventMap>(event: T, ...args: Parameters<EventHandler<T>>): void {
     this.eventHandlers.get(event)?.forEach(handler => {
       try {
-        (handler as Function)(...args);
+        (handler as (...cbArgs: Parameters<EventHandler<T>>) => void)(...args);
       } catch (error) {
         console.error(`Error in event handler for ${event}:`, error);
       }

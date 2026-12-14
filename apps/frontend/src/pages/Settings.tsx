@@ -87,7 +87,7 @@ export function Settings() {
       if (localSeat) {
         store.updatePlayerProfile(localSeat.id, {
           name: cleanName,
-          avatarUrl: avatarUrl || '',
+          ...(avatarUrl ? { avatarUrl } : { avatarUrl: null, avatarCleared: true }),
         });
       }
     }
@@ -360,7 +360,10 @@ export function Settings() {
                         (p) => !p.isAI && (!p.clientId || p.clientId === TAB_CLIENT_ID)
                       );
                       if (localSeat) {
-                        store.updatePlayerProfile(localSeat.id, { avatarUrl: '' });
+                        store.updatePlayerProfile(localSeat.id, {
+                          avatarUrl: null,
+                          avatarCleared: true,
+                        });
                       }
                     }
                     showToast('Profile image removed');

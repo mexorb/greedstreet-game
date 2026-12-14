@@ -30,6 +30,7 @@ import {
   isLocalRoomHost,
   loadRoomMeta,
   sendRoomActionRequest,
+  type ConnectionLifecycleState,
 } from '../services/friendLobby';
 import {
   cachePlayerAvatar,
@@ -77,7 +78,7 @@ export interface LocalPlayerConfig {
   aiDifficulty?: AIDifficulty;
   color?: string;
   clientId?: string;
-  avatarUrl?: string;
+  avatarUrl?: string | null;
 }
 
 interface GameStore {
@@ -109,7 +110,7 @@ interface GameStore {
   activeRoomCode: string | null;
   viewerRole: 'player' | 'spectator';
   isSpectator: boolean;
-  roomTransportStatus: 'local' | 'connecting' | 'ready' | 'reconnecting' | 'host_offline';
+  roomTransportStatus: ConnectionLifecycleState;
   actionLockReason: string | null;
   diceRolling: boolean;
   isMovePending: boolean;
@@ -118,21 +119,25 @@ interface GameStore {
   // Local Game Lifecycle
   setActiveRoomCode: (code: string | null) => void;
   setSpectatorMode: (spectator: boolean) => void;
-  setRoomTransportStatus: (
-    status: 'local' | 'connecting' | 'ready' | 'reconnecting' | 'host_offline'
-  ) => void;
+  setRoomTransportStatus: (status: ConnectionLifecycleState) => void;
   applyRemoteGameState: (state: GameState, senderClientId?: string) => void;
   registerSpectator: (spectator: SpectatorMember) => void;
   removeSpectator: (spectatorId: string) => void;
   applyAvatarSync: (
     playerId: UUID,
     avatarVersion: number,
-    avatarUrl: string,
-    senderClientId?: string
+    avatarUrl: string | null,
+    senderClientId?: string,
+    avatarCleared?: boolean
   ) => void;
   updatePlayerProfile: (
     playerId: UUID,
-    patch: { name?: string; avatarUrl?: string; avatarVersion?: number },
+    patch: {
+      name?: string;
+      avatarUrl?: string | null;
+      avatarVersion?: number;
+      avatarCleared?: boolean;
+    },
     fromRemote?: boolean,
     senderClientId?: string
   ) => void;
@@ -451,6 +456,17 @@ export const useGameStore = create<GameStore>((set, get) => {
       pendingTrades[0] ??
       null;
 
+    const curTransport = get().roomTransportStatus;
+    const derivedTransport = getRoomTransportStatus(activeRoomCode);
+    const preservedTransport =
+      activeRoomCode &&
+      (curTransport === 'host_offline' ||
+        curTransport === 'recovering' ||
+        curTransport === 'room_ended') &&
+      derivedTransport === 'connected'
+        ? curTransport
+        : derivedTransport;
+
     set({
       engine,
       gameState: toExtendedState(state),
@@ -458,7 +474,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       isMyTurn: isHumanTurn,
       viewerRole,
       isSpectator: isExplicitSpectator,
-      roomTransportStatus: getRoomTransportStatus(activeRoomCode),
+      roomTransportStatus: preservedTransport,
       possibleActions:
         !isExplicitSpectator && activePlayer ? getPossibleActions(state, activePlayer) : [],
       lastDiceRoll: state.diceRoll ?? null,
@@ -874,7 +890,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       syncFromEngine(new GameEngine(nextState));
     },
 
-    applyAvatarSync: (playerId, avatarVersion, avatarUrl, senderClientId) => {
+    applyAvatarSync: (playerId, avatarVersion, avatarUrl, senderClientId, avatarCleared) => {
       const { engine, activeRoomCode } = get();
       if (!engine) return;
       const state = engine.getState() as GameState;
@@ -888,13 +904,25 @@ export const useGameStore = create<GameStore>((set, get) => {
         const isHostSender = Boolean(trustedHost && trustedHost === senderClientId);
         if (!isOwner && !isHostSender) return;
       }
-      if ((target.avatarVersion ?? 0) > avatarVersion) return;
-      cachePlayerAvatar(playerId, avatarVersion, avatarUrl);
-      const nextState: GameState = cloneGameState(state);
-      const np = nextState.players.find((p) => p.id === playerId);
-      if (!np) return;
-      np.avatarVersion = avatarVersion;
-      np.avatarUrl = avatarUrl || undefined;
+      // Reject duplicate or stale avatar revisions monotonically
+      if ((target.avatarVersion ?? 0) >= avatarVersion) return;
+
+      const isCleared = Boolean(avatarCleared || !avatarUrl);
+      cachePlayerAvatar(playerId, avatarVersion, isCleared ? null : avatarUrl);
+      // Lightweight shallow copy preserves turn/board/financial state without cloning 40 tiles
+      const nextState: GameState = {
+        ...state,
+        players: state.players.map((p) =>
+          p.id === playerId
+            ? {
+                ...p,
+                avatarVersion,
+                avatarUrl: isCleared ? null : avatarUrl || null,
+                avatarCleared: isCleared,
+              }
+            : p
+        ),
+      };
       syncFromEngine(new GameEngine(nextState), false);
     },
 
@@ -921,28 +949,52 @@ export const useGameStore = create<GameStore>((set, get) => {
         const isHostSender = Boolean(trustedHost && trustedHost === senderClientId);
         if (!isOwner && !isHostSender) return;
       }
-      const nextState: GameState = cloneGameState(state);
-      const nextPlayer = nextState.players.find((p) => p.id === playerId);
-      if (!nextPlayer) return;
-      if (typeof patch.name === 'string' && patch.name.trim()) {
-        nextPlayer.name = patch.name.trim().slice(0, 28);
+
+      const currentVer = target.avatarVersion ?? 0;
+      const hasAvatarMutation =
+        patch.avatarCleared === true || patch.avatarUrl !== undefined;
+      if (fromRemote && hasAvatarMutation && typeof patch.avatarVersion === 'number' && patch.avatarVersion <= currentVer) {
+        // Reject stale or duplicate avatar update; allow name-only change if present
+        if (typeof patch.name !== 'string' || !patch.name.trim()) return;
       }
-      let nextVersion = nextPlayer.avatarVersion ?? 0;
-      if (patch.avatarUrl !== undefined) {
+
+      const isCleared = Boolean(
+        patch.avatarCleared || patch.avatarUrl === null || patch.avatarUrl === ''
+      );
+      let nextVersion = currentVer;
+      let nextAvatarUrl = target.avatarUrl;
+
+      if (hasAvatarMutation) {
         nextVersion =
-          typeof patch.avatarVersion === 'number' && patch.avatarVersion > nextVersion
+          typeof patch.avatarVersion === 'number' && patch.avatarVersion > currentVer
             ? patch.avatarVersion
-            : nextVersion + 1;
-        nextPlayer.avatarVersion = nextVersion;
-        nextPlayer.avatarUrl = patch.avatarUrl || undefined;
-        cachePlayerAvatar(playerId, nextVersion, patch.avatarUrl || undefined);
-      } else if (typeof patch.avatarVersion === 'number' && patch.avatarVersion > nextVersion) {
+            : currentVer + 1;
+        nextAvatarUrl = isCleared ? null : patch.avatarUrl || null;
+        cachePlayerAvatar(playerId, nextVersion, nextAvatarUrl);
+      } else if (typeof patch.avatarVersion === 'number' && patch.avatarVersion > currentVer) {
         nextVersion = patch.avatarVersion;
-        nextPlayer.avatarVersion = nextVersion;
       }
-      nextState.stateVersion = (nextState.stateVersion ?? 0) + 1;
-      const updatedEngine = new GameEngine(nextState);
-      syncFromEngine(updatedEngine, false);
+
+      const cleanName =
+        typeof patch.name === 'string' && patch.name.trim()
+          ? patch.name.trim().slice(0, 28)
+          : target.name;
+
+      const nextState: GameState = {
+        ...state,
+        players: state.players.map((p) =>
+          p.id === playerId
+            ? {
+                ...p,
+                name: cleanName,
+                avatarVersion: nextVersion,
+                avatarUrl: nextAvatarUrl,
+                avatarCleared: hasAvatarMutation ? isCleared : p.avatarCleared,
+              }
+            : p
+        ),
+      };
+      syncFromEngine(new GameEngine(nextState), false);
       if (!fromRemote && activeRoomCode) {
         broadcastRoomMessage(activeRoomCode, {
           type: 'PROFILE_UPDATE',
@@ -950,14 +1002,16 @@ export const useGameStore = create<GameStore>((set, get) => {
           playerId,
           name: patch.name,
           avatarVersion: nextVersion,
+          ...(isCleared ? { avatarCleared: true, avatarUrl: null } : {}),
         });
-        if (patch.avatarUrl) {
+        if (hasAvatarMutation) {
           broadcastRoomMessage(activeRoomCode, {
             type: 'AVATAR_SYNC',
             senderClientId: TAB_CLIENT_ID,
             playerId,
             avatarVersion: nextVersion,
-            avatarUrl: patch.avatarUrl,
+            avatarUrl: isCleared ? null : patch.avatarUrl ?? null,
+            avatarCleared: isCleared,
           });
         }
       }
@@ -966,6 +1020,9 @@ export const useGameStore = create<GameStore>((set, get) => {
     applyRemoteGameState: (remoteState: GameState, senderClientId?: string) => {
       const localState = get().gameState;
       const activeRoomCode = get().activeRoomCode;
+      if (get().roomTransportStatus === 'room_ended') {
+        return;
+      }
       const trustedHostId =
         localState?.hostClientId ||
         (activeRoomCode ? loadRoomMeta(activeRoomCode)?.hostClientId : undefined);
@@ -1211,13 +1268,26 @@ export const useGameStore = create<GameStore>((set, get) => {
           activeRoomCode && !isLocalRoomHost(activeRoomCode) && hasActiveRoomTransport(activeRoomCode)
         );
         if (isRemotePeer) {
-          if (get().roomTransportStatus === 'host_offline') {
-            const errMsg = 'Room host is disconnected. Wait for host reconnect or switch to solo mode.';
+          const transportState = get().roomTransportStatus;
+          if (
+            transportState === 'host_offline' ||
+            transportState === 'recovering' ||
+            transportState === 'room_ended'
+          ) {
+            const errMsg =
+              transportState === 'room_ended'
+                ? 'Room was closed by host. Start or join another room.'
+                : 'Host connection unavailable/recovering. Waiting for confirmed host state.';
             set({ diceRolling: false, connectionError: errMsg });
             return {
               status: 'rejected',
               error: errMsg,
-              reasonCode: 'HOST_OFFLINE',
+              reasonCode:
+                transportState === 'room_ended'
+                  ? 'ROOM_ENDED'
+                  : transportState === 'recovering'
+                    ? 'HOST_RECOVERING'
+                    : 'HOST_OFFLINE',
               requestId,
             };
           }
@@ -1229,11 +1299,11 @@ export const useGameStore = create<GameStore>((set, get) => {
             curState.stateVersion
           );
           if (result.status === 'committed' && confirmedState) {
+            set({ roomTransportStatus: 'connected' });
             get().applyRemoteGameState(
               confirmedState,
               confirmedState.hostClientId || loadRoomMeta(activeRoomCode!)?.hostClientId
             );
-            set({ roomTransportStatus: 'ready' });
             return {
               ...result,
               requestId,

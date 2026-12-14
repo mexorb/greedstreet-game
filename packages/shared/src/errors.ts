@@ -586,7 +586,6 @@ export function deserializeError(error: { code: string; message: string; details
     case 'GAME_ALREADY_STARTED':
     case 'GAME_NOT_STARTED':
     case 'GAME_ENDED':
-    case 'LOBBY_NOT_FOUND':
     case 'LOBBY_CODE_INVALID':
     case 'LOBBY_FULL':
     case 'GAME_ALREADY_IN_PROGRESS':
@@ -601,22 +600,8 @@ export function deserializeError(error: { code: string; message: string; details
     // Errors with various ID types
     case 'PLAYER_NOT_IN_GAME':
     case 'PROPERTY_NOT_FOUND':
-    case 'PROPERTY_NOT_OWNED':
-    case 'PROPERTY_ALREADY_OWNED':
-    case 'PROPERTY_MORTGAGED':
-    case 'CANNOT_MORTGAGE_WITH_HOUSES':
     case 'NOT_LOBBY_HOST':
-    case 'USER_NOT_FOUND':
-    case 'USERNAME_TAKEN':
-    case 'EMAIL_TAKEN':
-    case 'PLUGIN_NOT_FOUND':
-    case 'PLUGIN_PERMISSION_DENIED':
-    case 'TOURNAMENT_NOT_FOUND':
-    case 'TOURNAMENT_NOT_JOINABLE':
-    case 'TOURNAMENT_FULL':
-    case 'ALREADY_IN_TOURNAMENT':
-    case 'RECORD_NOT_FOUND':
-      return new ErrorClass(details.gameId as string || details.propertyId as string || details.playerId as string || details.lobbyId as string || details.userId as string || details.username as string || details.email as string || details.pluginId as string || details.tournamentId as string || details.model as string || details.id as string);
+      return new ErrorClass(details.gameId as string || details.propertyId as string || details.playerId as string || details.lobbyId as string);
     
     // Errors with playerId
     case 'PLAYER_BANKRUPT':
@@ -624,8 +609,6 @@ export function deserializeError(error: { code: string; message: string; details
     case 'ALREADY_ROLLED':
     case 'MUST_RESOLVE_JAIL_FIRST':
     case 'NO_GET_OUT_OF_JAIL_FREE_CARD':
-    case 'CONNECTION_LOST':
-    case 'RECONNECT_WINDOW_EXPIRED':
       return new ErrorClass(details.playerId as string);
     
     case 'INSUFFICIENT_FUNDS':
@@ -647,26 +630,17 @@ export function deserializeError(error: { code: string; message: string; details
     // Errors with message
     case 'INVALID_TRADE':
     case 'INVALID_BID':
-    case 'PLUGIN_VALIDATION_ERROR':
-    case 'FORBIDDEN':
     case 'AUTHENTICATION_REQUIRED':
-    case 'INVALID_CREDENTIALS':
-    case 'TOKEN_EXPIRED':
-    case 'TOKEN_INVALID':
-    case 'AI_ERROR':
       return new ErrorClass(details.message as string);
     
-    // Trade/Auction/Plugin/Lobby/Tournament/Record errors with various IDs
+    // Trade/Auction/Lobby errors with various IDs
     case 'TRADE_NOT_FOUND':
     case 'TRADE_EXPIRED':
     case 'TRADE_ALREADY_RESOLVED':
     case 'AUCTION_NOT_FOUND':
     case 'AUCTION_ENDED':
-    case 'PLUGIN_NOT_FOUND':
     case 'LOBBY_NOT_FOUND':
-    case 'TOURNAMENT_NOT_FOUND':
-    case 'RECORD_NOT_FOUND':
-      return new ErrorClass(details.tradeId as string || details.auctionId as string || details.pluginId as string || details.lobbyId as string || details.tournamentId as string || details.model as string || details.id as string);
+      return new ErrorClass(details.tradeId as string || details.auctionId as string || details.lobbyId as string || details.id as string);
     
     // Auth errors with no args
     case 'INVALID_CREDENTIALS':

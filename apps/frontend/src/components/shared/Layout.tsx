@@ -23,7 +23,7 @@ import clsx from 'clsx';
 export function Layout({ children }: { children?: React.ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { currentGameId } = useGameStore();
+  const currentGameId = useGameStore((s) => s.currentGameId);
   const { user, isAuthenticated, guestLogin, logout } = useAuth();
   const [appTheme, setAppTheme] = useAppTheme();
   const cycleAppTheme = () => {

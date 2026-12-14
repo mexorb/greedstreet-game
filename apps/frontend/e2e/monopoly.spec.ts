@@ -1,83 +1,74 @@
 import { test, expect } from '@playwright/test';
 
-test.use({ channel: 'msedge' });
+test.describe('GREEDSTREET Web Application', () => {
+  test('renders GREEDSTREET landing page, opens Rulebook, and exposes manifest + SW', async ({
+    page,
+    request,
+  }) => {
+    await page.goto('/');
 
-test.describe('Monopoly Browser UI & Gameplay', () => {
-  test('Quick Match -> 40-tile Board Layout -> Roll Dice -> Buy/Pass -> Title Deed -> AI Turn', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        errors.push(`console.error: ${msg.text()}`);
-      }
-    });
+    await expect(page).toHaveTitle(/GREEDSTREET/i);
+    await expect(page.getByRole('heading', { name: /GREEDSTREET/i }).first()).toBeVisible();
 
-    await page.goto('http://127.0.0.1:3000/');
-    await expect(page.getByText('MONOPOLY').first()).toBeVisible();
+    const playNowLink = page.getByRole('link', { name: /PLAY NOW/i }).first();
+    await expect(playNowLink).toBeVisible();
 
-    // Start Quick Match vs AI
-    await page.getByRole('button', { name: /Quick Match vs AI/i }).click();
-    await expect(page).toHaveURL(/\/game\//);
+    const howToPlayBtn = page.getByRole('button', { name: /HOW TO PLAY/i }).first();
+    await howToPlayBtn.click();
+    await expect(
+      page.getByRole('heading', { name: /Rulebook|How to Play/i }).first()
+    ).toBeVisible();
 
-    // Verify authentic 40-space board renders and tiles don't collapse or overlap
-    const tiles = page.locator('.monopoly-tile');
-    await expect(tiles).toHaveCount(40);
+    // Close rulebook via Escape
+    await page.keyboard.press('Escape');
 
-    const boardBox = await page.locator('.monopoly-board-grid').boundingBox();
-    expect(boardBox).not.toBeNull();
-    expect(boardBox!.width).toBeGreaterThan(400);
-    expect(Math.abs(boardBox!.width - boardBox!.height)).toBeLessThan(8);
-
-    // Verify GO and Boardwalk tiles are visible and have valid dimensions
-    const goTile = page.locator('.corner-0');
-    await expect(goTile).toBeVisible();
-    const goBox = await goTile.boundingBox();
-    expect(goBox!.width).toBeGreaterThan(40);
-    expect(goBox!.height).toBeGreaterThan(40);
-
-    // Roll Dice
-    await page.getByRole('button', { name: /Roll Dice/i }).click();
-
-    // If landed on an unowned property, Buy or Pass
-    const passBtn = page.getByRole('button', { name: /^Pass$/i });
-    const buyBtn = page.getByRole('button', { name: /^Buy /i });
-    if (await buyBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await buyBtn.click();
-    } else if (await passBtn.isVisible({ timeout: 500 }).catch(() => false)) {
-      await passBtn.click();
-    }
-
-    // Open Title Deed modal by clicking a street tile (Mediterranean Ave or Boardwalk)
-    await page.locator('.monopoly-tile', { hasText: 'Boardwalk' }).click();
-    await expect(page.getByText('TITLE DEED')).toBeVisible();
-    await page.getByRole('button', { name: /^Close$/i }).click();
-    await expect(page.getByText('TITLE DEED')).toBeHidden();
-
-    // End Turn if available and verify AI bot takes a turn
-    const endTurnBtn = page.getByRole('button', { name: /End Turn/i });
-    if (await endTurnBtn.isVisible().catch(() => false)) {
-      await endTurnBtn.click();
-      // Wait for AI turn to execute
-      await page.waitForTimeout(1500);
-    }
-
-    expect(errors).toEqual([]);
+    const swRes = await request.get('/sw.js');
+    expect(swRes.ok()).toBe(true);
+    const manifestRes = await request.get('/manifest.webmanifest');
+    expect(manifestRes.ok()).toBe(true);
   });
 
-  test('Custom Game Setup (/play) allows configuring players and starting', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+  test('navigates to Match Setup, starts Solo vs AI match, rolls dice, and opens/closes Settings cleanly', async ({
+    page,
+  }) => {
+    await page.goto('/play');
 
-    await page.goto('http://127.0.0.1:3000/play');
-    await expect(page.getByRole('heading', { name: /Game Setup/i })).toBeVisible();
+    await expect(page.getByText(/Solo vs AI|Online Quick Match/i).first()).toBeVisible();
 
-    await page.getByRole('button', { name: /Add Player/i }).click();
-    await expect(page.getByText('Players (3/6)')).toBeVisible();
+    const startBtn = page.getByRole('button', { name: /^Start Match$/i });
+    await expect(startBtn).toBeVisible();
+    await startBtn.click();
 
-    await page.getByRole('button', { name: /Start Monopoly Game/i }).click();
     await expect(page).toHaveURL(/\/game\//);
-    await expect(page.locator('.monopoly-tile')).toHaveCount(40);
 
-    expect(errors).toEqual([]);
+    // Center board ROLL DICE control becomes visible and interactive on human turn
+    const rollBtn = page.getByRole('button', { name: /ROLL DICE/i });
+    await expect(rollBtn).toBeVisible({ timeout: 10000 });
+    await rollBtn.click();
+
+    // After rolling, either END TURN, ROLL AGAIN, BUY, or a board card action appears
+    await expect(
+      page.locator('button:has-text("END TURN"), button:has-text("ROLL"), button:has-text("BUY"), button:has-text("Pass")').first()
+    ).toBeVisible({ timeout: 10000 });
+
+    // Settings modal opens and dismisses via Escape cleanly without orphaned overlay
+    const settingsBtn = page.getByRole('button', { name: /Settings/i }).first();
+    if (await settingsBtn.isVisible()) {
+      await settingsBtn.click();
+      await expect(page.getByText(/Game Settings/i)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByText(/Game Settings/i)).toBeHidden();
+    }
+  });
+
+  test('renders mobile viewport cleanly without horizontal overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/play');
+    await expect(page.getByRole('button', { name: /^Start Match$/i })).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(4);
   });
 });

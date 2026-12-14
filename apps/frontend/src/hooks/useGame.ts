@@ -1,5 +1,6 @@
 // Game Hook (Local Browser Mode)
 import { useCallback } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useGameStore } from '../store/gameStore';
 
 export function useGame() {
@@ -59,7 +60,65 @@ export function useGame() {
     setDiceRolling,
     setLastDiceRoll,
     clearError,
-  } = useGameStore();
+  } = useGameStore(
+    useShallow((s) => ({
+      isConnected: s.isConnected,
+      connectionError: s.connectionError,
+      currentGameId: s.currentGameId,
+      gameState: s.gameState,
+      currentPlayerId: s.currentPlayerId,
+      isMyTurn: s.isMyTurn,
+      possibleActions: s.possibleActions,
+      selectedPropertyId: s.selectedPropertyId,
+      showPropertyDetail: s.showPropertyDetail,
+      showTradeModal: s.showTradeModal,
+      activeTrade: s.activeTrade,
+      showAuctionModal: s.showAuctionModal,
+      activeAuction: s.activeAuction,
+      auctionOpenBidding: s.auctionOpenBidding,
+      auctionPassedPlayerIds: s.auctionPassedPlayerIds,
+      aiTradeStatusMsg: s.aiTradeStatusMsg,
+      isSpectator: s.isSpectator,
+      viewerRole: s.viewerRole,
+      roomTransportStatus: s.roomTransportStatus,
+      setRoomTransportStatus: s.setRoomTransportStatus,
+      setFocusedTradeId: s.setFocusedTradeId,
+      updatePlayerProfile: s.updatePlayerProfile,
+      diceRolling: s.diceRolling,
+      isMovePending: s.isMovePending,
+      lastDiceRoll: s.lastDiceRoll,
+      startLocalGame: s.startLocalGame,
+      joinGame: s.joinGame,
+      leaveGame: s.leaveGame,
+      makeMove: s.makeMove,
+      rollDice: s.rollDice,
+      buyProperty: s.buyProperty,
+      startOpenAuction: s.startOpenAuction,
+      passAuction: s.passAuction,
+      auctionBid: s.auctionBid,
+      payJailBail: s.payJailBail,
+      useGetOutOfJailFree: s.useGetOutOfJailFree,
+      buildHouse: s.buildHouse,
+      sellHouse: s.sellHouse,
+      mortgageProperty: s.mortgageProperty,
+      unmortgageProperty: s.unmortgageProperty,
+      proposeTrade: s.proposeTrade,
+      acceptTrade: s.acceptTrade,
+      rejectTrade: s.rejectTrade,
+      clearTradeStatus: s.clearTradeStatus,
+      endTurn: s.endTurn,
+      collectRent: s.collectRent,
+      expireRent: s.expireRent,
+      declareBankruptcy: s.declareBankruptcy,
+      selectProperty: s.selectProperty,
+      setShowPropertyDetail: s.setShowPropertyDetail,
+      setShowTradeModal: s.setShowTradeModal,
+      setShowAuctionModal: s.setShowAuctionModal,
+      setDiceRolling: s.setDiceRolling,
+      setLastDiceRoll: s.setLastDiceRoll,
+      clearError: s.clearError,
+    }))
+  );
 
   const handleRollDice = useCallback(
     (useBonusRoll = false) => rollDice(useBonusRoll),
@@ -84,6 +143,7 @@ export function useGame() {
   const handlePayJailBail = useCallback(() => payJailBail(), [payJailBail]);
 
   const handleUseGetOutOfJailFree = useCallback(
+    // eslint-disable-next-line react-hooks/rules-of-hooks -- store action method, not a React Hook
     () => useGetOutOfJailFree(),
     [useGetOutOfJailFree]
   );

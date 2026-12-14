@@ -35,8 +35,8 @@ export interface PluginAPI {
   // Game State (read-only)
   gameState: Readonly<GameState>;
   // Events
-  on: (event: string, handler: Function) => void;
-  off: (event: string, handler: Function) => void;
+  on: (event: string, handler: (...args: any[]) => unknown) => void;
+  off: (event: string, handler: (...args: any[]) => unknown) => void;
   emit: (event: string, data: unknown) => void;
   // Board
   board: {
@@ -128,8 +128,8 @@ export class PluginSandbox {
     global.setSync('API', this.createAPIProxy());
 
     // Set up utilities
-    global.setSync('setTimeout', (fn: Function, delay: number) => setTimeout(fn, delay));
-    global.setSync('setInterval', (fn: Function, delay: number) => setInterval(fn, delay));
+    global.setSync('setTimeout', (fn: (...args: unknown[]) => unknown, delay: number) => setTimeout(fn, delay));
+    global.setSync('setInterval', (fn: (...args: unknown[]) => unknown, delay: number) => setInterval(fn, delay));
     global.setSync('clearTimeout', (id: NodeJS.Timeout) => clearTimeout(id));
     global.setSync('clearInterval', (id: NodeJS.Timeout) => clearInterval(id));
     global.setSync('Promise', Promise);
@@ -159,13 +159,12 @@ export class PluginSandbox {
    * Create console proxy
    */
   private createConsole() {
-    const self = this;
     return {
-      log: (...args: unknown[]) => self.api.log('info', args.map(String).join(' ')),
-      info: (...args: unknown[]) => self.api.log('info', args.map(String).join(' ')),
-      warn: (...args: unknown[]) => self.api.log('warn', args.map(String).join(' ')),
-      error: (...args: unknown[]) => self.api.log('error', args.map(String).join(' ')),
-      debug: (...args: unknown[]) => self.api.log('debug', args.map(String).join(' ')),
+      log: (...args: unknown[]) => this.api.log('info', args.map(String).join(' ')),
+      info: (...args: unknown[]) => this.api.log('info', args.map(String).join(' ')),
+      warn: (...args: unknown[]) => this.api.log('warn', args.map(String).join(' ')),
+      error: (...args: unknown[]) => this.api.log('error', args.map(String).join(' ')),
+      debug: (...args: unknown[]) => this.api.log('debug', args.map(String).join(' ')),
     };
   }
 
@@ -173,14 +172,13 @@ export class PluginSandbox {
    * Create API proxy with permission checks
    */
   private createAPIProxy() {
-    const self = this;
     const api = this.api;
 
     return new Proxy({}, {
-      get(_target, prop: string) {
+      get: (_target, prop: string) => {
         // Check permission
-        const permission = self.getPermissionForAPI(prop);
-        if (permission && !self.config.allowedPermissions.includes(permission)) {
+        const permission = this.getPermissionForAPI(prop);
+        if (permission && !this.config.allowedPermissions.includes(permission)) {
           throw new Error(`Permission denied: ${permission}`);
         }
 
@@ -188,7 +186,7 @@ export class PluginSandbox {
         const value = (api as any)[prop];
         if (typeof value === 'function') {
           return (...args: unknown[]) => {
-            self.checkTimeout();
+            this.checkTimeout();
             return value.apply(api, args);
           };
         }

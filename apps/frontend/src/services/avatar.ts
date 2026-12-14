@@ -1,9 +1,11 @@
 const AVATAR_STORAGE_KEY = 'greedstreet_avatar';
 const AVATAR_VERSION_KEY = 'greedstreet_avatar_version';
 const AVATAR_CACHE_STORAGE_KEY = 'greedstreet_avatar_cache_v1';
+const AVATAR_CLEARED_STORAGE_KEY = 'greedstreet_avatar_cleared_v1';
 const MAX_CACHED_AVATARS = 24;
 
 const memoryAvatarCache = new Map<string, string>();
+const memoryClearedVersions = new Map<string, number>();
 let cacheHydrated = false;
 
 function ensureCacheHydrated(): void {
@@ -11,12 +13,24 @@ function ensureCacheHydrated(): void {
   cacheHydrated = true;
   try {
     const raw = window.localStorage.getItem(AVATAR_CACHE_STORAGE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw) as Record<string, string>;
-    if (parsed && typeof parsed === 'object') {
-      for (const [k, v] of Object.entries(parsed)) {
-        if (typeof v === 'string' && v.length > 0) {
-          memoryAvatarCache.set(k, v);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      if (parsed && typeof parsed === 'object') {
+        for (const [k, v] of Object.entries(parsed)) {
+          if (typeof v === 'string' && v.length > 0) {
+            memoryAvatarCache.set(k, v);
+          }
+        }
+      }
+    }
+    const clearedRaw = window.localStorage.getItem(AVATAR_CLEARED_STORAGE_KEY);
+    if (clearedRaw) {
+      const parsedCleared = JSON.parse(clearedRaw) as Record<string, number>;
+      if (parsedCleared && typeof parsedCleared === 'object') {
+        for (const [pid, ver] of Object.entries(parsedCleared)) {
+          if (typeof ver === 'number' && Number.isFinite(ver) && ver > 0) {
+            memoryClearedVersions.set(pid, ver);
+          }
         }
       }
     }
@@ -34,6 +48,12 @@ function persistAvatarCache(): void {
       obj[k] = v;
     }
     window.localStorage.setItem(AVATAR_CACHE_STORAGE_KEY, JSON.stringify(obj));
+
+    const clearedObj: Record<string, number> = {};
+    for (const [pid, ver] of memoryClearedVersions.entries()) {
+      clearedObj[pid] = ver;
+    }
+    window.localStorage.setItem(AVATAR_CLEARED_STORAGE_KEY, JSON.stringify(clearedObj));
   } catch {
     // ignore quota errors
   }
@@ -78,10 +98,15 @@ export function saveStoredAvatar(dataUrl: string | null): number {
 export function cachePlayerAvatar(
   playerId: string,
   avatarVersion: number,
-  avatarUrl: string | undefined
+  avatarUrl: string | null | undefined
 ): void {
   ensureCacheHydrated();
-  // Invalidate any older version for this playerId when updating or clearing
+  const clearedVer = memoryClearedVersions.get(playerId) ?? 0;
+  if (avatarUrl && avatarUrl.trim() && avatarVersion <= clearedVer) {
+    // Reject stale or same-version cached restore when cleared at clearedVer
+    return;
+  }
+  // Invalidate any older version entries for this playerId cleanly
   for (const existingKey of Array.from(memoryAvatarCache.keys())) {
     if (existingKey.startsWith(`${playerId}:`) && existingKey !== `${playerId}:${avatarVersion}`) {
       memoryAvatarCache.delete(existingKey);
@@ -89,11 +114,21 @@ export function cachePlayerAvatar(
   }
   const cacheKey = `${playerId}:${avatarVersion}`;
   if (avatarUrl && avatarUrl.trim()) {
+    memoryClearedVersions.delete(playerId);
     memoryAvatarCache.set(cacheKey, avatarUrl);
   } else {
     memoryAvatarCache.delete(cacheKey);
+    if (avatarVersion > 0 && avatarVersion >= clearedVer) {
+      memoryClearedVersions.set(playerId, avatarVersion);
+    }
   }
   persistAvatarCache();
+}
+
+export function isAvatarClearedAtVersion(playerId: string, avatarVersion?: number): boolean {
+  ensureCacheHydrated();
+  const clearedVer = memoryClearedVersions.get(playerId) ?? 0;
+  return clearedVer > 0 && (avatarVersion === undefined || clearedVer >= avatarVersion);
 }
 
 export function getCachedPlayerAvatar(
@@ -101,9 +136,12 @@ export function getCachedPlayerAvatar(
   avatarVersion?: number
 ): string | undefined {
   ensureCacheHydrated();
+  const clearedVer = memoryClearedVersions.get(playerId) ?? 0;
   if (typeof avatarVersion === 'number' && avatarVersion > 0) {
+    if (clearedVer >= avatarVersion) return undefined;
     return memoryAvatarCache.get(`${playerId}:${avatarVersion}`);
   }
+  if (clearedVer > 0) return undefined;
   for (const [key, value] of memoryAvatarCache.entries()) {
     if (key.startsWith(`${playerId}:`)) {
       return value;
@@ -113,7 +151,7 @@ export function getCachedPlayerAvatar(
 }
 
 export function stripLargeAvatarsForSync<
-  T extends { players: Array<{ id: string; avatarUrl?: string; avatarVersion?: number }> }
+  T extends { players: Array<{ id: string; avatarUrl?: string | null; avatarVersion?: number }> }
 >(state: T): T {
   let changed = false;
   const players = state.players.map((p) => {
@@ -133,25 +171,52 @@ export function stripLargeAvatarsForSync<
 }
 
 export function hydrateAvatarsFromCache<
-  T extends { players: Array<{ id: string; avatarUrl?: string; avatarVersion?: number }> }
->(state: T, existingPlayers?: Array<{ id: string; avatarUrl?: string; avatarVersion?: number }>): T {
+  T extends {
+    players: Array<{
+      id: string;
+      avatarUrl?: string | null;
+      avatarVersion?: number;
+      avatarCleared?: boolean;
+    }>;
+  }
+>(
+  state: T,
+  existingPlayers?: Array<{
+    id: string;
+    avatarUrl?: string | null;
+    avatarVersion?: number;
+    avatarCleared?: boolean;
+  }>
+): T {
   const players = state.players.map((p) => {
     const version = p.avatarVersion ?? 0;
+    if (p.avatarCleared) {
+      if (version > 0) {
+        cachePlayerAvatar(p.id, version, null);
+      }
+      return { ...p, avatarUrl: null, avatarCleared: true };
+    }
     if (p.avatarUrl) {
+      if (isAvatarClearedAtVersion(p.id, version)) {
+        return { ...p, avatarUrl: null, avatarCleared: true };
+      }
       cachePlayerAvatar(p.id, version || 1, p.avatarUrl);
-      return { ...p, avatarVersion: version || 1 };
+      return { ...p, avatarVersion: version || 1, avatarCleared: false };
     }
     if (version > 0) {
+      if (isAvatarClearedAtVersion(p.id, version)) {
+        return { ...p, avatarUrl: null, avatarCleared: true };
+      }
       const cached = getCachedPlayerAvatar(p.id, version);
       if (cached) {
-        return { ...p, avatarUrl: cached };
+        return { ...p, avatarUrl: cached, avatarCleared: false };
       }
       const existing = existingPlayers?.find(
-        (ep) => ep.id === p.id && (ep.avatarVersion ?? 1) === version
+        (ep) => ep.id === p.id && !ep.avatarCleared && (ep.avatarVersion ?? 1) === version
       );
       if (existing?.avatarUrl) {
         cachePlayerAvatar(p.id, version, existing.avatarUrl);
-        return { ...p, avatarUrl: existing.avatarUrl };
+        return { ...p, avatarUrl: existing.avatarUrl, avatarCleared: false };
       }
     }
     return p;
