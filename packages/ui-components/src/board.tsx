@@ -599,14 +599,15 @@ export const Board: React.FC<BoardProps> = React.memo(({
             </div>
           </button>
 
-          {/* Restored Earlier GREEDSTREET Logo with Skyline & 4 Stars */}
           <div className="center-brand-wrap">
-            <div className="relative flex items-end justify-center gap-1 -mb-3 pointer-events-none">
-              <div className="w-3 h-7 bg-pink-500 border-2 border-slate-950 rounded-t-sm" />
-              <div className="w-3.5 h-10 bg-sky-500 border-2 border-slate-950 rounded-t-sm" />
-              <div className="w-3 h-8 bg-amber-400 border-2 border-slate-950 rounded-t-sm" />
-              <div className="w-3.5 h-9 bg-violet-500 border-2 border-slate-950 rounded-t-sm" />
-            </div>
+            <svg className="center-brand-skyline" viewBox="0 0 112 46" aria-hidden="true">
+              <path d="M2 43h108M12 43V24l11-7 11 7v19m2 0V17h8v-6h7V6h10v5h7v6h8v26m2 0V24l11-6 11 6v19"
+                fill="#0f172a" stroke="#0f172a" strokeWidth="3" strokeLinejoin="round" />
+              <path d="M15 40V26l8-5 8 5v14Zm24 0V20h8v-6h7V9h4v5h7v6h8v20Zm42 0V26l8-4 8 4v14Z"
+                fill="#0e7490" />
+              <path d="M19 30h8m-8 6h8m17-10h24m-24 6h24m-24 6h24m-12-17v19m29-10h8m-8 6h8"
+                stroke="#fde68a" strokeWidth="2" strokeLinecap="round" />
+            </svg>
 
             <div className="relative flex items-center justify-center">
               <span className="absolute -left-5 -top-3 text-amber-400 text-xl drop-shadow-[0_1px_0_#0f172a] pointer-events-none">

@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
 import { Bot, User, Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Palette, Check, Users, Copy, Link2, Lock, Unlock, ChevronDown } from 'lucide-react';
 import { Input } from '@monopoly/ui-components';
 import { AIDifficulty, DEFAULT_RULES_CONFIG, WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
@@ -21,7 +20,6 @@ import {
   saveRoomConfig,
   saveRoomMeta,
   loadRoomMeta,
-  verifyRoomPassword,
   openRoomChannel,
   closeRoomChannel,
   markRoomHost,
@@ -50,6 +48,10 @@ import {
   type LocalPlayerConfig,
 } from '../store/gameStore';
 
+function allRoomMembersReady(members: FriendLobbyMember[]) {
+  return members.length > 0 && members.every((member) => member.isReady);
+}
+
 export function Play() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -76,7 +78,7 @@ export function Play() {
   const [newRoomName, setNewRoomName] = useState<string>('');
   const [newRoomPassword, setNewRoomPassword] = useState<string>('');
   const [joinPasswordInput, setJoinPasswordInput] = useState<string>('');
-  const [passwordModalRoomCode, setPasswordModalRoomCode] = useState<string | null>(null);
+  const [lookingUpRoom, setLookingUpRoom] = useState(false);
   const [roomError, setRoomError] = useState<string | null>(
     () => invite && !initialRoom ? 'This invite does not contain a valid room code.' : null
   );
@@ -90,12 +92,6 @@ export function Play() {
   const [queueCountdown, setQueueCountdown] = useState<number | null>(null);
   const queueSessionRef = useRef<ReturnType<typeof joinOnlineQueue> | null>(null);
   const [onlineNameInput, setOnlineNameInput] = useState<string>(
-    () =>
-      user?.username ||
-      (typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_player_name') : '') ||
-      ''
-  );
-  const [friendNameInput, setFriendNameInput] = useState<string>(
     () =>
       user?.username ||
       (typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_player_name') : '') ||
@@ -202,7 +198,6 @@ export function Play() {
     const guestName = user?.username?.trim();
     if (!guestName) return;
     setOnlineNameInput(guestName);
-    setFriendNameInput(guestName);
     setPlayers((prev) =>
       prev.map((p, idx) =>
         (!p.isAI && (p.clientId === TAB_CLIENT_ID || idx === 0))
@@ -410,7 +405,7 @@ export function Play() {
   // Subscribe to live friend room updates when a room code is active
   useEffect(() => {
     if (!roomCode) return;
-    setRoomMembers(loadRoomRoster(roomCode));
+    setRoomMembers(isHost ? loadRoomRoster(roomCode) : []);
 
     const unsubscribe = openRoomChannel(
       roomCode,
@@ -445,14 +440,15 @@ export function Play() {
             }
             return m;
           });
-          setRoomMembers(mergedMembers);
-          saveRoomRoster(roomCode, mergedMembers);
           const me = mergedMembers.find((m) => m.id === TAB_CLIENT_ID);
+          setRoomMembers(me ? mergedMembers : []);
+          saveRoomRoster(roomCode, me ? mergedMembers : []);
           setJoinedRoom(Boolean(me));
           if (me) {
             setPendingJoin(null);
             setRoomError(null);
-            setPasswordModalRoomCode(null);
+            setLookingUpRoom(false);
+            setJoinPasswordInput('');
             setMyReady(Boolean(me.isReady));
           }
         } else if (msg.type === 'JOIN_REQUEST' && isHost) {
@@ -508,20 +504,14 @@ export function Play() {
             broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
           }
         } else if (msg.type === 'READY_TOGGLE' && isHost) {
-          setRoomMembers((prev) => {
-            const next = prev.map((m) =>
-              m.id === msg.memberId
-                ? {
-                    ...m,
-                    isReady: msg.isReady,
-                    readyAt: msg.isReady ? (msg.readyAt || Date.now()) : undefined,
-                  }
-                : m
-            );
-            saveRoomRoster(roomCode, next);
-            broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
-            return next;
-          });
+          const currentRoster = loadRoomRoster(roomCode);
+          if (startingMatchRef.current || !currentRoster.some((member) => member.id === msg.memberId)) return;
+          const next = currentRoster.map((member) => member.id === msg.memberId
+            ? { ...member, isReady: msg.isReady, readyAt: msg.isReady ? Date.now() : undefined }
+            : member);
+          saveRoomRoster(roomCode, next);
+          setRoomMembers(next);
+          broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
         } else if (msg.type === 'MEMBER_UPDATE' && isHost) {
           if (envelope && envelope.transportSender !== msg.memberId) return;
           setRoomMembers((prev) => {
@@ -568,9 +558,6 @@ export function Play() {
           setPendingJoin(null);
           setJoinedRoom(false);
           setRoomError(msg.reason);
-          if (/password/i.test(msg.reason)) {
-            setPasswordModalRoomCode(roomCode);
-          }
         } else if (msg.type === 'ROOM_CLOSED') {
           if (envelope && trustedHostId && envelope.transportSender !== trustedHostId) return;
           closeRoomChannel(roomCode);
@@ -619,9 +606,13 @@ export function Play() {
 
   // A broker connection is not a join; only a live roster from the host confirms membership.
   useEffect(() => {
-    if (!roomCode || isHost || peerStatus !== 'ready') return;
-    broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
-  }, [roomCode, isHost, peerStatus]);
+    if (!roomCode || isHost || joinedRoom || peerStatus !== 'ready') return;
+    const requestRoster = () => broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
+    requestRoster();
+    if (!loadRoomRoster(roomCode).some((member) => member.id === TAB_CLIENT_ID)) return;
+    const retry = setInterval(requestRoster, 2500);
+    return () => clearInterval(retry);
+  }, [roomCode, isHost, joinedRoom, peerStatus]);
 
   useEffect(() => {
     if (!pendingJoin || pendingJoin.code !== roomCode) return;
@@ -780,6 +771,42 @@ export function Play() {
     setSearchParams({ room: code });
   };
 
+  const requestFriendJoin = useCallback((code: string, password?: string) => {
+    const existing = loadRoomRoster(code);
+    const myName = (user?.username?.trim() || onlineNameInput.trim() ||
+      pickFunnyPlayerName(existing.map((member) => member.name))).slice(0, 40);
+    const myMember: FriendLobbyMember = {
+      id: TAB_CLIENT_ID,
+      name: myName,
+      color: pickAvailablePlayerColor(existing.filter((member) => member.id !== TAB_CLIENT_ID).map((member) => member.color)),
+      avatarUrl: getStoredAvatar() || undefined,
+      avatarVersion: getStoredAvatarVersion(),
+      isHost: false,
+      isReady: false,
+      joinedAt: Date.now(),
+    };
+    setLookingUpRoom(false);
+    setPendingJoin({ code, member: myMember, password });
+  }, [user?.username, onlineNameInput]);
+
+  const roomVisibilityForJoin = activeRoomMeta?.visibility;
+  useEffect(() => {
+    if (!lookingUpRoom || !roomCode) return;
+    if (roomVisibilityForJoin === 'private') {
+      setLookingUpRoom(false);
+      return;
+    }
+    if (roomVisibilityForJoin === 'public') {
+      requestFriendJoin(roomCode);
+      return;
+    }
+    const timeout = setTimeout(() => {
+      setLookingUpRoom(false);
+      setRoomError('Room unavailable. Check the code or ask the host to reopen the room.');
+    }, 12_000);
+    return () => clearTimeout(timeout);
+  }, [lookingUpRoom, roomCode, roomVisibilityForJoin, requestFriendJoin]);
+
   const handleJoinFriendRoom = (targetCode?: string) => {
     if (pendingJoin || queueSessionRef.current) return;
     setRoomError(null);
@@ -792,6 +819,7 @@ export function Play() {
       setPeerStatus('connecting');
       setRemoteRoomMeta(null);
       setActiveRoomMatchId(null);
+      setJoinPasswordInput('');
     }
 
     if (isLocalRoomHost(cleanCode)) {
@@ -810,60 +838,20 @@ export function Play() {
       return;
     }
 
-    const meta = loadRoomMeta(cleanCode);
-    if (meta?.visibility === 'private') {
-      if (!joinPasswordInput.trim()) {
-        setRoomCode(cleanCode);
-        setJoinCodeInput(cleanCode);
-        setIsHost(false);
-        setJoinedRoom(false);
-        setSearchParams({ room: cleanCode });
-        setRoomError('Please enter the room password to join.');
-        return;
-      }
-      if (meta.password && meta.password !== '***') {
-        if (!verifyRoomPassword(cleanCode, joinPasswordInput.trim())) {
-          setPasswordModalRoomCode(cleanCode);
-          setRoomError('Incorrect room password. Please check with the host.');
-          return;
-        }
-      }
-    }
-    setPasswordModalRoomCode(null);
-
-    const myName =
-      friendNameInput.trim() ||
-      user?.username ||
-      pickFunnyPlayerName(roomMembers.map((m) => m.name));
-    try {
-      localStorage.setItem('greedstreet_player_name', myName);
-    } catch {
-      // ignore
-    }
-    const existing = roomMembers.length > 0 ? roomMembers : loadRoomRoster(cleanCode);
-    const takenColors = existing.filter((m) => m.id !== TAB_CLIENT_ID).map((m) => m.color);
-    const chosenColor = pickAvailablePlayerColor(takenColors);
-    const myMember: FriendLobbyMember = {
-      id: TAB_CLIENT_ID,
-      name: myName.slice(0, 40),
-      color: chosenColor,
-      avatarUrl: getStoredAvatar() || undefined,
-      avatarVersion: getStoredAvatarVersion(),
-      isHost: false,
-      isReady: false,
-      joinedAt: Date.now(),
-    };
+    const meta = cleanCode === roomCode ? activeRoomMeta : loadRoomMeta(cleanCode);
     setRoomCode(cleanCode);
     setJoinCodeInput(cleanCode);
     setIsHost(false);
     setMyReady(false);
     setJoinedRoom(false);
     setSearchParams({ room: cleanCode });
-    setPendingJoin({
-      code: cleanCode,
-      member: myMember,
-      password: joinPasswordInput.trim() || undefined,
-    });
+    if (meta?.visibility === 'private') {
+      if (cleanCode === roomCode && joinPasswordInput.trim()) requestFriendJoin(cleanCode, joinPasswordInput.trim());
+    } else if (meta?.visibility === 'public') {
+      requestFriendJoin(cleanCode);
+    } else {
+      setLookingUpRoom(true);
+    }
   };
 
   const handleCopyShareLink = async () => {
@@ -905,7 +893,7 @@ export function Play() {
       closeRoomChannel(roomCode);
     }
     setPendingJoin(null);
-    setPasswordModalRoomCode(null);
+    setLookingUpRoom(false);
     setJoinPasswordInput('');
     setRoomCode('');
     setRemoteRoomMeta(null);
@@ -1100,19 +1088,16 @@ export function Play() {
   ]);
 
   const handleToggleReady = () => {
-    if (!roomCode || peerStatus !== 'ready') return;
+    if (!roomCode || !joinedRoom || peerStatus !== 'ready' || startingMatchRef.current) return;
     const nextReady = !myReady;
     const readyTs = nextReady ? Date.now() : undefined;
     setMyReady(nextReady);
     if (isHost) {
-      setRoomMembers((prev) => {
-        const next = prev.map((m) =>
-          m.id === TAB_CLIENT_ID ? { ...m, isReady: nextReady, readyAt: readyTs } : m
-        );
-        saveRoomRoster(roomCode, next);
-        broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
-        return next;
-      });
+      const next = loadRoomRoster(roomCode).map((member) =>
+        member.id === TAB_CLIENT_ID ? { ...member, isReady: nextReady, readyAt: readyTs } : member);
+      saveRoomRoster(roomCode, next);
+      setRoomMembers(next);
+      broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
       return;
     }
     setRoomMembers((prev) =>
@@ -1127,14 +1112,19 @@ export function Play() {
   };
 
   const handleStart = async () => {
+    const roster = roomCode ? loadRoomRoster(roomCode) : [];
     if (startingMatchRef.current || inOnlineQueue ||
-      (roomCode && (!isHost || peerStatus !== 'ready' || activeRoomMatchId))) return;
+      (roomCode && (!isHost || peerStatus !== 'ready' || activeRoomMatchId || loadActiveRoomMatch(roomCode)))) return;
+    if (roomCode && !allRoomMembersReady(roster)) {
+      setRoomError('Everyone, including the host, must be ready to start.');
+      return;
+    }
     startingMatchRef.current = true;
     setStartingMatch(true);
     try {
     let finalPlayers = players;
-    if (roomCode && roomMembers.length > 0) {
-      const friendHumans: LocalPlayerConfig[] = roomMembers.map((m) => ({
+    if (roomCode) {
+      const friendHumans: LocalPlayerConfig[] = roster.map((m) => ({
         name: m.name,
         isAI: false,
         color: m.color,
@@ -1194,12 +1184,13 @@ export function Play() {
   const handleStartRef = useRef<() => Promise<void>>(handleStart);
   handleStartRef.current = handleStart;
   const startDisabled = inOnlineQueue || startingMatch ||
-    Boolean(roomCode && (peerStatus !== 'ready' || activeRoomMatchId));
+    Boolean(roomCode && (peerStatus !== 'ready' || activeRoomMatchId || !allRoomMembersReady(roomMembers)));
+  const waitingForReady = isHost && !activeRoomMatchId && !allRoomMembersReady(roomMembers);
 
   const roomAllReady =
     Boolean(roomCode) &&
     roomMembers.length >= 2 &&
-    roomMembers.every((m) => Boolean(m.isReady));
+    allRoomMembersReady(roomMembers);
   const latestRoomReadyAt = roomAllReady
     ? Math.max(...roomMembers.map((m) => m.readyAt || 0))
     : 0;
@@ -1273,7 +1264,7 @@ export function Play() {
                 title={
                   inOnlineQueue
                     ? 'Online Queue auto-starts when all queued players are ready'
-                    : 'Start Match'
+                    : waitingForReady ? 'Everyone must be ready to start' : 'Start Match'
                 }
               >
                 <PlayIcon className="w-4 h-4 fill-current" />
@@ -1500,60 +1491,6 @@ export function Play() {
               </p>
             )}
 
-            <AnimatePresence initial={false}>
-              {passwordModalRoomCode && (
-                <motion.form
-                  key="inline-room-password"
-                  initial={{ opacity: 0, y: -8, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
-                  className="bg-black/35 border border-amber-300/55 rounded-2xl p-3 space-y-2 shadow-lg"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    handleJoinFriendRoom(passwordModalRoomCode);
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-200">
-                      <Lock className="w-3.5 h-3.5 text-amber-300" />
-                      Password for {activeRoomMeta?.name || passwordModalRoomCode}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setPasswordModalRoomCode(null)}
-                      className="text-[11px] font-bold text-slate-300 hover:text-white px-2 py-0.5 rounded-full bg-white/10"
-                    >
-                      Close
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="text"
-                      value={friendNameInput}
-                      onChange={(e) => setFriendNameInput(e.target.value)}
-                      placeholder="Your Name (optional)"
-                      className="flex-1 min-w-[130px] px-3 py-1.5 rounded-full bg-black/35 border border-white/25 text-white text-xs focus:outline-none focus:border-amber-300"
-                    />
-                    <input
-                      type="password"
-                      autoFocus
-                      value={joinPasswordInput}
-                      onChange={(e) => setJoinPasswordInput(e.target.value)}
-                      placeholder="Room Password"
-                      className="flex-1 min-w-[130px] px-3 py-1.5 rounded-full bg-black/35 border border-amber-300/50 text-white text-xs focus:outline-none focus:border-amber-300"
-                    />
-                    <button
-                      type="submit"
-                      className="px-4 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold border-b-2 border-green-700 whitespace-nowrap"
-                    >
-                      Join Room
-                    </button>
-                  </div>
-                </motion.form>
-              )}
-            </AnimatePresence>
-
             {!roomCode && showCreateRoom && (
               <div className="bg-black/30 border border-sky-400/35 rounded-2xl p-3 space-y-2.5">
                 <div className="grid grid-cols-2 gap-2">
@@ -1625,33 +1562,56 @@ export function Play() {
               </div>
             )}
 
-            {!roomCode && !showCreateRoom ? (
+            {!joinedRoom && !showCreateRoom ? (
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
+                <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => {
+                  event.preventDefault();
+                  handleJoinFriendRoom();
+                }}>
                   <input
                     type="text"
                     value={joinCodeInput}
-                    onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                    aria-label="Room code"
+                    disabled={Boolean(pendingJoin)}
+                    onChange={(e) => {
+                      setJoinCodeInput(e.target.value.toUpperCase());
+                      setLookingUpRoom(false);
+                      setJoinPasswordInput('');
+                      setRoomError(null);
+                    }}
                     placeholder="Room code (e.g. GR-4F8K)"
                     className="flex-1 min-w-[150px] px-3.5 py-1.5 rounded-full bg-black/30 border border-white/20 text-white font-['Fredoka',sans-serif] text-xs focus:outline-none focus:border-sky-400"
                   />
-                  {loadRoomMeta(joinCodeInput.trim().toUpperCase())?.visibility === 'private' && (
+                  {roomCode && roomCode === joinCodeInput.trim() && roomVisibilityForJoin === 'private' && (
+                    <div className="basis-full flex flex-wrap items-center gap-2 rounded-xl border border-amber-300/40 bg-black/35 p-2">
+                    <label htmlFor="join-room-password" className="basis-full text-xs font-bold text-amber-200">
+                      Password for {activeRoomMeta?.name || roomCode}
+                    </label>
                     <input
+                      id="join-room-password"
                       type="password"
+                      autoFocus
+                      required
+                      maxLength={128}
+                      disabled={Boolean(pendingJoin)}
                       value={joinPasswordInput}
                       onChange={(e) => setJoinPasswordInput(e.target.value)}
                       placeholder="Room Password"
-                      className="w-36 px-3.5 py-1.5 rounded-full bg-black/35 border border-amber-300/40 text-white text-xs"
+                      className="min-w-[130px] flex-1 px-3.5 py-1.5 rounded-full bg-black/35 border border-amber-300/40 text-white text-xs"
                     />
+                    <button type="submit" disabled={Boolean(pendingJoin) || !joinPasswordInput.trim()}
+                      className="px-4 py-1.5 rounded-full bg-emerald-400 text-slate-950 text-xs font-bold disabled:opacity-50">
+                      {pendingJoin ? 'Waiting for Host...' : 'Join Room'}
+                    </button>
+                    </div>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => handleJoinFriendRoom()}
-                    className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white font-['Fredoka',sans-serif] text-xs font-bold whitespace-nowrap"
-                  >
-                    Join Room
-                  </button>
-                </div>
+                  {!(roomCode && roomCode === joinCodeInput.trim() && roomVisibilityForJoin === 'private') && (
+                    <button type="submit" disabled={lookingUpRoom || Boolean(pendingJoin)}
+                      className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold disabled:opacity-50">
+                      {pendingJoin ? 'Waiting for Host...' : lookingUpRoom ? 'Checking room...' : 'Join Room'}
+                    </button>
+                  )}
+                </form>
 
                 {activeMatches.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -1787,36 +1747,6 @@ export function Play() {
                   </span>
                 </div>
 
-                {!joinedRoom && !passwordModalRoomCode && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <input
-                      type="text"
-                      value={friendNameInput}
-                      onChange={(e) => setFriendNameInput(e.target.value)}
-                      placeholder="Your Name to Join"
-                      className="flex-1 min-w-[140px] px-3 py-1.5 rounded-full bg-black/40 border border-white/25 text-white text-xs"
-                    />
-                    {(activeRoomMeta?.visibility === 'private' || /password/i.test(roomError || '')) && (
-                      <input
-                        type="password"
-                        value={joinPasswordInput}
-                        maxLength={128}
-                        onChange={(e) => setJoinPasswordInput(e.target.value)}
-                        placeholder="Enter Room Password"
-                        className="flex-1 min-w-[140px] px-3 py-1.5 rounded-full bg-black/40 border border-amber-300/45 text-white text-xs"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      disabled={Boolean(pendingJoin)}
-                      onClick={() => handleJoinFriendRoom(roomCode)}
-                      className="px-4 py-1.5 rounded-full bg-emerald-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold"
-                    >
-                      {pendingJoin ? 'Waiting for Host...' : 'Join as Friend'}
-                    </button>
-                  </div>
-                )}
-
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap gap-1.5">
                     {roomMembers.map((m) => (
@@ -1891,6 +1821,9 @@ export function Play() {
                   </div>
                 )}
 
+                {waitingForReady && (
+                  <p className="text-xs font-semibold text-amber-200">Everyone, including the host, must be ready to start.</p>
+                )}
                 {autoStartSeconds !== null && autoStartSeconds > 0 && (
                   <div className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-extrabold text-center animate-pulse">
                     All players ready! Starting match in {autoStartSeconds}s...
@@ -2468,7 +2401,7 @@ export function Play() {
           </button>
         ) : (
           <span className="flex-1 text-center text-xs font-bold text-amber-200">
-            Enter name above to join room
+            Use the room code above to join
           </span>
         )}
       </div>

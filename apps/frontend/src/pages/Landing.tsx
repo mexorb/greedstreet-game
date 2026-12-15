@@ -324,14 +324,6 @@ export function Landing() {
               </Link>
               <button
                 type="button"
-                onClick={handleQuickMatch}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-bold border border-amber-300/45 active:scale-[0.98] transition-all"
-              >
-                Quick Match vs AI
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
                 onClick={() => setShowRulebook(true)}
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/10 hover:bg-white/15 text-slate-100 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-semibold border border-white/20 active:scale-[0.98] transition-all"
               >
@@ -341,7 +333,6 @@ export function Landing() {
             </div>
           </div>
 
-          {/* Right: Clean Material 3 Quick-Start Surface + Live Preview Artwork */}
           <div className="lg:col-span-5">
             <div className="gs-surface bg-[#141926]/95 border border-white/15 rounded-[28px] p-5 sm:p-6 shadow-xl space-y-4">
               <div className="flex items-center justify-between">
@@ -351,25 +342,16 @@ export function Landing() {
                   </div>
                   <div>
                     <p className="text-sm font-bold text-white leading-tight">
-                      {selectedEditionMeta.flag} {selectedEditionMeta.centerTitle}
+                      Solo quick start
                     </p>
-                    <p className="text-[11px] text-slate-400">Selected Board Edition</p>
+                    <p className="text-[11px] text-slate-400">
+                      {selectedEditionMeta.flag} {selectedEditionMeta.label} · 3 AI opponents
+                    </p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold">
-                  Instant Browser Play
-                </span>
-              </div>
-
-              <div className="rounded-2xl overflow-hidden border border-white/15 bg-black/30 aspect-[16/10]">
-                <img
-                  src={`${assetBase}screenshots/classic-board.jpg`}
-                  alt="GREEDSTREET 2.5D browser board preview with dice, owned property cards, and player standings"
-                  width={1280}
-                  height={800}
-                  decoding="async"
-                  className="w-full h-full object-cover"
-                />
+                <a href="#editions" className="text-xs font-bold text-emerald-300 underline underline-offset-4">
+                  Change edition
+                </a>
               </div>
 
               {/* Top Landmarks */}
@@ -440,6 +422,14 @@ export function Landing() {
                   </div>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={handleQuickMatch}
+                className="w-full flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-bold active:scale-[0.98] transition-colors"
+              >
+                Quick Match vs AI
+                <ArrowRight className="w-4 h-4" />
+              </button>
             </div>
           </div>
         </section>
@@ -559,8 +549,8 @@ export function Landing() {
               { key: 'classic', title: 'Classic Edition' },
             ] as const
           ).map((group) => (
-            <div key={group.key} className="space-y-2.5">
-              <h3 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-amber-300">
+            <section key={group.key} aria-labelledby={`home-${group.key}-editions`} className="space-y-2.5">
+              <h3 id={`home-${group.key}-editions`} className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-amber-300">
                 {group.title}
               </h3>
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -609,7 +599,7 @@ export function Landing() {
                   );
                 })}
               </div>
-            </div>
+            </section>
             ));
             return (
               <>
@@ -619,9 +609,10 @@ export function Landing() {
                   aria-expanded={moreEditionsOpen}
                   aria-controls="more-editions"
                   onClick={() => setMoreEditionsOpen((open) => !open)}
-                  className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-bold text-white hover:bg-white/20"
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/20 bg-white/10 px-4 py-3 text-left text-sm font-bold text-white hover:bg-white/20"
                 >
-                  More Editions
+                  <span>More Editions <span aria-hidden="true" className="ml-2 text-xs font-normal text-slate-300">City &amp; Classic</span></span>
+                  <ArrowRight aria-hidden="true" className={`h-4 w-4 ${moreEditionsOpen ? 'rotate-90' : ''}`} />
                 </button>
                 <div id="more-editions" className="space-y-6" hidden={!moreEditionsOpen}>
                   {moreEditionsOpen && <>{cities}{classic}</>}

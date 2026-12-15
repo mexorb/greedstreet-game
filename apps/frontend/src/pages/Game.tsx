@@ -2379,7 +2379,7 @@ export function Game() {
             </div>
 
             {/* ALL Players on Left Side (Phone: 2-col, Tablet: 3/4-col, Desktop: vertical stack) */}
-            <div className="order-3 lg:order-none grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-1 gap-2">
+            <div aria-label="Player profiles" role="region" className="order-2 lg:order-none grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-1 gap-2">
               {gameState.players.map((p, idx) => renderPlayerCard(p, idx))}
             </div>
 
@@ -2579,7 +2579,7 @@ export function Game() {
           </aside>
 
           {/* CENTER: Straight-On 2.5D Square Board (Right below mobile header for instant playability!) */}
-          <div className="order-2 lg:order-2 min-w-0 flex justify-center relative">
+          <div className="order-3 lg:order-2 min-w-0 flex justify-center relative">
             {/* Spectating AI Match Banner when all humans are bankrupt */}
             {!gameState.players.some((p) => !p.isAI && !p.isBankrupt) &&
               gameState.phase !== 'gameOver' && (

@@ -216,6 +216,11 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         await page.getByRole('button', { name: /^Start Match$/i }).click();
         await expect(page).toHaveURL(/\/game\//);
         await expect(page.getByText('MAYFAIR').first()).toBeVisible({ timeout: 10000 });
+        const profiles = await page.getByRole('region', { name: 'Player profiles' }).boundingBox();
+        const board = await page.locator('.monopoly-board-frame').boundingBox();
+        expect(profiles).not.toBeNull();
+        expect(board).not.toBeNull();
+        expect(profiles!.y + profiles!.height).toBeLessThan(board!.y);
         await expect(page.locator('svg[data-landmark-id^="london-"]')).toHaveCount(22);
         for (const edge of ['top', 'left', 'bottom', 'right']) {
           await expect(page.locator(`svg[data-landmark-id^="london-"][data-landmark-edge="${edge}"]`).first()).toBeVisible();
@@ -267,25 +272,39 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         await pageB.getByRole('button', { name: /^Join Room$/ }).click();
       } else {
         await expect(listing).toHaveCount(0);
-        await pageB.goto(roomLink.href);
-        await pageB.getByPlaceholder('Your Name to Join').fill('GuestPeer');
-        await pageB.getByPlaceholder('Enter Room Password').fill('wrong');
-        await pageB.getByRole('button', { name: 'Join as Friend' }).click();
+        await pageB.getByRole('textbox', { name: 'Room code' }).fill(roomLink.searchParams.get('room')!);
+        await pageB.getByRole('button', { name: /^Join Room$/ }).click();
+        const password = pageB.getByLabel(`Password for ${roomName}`);
+        await expect(password).toBeVisible({ timeout: 15_000 });
+        await expect(pageB.locator('input[type="password"]')).toHaveCount(1);
+        await expect(pageB.getByPlaceholder('Your Name to Join')).toHaveCount(0);
+        await expect(pageB.getByRole('button', { name: 'Leave Room' })).toHaveCount(0);
+        await password.fill('wrong');
+        await pageB.getByRole('button', { name: /^Join Room$/ }).click();
         await expect(pageB.getByRole('alert')).toContainText('Incorrect room password');
         await expect(pageB.getByRole('button', { name: 'Leave Room' })).toHaveCount(0);
-        await pageB.getByRole('button', { name: 'Close', exact: true }).click();
-        await pageB.getByPlaceholder('Enter Room Password').fill('test-room-password');
-        await pageB.getByRole('button', { name: 'Join as Friend' }).click();
+        await password.fill('test-room-password');
+        await pageB.getByRole('button', { name: /^Join Room$/ }).click();
       }
 
       await expect(pageB.getByRole('button', { name: 'Leave Room' })).toBeVisible({ timeout: 15_000 });
-      await expect(pageA.getByRole('button', { name: /START MATCH \(0\/2 READY\)/ })).toBeVisible();
+      await expect(pageA.getByRole('button', { name: /START MATCH \(0\/2 READY\)/ })).toBeDisabled();
       await pageB.getByRole('button', { name: 'CLICK TO READY UP' }).click();
-      await expect(pageA.getByRole('button', { name: /START MATCH \(1\/2 READY\)/ })).toBeVisible();
+      await expect(pageA.getByRole('button', { name: /START MATCH \(1\/2 READY\)/ })).toBeDisabled();
       await pageB.reload();
-      await expect(pageB.getByRole('button', { name: 'READY! (WAITING FOR ADMIN)' })).toBeVisible();
+      await expect(pageB.getByRole('button', { name: 'READY! (WAITING FOR ADMIN)' })).toBeVisible({ timeout: 15_000 });
+      await pageA.getByRole('button', { name: /^READY UP$/i }).click();
+      await expect(pageA.getByRole('button', { name: /START MATCH \(2\/2 READY\)/ })).toBeEnabled();
+      if (visibility === 'Private') {
+        await pageB.getByRole('button', { name: 'READY! (WAITING FOR ADMIN)' }).click();
+        await expect(pageA.getByRole('button', { name: /START MATCH \(1\/2 READY\)/ })).toBeDisabled();
+        await pageA.setViewportSize({ width: 390, height: 844 });
+        await expect(pageA.getByRole('button', { name: /^START \(1\/2 READY\)$/ })).toBeDisabled();
+        await pageA.setViewportSize({ width: 1280, height: 800 });
+        await pageB.getByRole('button', { name: 'CLICK TO READY UP' }).click();
+      }
 
-      await pageA.getByRole('button', { name: /START MATCH \(1\/2 READY\)/ }).click();
+      await pageA.getByRole('button', { name: /START MATCH \(2\/2 READY\)/ }).click();
       await expect(pageB).toHaveURL(/\/game\//);
       await expect(pageA).toHaveURL(pageB.url());
       const snapshot = (page: typeof pageA) => page.evaluate(async (modulePath) => {
@@ -386,8 +405,8 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         await page.getByRole('button', { name: /Play Online \(Quick Match\)/ }).click();
         await expect(page.getByText('Queue Live', { exact: true })).toBeVisible({ timeout: 15_000 });
       }
-      await expect(hostPage.getByText(guestName)).toBeVisible();
-      await expect(guestPage.getByText(hostName)).toBeVisible();
+      await expect(hostPage.getByText(guestName)).toBeVisible({ timeout: 20_000 });
+      await expect(guestPage.getByText(hostName)).toBeVisible({ timeout: 20_000 });
       await guestPage.getByRole('button', { name: 'Leave Queue' }).click();
       await expect(hostPage.getByText(guestName)).toHaveCount(0);
     } finally {

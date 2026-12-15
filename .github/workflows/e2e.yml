@@ -37,5 +37,20 @@ jobs:
       - name: Install Playwright Chromium
         run: pnpm --filter @monopoly/frontend exec playwright install --with-deps chromium
 
+      - name: Start isolated MQTT WebSocket relay
+        run: |
+          printf 'listener 9001\nprotocol websockets\nallow_anonymous true\npersistence false\n' > "$RUNNER_TEMP/mosquitto-e2e.conf"
+          docker run --detach --rm --name greedstreet-e2e-mqtt \
+            --publish 127.0.0.1:9001:9001 \
+            --volume "$RUNNER_TEMP/mosquitto-e2e.conf:/mosquitto/config/mosquitto.conf:ro" \
+            eclipse-mosquitto:2.0
+          timeout 30 bash -c 'until (echo > /dev/tcp/127.0.0.1/9001) 2>/dev/null; do sleep 1; done'
+
       - name: Run Playwright Chromium E2E tests
+        env:
+          VITE_MQTT_BROKER_URL: ws://127.0.0.1:9001/mqtt
         run: pnpm --filter @monopoly/frontend test:e2e --project=chromium
+
+      - name: Show relay logs on failure
+        if: failure()
+        run: docker logs greedstreet-e2e-mqtt || true

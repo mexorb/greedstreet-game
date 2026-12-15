@@ -152,6 +152,14 @@
 }
 
 /* Reverted Earlier Tilted Golden GREEDSTREET Logo */
+.center-brand-skyline {
+  width: clamp(48px, 13cqi, 112px);
+  height: auto;
+  display: block;
+  margin: 0 auto -3px;
+  pointer-events: none;
+}
+
 .center-brand-banner {
   position: relative;
   background: transparent;
@@ -1575,7 +1583,7 @@
   width: clamp(14px, 2.2cqi, 22px);
   height: clamp(17px, 2.7cqi, 27px);
   color: #0f766e;
-  opacity: 0.13;
+  opacity: 0.18;
   pointer-events: none;
   z-index: 1;
   transition: transform 0.22s ease, opacity 0.22s ease;
@@ -1616,7 +1624,7 @@
 .monopoly-tile:hover .tile-corner-place-art,
 .monopoly-tile.is-standing .tile-corner-place-art {
   transform: translateY(-2px) scale(1.06);
-  opacity: 0.21;
+  opacity: 0.25;
 }
 
 .theme-midnight-glass .tile-corner-place-art {

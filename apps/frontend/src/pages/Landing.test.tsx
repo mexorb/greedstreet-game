@@ -13,7 +13,7 @@ import { Landing } from './Landing';
 import { renderLandingHtml } from '../prerender';
 
 describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
-  it('renders hero, about, features, how-to-play, 7 editions, screenshots, 10 FAQs, CTA, and navigation links', () => {
+  it('renders hero, about, features, how-to-play, 12 editions, screenshots, 10 FAQs, CTA, and navigation links', () => {
     const queryClient = new QueryClient();
     render(
       <QueryClientProvider client={queryClient}>
@@ -48,6 +48,9 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
 
     const moreEditions = screen.getByRole('button', { name: 'More Editions' });
     expect(moreEditions).toHaveAttribute('aria-expanded', 'false');
+    const countries = screen.getByRole('region', { name: 'Country Editions' });
+    expect(within(countries).getAllByRole('button')).toHaveLength(6);
+    expect(countries.compareDocumentPosition(moreEditions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Select London' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Select Classic' })).not.toBeInTheDocument();
     fireEvent.click(moreEditions);

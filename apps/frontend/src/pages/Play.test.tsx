@@ -63,21 +63,23 @@ describe('Play Lobby Crash & Join Regression', () => {
   });
 
   it('waits for the host rather than adding the guest to the local roster', async () => {
+    const { loadRoomRoster, saveRoomMeta } = await import('../services/friendLobby');
+    saveRoomMeta({
+      code: 'GR-TEST99', name: 'Public Room', visibility: 'public',
+      hostName: 'Host', hostClientId: 'host', createdAt: Date.now(),
+    });
     render(
       <MemoryRouter initialEntries={['/play?room=GR-TEST99']}>
         <Play />
       </MemoryRouter>
     );
 
-    const nameInput = screen.getByPlaceholderText(/Your Name to Join/i);
-    fireEvent.change(nameInput, { target: { value: 'Buddy' } });
-    fireEvent.click(screen.getByRole('button', { name: /Join as Friend/i }));
+    fireEvent.submit(screen.getByRole('textbox', { name: 'Room code' }).closest('form')!);
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Waiting for Host/i })).toBeDisabled();
     });
     expect(screen.queryByRole('button', { name: /Leave Room/i })).not.toBeInTheDocument();
-    const { loadRoomRoster } = await import('../services/friendLobby');
     expect(loadRoomRoster('GR-TEST99')).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: /Back to Rooms/i }));
     expect(screen.getByRole('button', { name: /Create Room/i })).toBeInTheDocument();
@@ -100,6 +102,7 @@ describe('Play Lobby Crash & Join Regression', () => {
 
     // Verify Admin badge and unready toggle appear in Players section (no sudden auto-start)
     await screen.findByText('Room Connected');
+    for (const button of screen.getAllByRole('button', { name: /^START MATCH$/i })) expect(button).toBeDisabled();
     expect(screen.getByText('ADMIN')).toBeInTheDocument();
     const hostReadyBtn = screen.getByRole('button', { name: /READY UP/i });
     fireEvent.click(hostReadyBtn);
@@ -108,16 +111,26 @@ describe('Play Lobby Crash & Join Regression', () => {
     expect(screen.getByRole('button', { name: /Add AI Bot/i })).toBeInTheDocument();
   });
 
-  it('prevents non-host guests from adding or removing AI bots in Play With Friends rooms', async () => {
+  it('keeps private code entry on one form with only the password and Join controls', async () => {
+    const { saveRoomMeta } = await import('../services/friendLobby');
+    saveRoomMeta({
+      code: 'GR-GUEST1', name: 'Secret Table', visibility: 'private', password: '***',
+      hostName: 'Host', hostClientId: 'host', createdAt: Date.now(),
+    });
     render(
-      <MemoryRouter initialEntries={['/play?room=GR-GUEST1']}>
+      <MemoryRouter initialEntries={['/play']}>
         <Play />
       </MemoryRouter>
     );
 
-    const nameInput = screen.getByPlaceholderText(/Your Name to Join/i);
-    fireEvent.change(nameInput, { target: { value: 'GuestFriend' } });
-    fireEvent.click(screen.getByRole('button', { name: /Join as Friend/i }));
+    const code = screen.getByRole('textbox', { name: 'Room code' });
+    fireEvent.change(code, { target: { value: 'GR-GUEST1' } });
+    fireEvent.submit(code.closest('form')!);
+    const password = await screen.findByLabelText('Password for Secret Table');
+    expect(screen.queryByPlaceholderText('Your Name to Join')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join Room' })).toBeDisabled();
+    fireEvent.change(password, { target: { value: 'test-password' } });
+    fireEvent.submit(password.closest('form')!);
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Waiting for Host/i })).toBeDisabled();
