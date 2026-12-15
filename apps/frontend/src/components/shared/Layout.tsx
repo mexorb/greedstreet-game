@@ -63,11 +63,14 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     }
   }, [location.pathname, location.hash]);
 
-  // Scroll-spy so the colored pill glides across Home / About / Features / How to Play / Editions / FAQ
+  // Scroll-spy so the colored pill glides across Home / About / Features / How to Play / Editions / FAQ.
+  // Throttled to one measurement per animation frame to avoid layout thrash while scrolling.
   useEffect(() => {
     if (location.pathname !== '/' || typeof window === 'undefined') return;
     const trackedIds = ['about', 'features', 'how-to-play', 'editions', 'faq'];
+    let frame = 0;
     const updateActiveFromScroll = () => {
+      frame = 0;
       if (Date.now() < manualScrollUntilRef.current) return;
       if (window.scrollY < 160) {
         setActiveSection('');
@@ -78,16 +81,30 @@ export function Layout({ children }: { children?: React.ReactNode }) {
       for (const id of trackedIds) {
         const el = document.getElementById(id);
         if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        if (rect.top <= headerOffset) {
+        if (el.getBoundingClientRect().top <= headerOffset) {
           current = id;
         }
       }
       setActiveSection(current);
     };
-    window.addEventListener('scroll', updateActiveFromScroll, { passive: true });
-    return () => window.removeEventListener('scroll', updateActiveFromScroll);
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(updateActiveFromScroll);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   const handleHomeNavigate = (e?: React.MouseEvent) => {
     setMobileMenuOpen(false);
@@ -350,6 +367,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-navigation"
               className="lg:hidden p-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -360,6 +378,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
         {/* Mobile / Tablet Navigation Drawer */}
         {mobileMenuOpen && (
           <nav
+            id="mobile-navigation"
             aria-label="Mobile navigation"
             className="lg:hidden border-t border-emerald-800/40 bg-[#07160f]/98 px-4 py-3 space-y-2"
           >

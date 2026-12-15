@@ -50,7 +50,27 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     const indiaBtn = picker.getByRole('button', { name: /India/ });
     expect(indiaBtn).toHaveAttribute('aria-pressed', 'true');
     expect(indiaBtn.querySelector('svg')).not.toBeNull();
-    expect(screen.getByRole('button', { name: /Start Solo Match/i })).toBeInTheDocument();
+    // Quick Match vs AI sits in the quick-start card (after AI Difficulty), not duplicated in the hero.
+    const quickMatchButtons = screen.getAllByRole('button', { name: /^Quick Match vs AI$/i });
+    expect(quickMatchButtons).toHaveLength(2); // quick-start card + final CTA
+    expect(screen.queryByRole('button', { name: /Start Solo Match/i })).not.toBeInTheDocument();
+    const difficulty = screen.getByText('AI Difficulty');
+    expect(
+      difficulty.compareDocumentPosition(quickMatchButtons[0]) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    // City & Classic stay hidden until the inline "More Editions →" toggle is opened.
+    const more = picker.getByRole('button', { name: 'More Editions' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(picker.queryByRole('button', { name: /London/ })).not.toBeInTheDocument();
+    expect(picker.queryByRole('button', { name: /Classic/ })).not.toBeInTheDocument();
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(picker.getByRole('button', { name: /London/ })).toBeVisible();
+    expect(picker.getByRole('button', { name: /Classic/ })).toBeVisible();
+    fireEvent.click(more);
+    expect(picker.queryByRole('button', { name: /London/ })).not.toBeInTheDocument();
+
     fireEvent.click(picker.getByRole('button', { name: /USA/ }));
     expect(picker.getByRole('button', { name: /USA/ })).toHaveAttribute('aria-pressed', 'true');
     const catalog = within(screen.getByRole('region', { name: '12 Playable World Board Editions' }));

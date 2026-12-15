@@ -1,6 +1,6 @@
 // GREEDSTREET Landing Page – SEO-Optimized Public Entry & Quick-Start Experience
 import { Link, useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Bot,
   Sparkles,
@@ -188,7 +188,15 @@ const FAQ_ITEMS = [
   },
 ];
 
-function EditionFlag({ id, className = 'w-5 h-3.5' }: { id: BoardEdition; className?: string }) {
+type EditionCategory = 'country' | 'city' | 'classic';
+
+const EDITIONS_BY_CATEGORY: Record<EditionCategory, typeof WORLD_EDITIONS> = {
+  country: WORLD_EDITIONS.filter((ed) => ed.category === 'country'),
+  city: WORLD_EDITIONS.filter((ed) => ed.category === 'city'),
+  classic: WORLD_EDITIONS.filter((ed) => ed.category === 'classic'),
+};
+
+const EditionFlag = memo(function EditionFlag({ id, className = 'w-5 h-3.5' }: { id: BoardEdition; className?: string }) {
   const country =
     id === 'london' ? 'uk'
       : id === 'tokyo' ? 'japan'
@@ -264,7 +272,112 @@ function EditionFlag({ id, className = 'w-5 h-3.5' }: { id: BoardEdition; classN
         </svg>
       );
   }
+});
+
+/** Inline "More Editions →" disclosure: extra chips appear in place instead of a dropdown panel. */
+function MoreEditionsToggle({
+  open,
+  onToggle,
+  className = '',
+}: {
+  open: boolean;
+  onToggle: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={open ? 'more-editions' : undefined}
+      onClick={onToggle}
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-amber-300/40 bg-amber-400/10 text-xs font-bold text-amber-200 hover:bg-amber-400/20 transition-colors ${className}`}
+    >
+      More Editions
+      <ArrowRight
+        aria-hidden="true"
+        className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+      />
+    </button>
+  );
 }
+
+const EditionChip = memo(function EditionChip({
+  id,
+  label,
+  selected,
+  onSelect,
+}: {
+  id: BoardEdition;
+  label: string;
+  selected: boolean;
+  onSelect: (id: BoardEdition) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={() => onSelect(id)}
+      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${selected
+        ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-sm'
+        : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
+        }`}
+    >
+      <EditionFlag id={id} className="w-4 h-3" />
+      <span>{label}</span>
+    </button>
+  );
+});
+
+const EditionCard = memo(function EditionCard({
+  id,
+  label,
+  subtitle,
+  description,
+  highlight,
+  selected,
+  onSelect,
+}: {
+  id: BoardEdition;
+  label: string;
+  subtitle: string;
+  description: string;
+  highlight: string;
+  selected: boolean;
+  onSelect: (id: BoardEdition) => void;
+}) {
+  return (
+    <div
+      className={`gs-surface rounded-[22px] p-4 border flex flex-col justify-between gap-3 transition-colors ${selected
+        ? 'bg-emerald-950/50 border-emerald-400/70'
+        : 'bg-[#141926]/90 border-white/15'
+        }`}
+    >
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2 font-['Fredoka',sans-serif] text-base font-bold text-white">
+            <EditionFlag id={id} className="w-5 h-3.5" />
+            <span>{label}</span>
+          </span>
+          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-amber-200">
+            {id === 'indian' ? 'Default' : subtitle}
+          </span>
+        </div>
+        <p className="text-xs text-slate-300 leading-relaxed">{description}</p>
+        <p className="text-[11px] font-semibold text-emerald-300/95">Spaces: {highlight}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => onSelect(id)}
+        className={`w-full py-1.5 rounded-full text-xs font-bold border transition-colors ${selected
+          ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+          : 'bg-white/10 hover:bg-white/20 text-white border-white/15'
+          }`}
+      >
+        {selected ? 'Selected Edition ✓' : `Select ${label}`}
+      </button>
+    </div>
+  );
+});
 
 export function Landing() {
   const navigate = useNavigate();
@@ -277,6 +390,10 @@ export function Landing() {
       'indian'
   );
   const [quickDifficulty, setQuickDifficulty] = useState<AIDifficulty>(AIDifficulty.MEDIUM);
+  const [pickerMoreOpen, setPickerMoreOpen] = useState(
+    () => WORLD_EDITIONS.find((e) => e.id === edition)?.category !== 'country'
+  );
+  const [catalogMoreOpen, setCatalogMoreOpen] = useState(false);
   const [showRulebook, setShowRulebook] = useState(false);
   const [playerNameInput, setPlayerNameInput] = useState<string>(() =>
     user?.username ||
@@ -293,9 +410,20 @@ export function Landing() {
 
   const selectedEditionMeta =
     WORLD_EDITIONS.find((e) => e.id === edition) ?? WORLD_EDITIONS[0];
-  const editionBoard = getBoardForEdition(edition);
-  const spotlightSpaces = [editionBoard[39], editionBoard[37], editionBoard[24]].filter(
-    Boolean
+  const spotlightSpaces = useMemo(() => {
+    const board = getBoardForEdition(edition);
+    return [board[39], board[37], board[24]].filter(Boolean);
+  }, [edition]);
+  // Board lookups are expensive, so compute every edition's highlight line only once.
+  const editionHighlights = useMemo(
+    () =>
+      Object.fromEntries(
+        WORLD_EDITIONS.map((ed) => {
+          const board = getBoardForEdition(ed.id);
+          return [ed.id, [board[1], board[24], board[39]].filter(Boolean).map((s) => s.name).join(' • ')];
+        })
+      ) as Record<BoardEdition, string>,
+    []
   );
 
   const GAMEPLAY_SCREENSHOTS = [
@@ -321,14 +449,14 @@ export function Landing() {
     },
   ];
 
-  const handleSelectEdition = (nextEdition: BoardEdition) => {
+  const handleSelectEdition = useCallback((nextEdition: BoardEdition) => {
     setEdition(nextEdition);
     try {
       localStorage.setItem('greedstreet_edition', nextEdition);
     } catch {
       // ignore
     }
-  };
+  }, []);
 
   const handleQuickMatch = async () => {
     const humanName =
@@ -359,7 +487,7 @@ export function Landing() {
       <GreedStreetBackdrop />
       <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
 
-      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-12 lg:pt-14 lg:pb-16 space-y-16">
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 lg:pt-10 lg:pb-16 space-y-12 sm:space-y-16">
         {/* A. Hero Section */}
         <section aria-labelledby="hero-heading" className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
           <div className="lg:col-span-7 space-y-5">
@@ -388,50 +516,50 @@ export function Landing() {
               </p>
             </div>
 
-            <section aria-labelledby="edition-picker-heading" className="space-y-2.5">
+            <section aria-labelledby="edition-picker-heading" className="space-y-2">
               <h2 id="edition-picker-heading" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Select Board Edition
               </h2>
-              {(() => {
-                const [countries, cities, classic] = ([
-                  { key: 'country', label: 'Countries' },
-                  { key: 'city', label: 'Cities' },
-                  { key: 'classic', label: 'Classic' },
-                ] as const).map((group) => (
-                  <div key={group.key} className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-16 shrink-0">
-                      {group.label}
-                    </span>
-                    {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
-                      <button
-                        key={ed.id}
-                        type="button"
-                        aria-pressed={edition === ed.id}
-                        onClick={() => handleSelectEdition(ed.id)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${edition === ed.id
-                          ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-sm'
-                          : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
-                          }`}
-                      >
-                        <EditionFlag id={ed.id} className="w-4 h-3" />
-                        <span>{ed.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                ));
-                return (
-                  <>
-                    {countries}
-                    <details className="group rounded-xl border border-white/15 bg-white/5 px-3 py-2">
-                      <summary className="flex cursor-pointer items-center justify-between text-xs font-semibold text-slate-200">
-                        More Editions
-                        <ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180" />
-                      </summary>
-                      <div className="mt-2 space-y-1.5">{cities}{classic}</div>
-                    </details>
-                  </>
-                );
-              })()}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-16 shrink-0">
+                  Countries
+                </span>
+                {EDITIONS_BY_CATEGORY.country.map((ed) => (
+                  <EditionChip
+                    key={ed.id}
+                    id={ed.id}
+                    label={ed.label}
+                    selected={edition === ed.id}
+                    onSelect={handleSelectEdition}
+                  />
+                ))}
+                <MoreEditionsToggle open={pickerMoreOpen} onToggle={() => setPickerMoreOpen((open) => !open)} />
+              </div>
+              {pickerMoreOpen && (
+                <div id="more-editions" className="space-y-1.5 gs-fade-in">
+                  {(
+                    [
+                      { key: 'city', label: 'Cities' },
+                      { key: 'classic', label: 'Classic' },
+                    ] as const
+                  ).map((group) => (
+                    <div key={group.key} className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-16 shrink-0">
+                        {group.label}
+                      </span>
+                      {EDITIONS_BY_CATEGORY[group.key].map((ed) => (
+                        <EditionChip
+                          key={ed.id}
+                          id={ed.id}
+                          label={ed.label}
+                          selected={edition === ed.id}
+                          onSelect={handleSelectEdition}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
 
             {/* Primary Calls to Action */}
@@ -443,14 +571,6 @@ export function Landing() {
                 <Play className="w-4 h-4 fill-current" />
                 PLAY NOW
               </Link>
-              <button
-                type="button"
-                onClick={handleQuickMatch}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 font-['Plus_Jakarta_Sans',sans-serif] text-sm font-bold border border-amber-300/45 active:scale-[0.98] transition-all"
-              >
-                Quick Match vs AI
-                <ArrowRight className="w-4 h-4" />
-              </button>
               <button
                 type="button"
                 onClick={() => setShowRulebook(true)}
@@ -465,30 +585,20 @@ export function Landing() {
           {/* Right: Clean Material 3 Quick-Start Surface + Live Preview Artwork */}
           <div className="lg:col-span-5">
             <div className="gs-surface bg-[#141926]/95 border border-white/15 rounded-[28px] p-5 sm:p-6 shadow-xl space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-2xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center">
-                    <Globe2 className="w-4 h-4 text-sky-300" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-white leading-tight flex items-center gap-1.5">
-                      <EditionFlag id={selectedEditionMeta.id} className="w-4 h-3" />
-                      <span>{selectedEditionMeta.centerTitle}</span>
-                    </p>
-                    <p className="text-[11px] text-slate-400">Selected Board Edition · 3 AI Rivals</p>
-                  </div>
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-2xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center">
+                  <Globe2 className="w-4 h-4 text-sky-300" />
                 </div>
-                <button
-                  type="button"
-                  onClick={handleQuickMatch}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[11px] font-bold shadow-sm active:scale-[0.98] transition-all"
-                >
-                  <Play className="w-3 h-3 fill-current" />
-                  Start Solo Match
-                </button>
+                <div>
+                  <p className="text-sm font-bold text-white leading-tight flex items-center gap-1.5">
+                    <EditionFlag id={selectedEditionMeta.id} className="w-4 h-3" />
+                    <span>{selectedEditionMeta.centerTitle}</span>
+                  </p>
+                  <p className="text-[11px] text-slate-400">Selected Board Edition · 3 AI Rivals</p>
+                </div>
               </div>
 
-              <div className="rounded-2xl overflow-hidden border border-white/15 bg-black/30 aspect-[16/10]">
+              <div className="rounded-2xl overflow-hidden border border-white/15 bg-black/30 aspect-[16/9]">
                 <img
                   src={`${assetBase}screenshots/classic-board.jpg`}
                   alt="GREEDSTREET 2.5D browser board preview with dice, owned property cards, and player standings"
@@ -566,6 +676,15 @@ export function Landing() {
                     ))}
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={handleQuickMatch}
+                  className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-bold shadow-lg active:scale-[0.98] transition-all"
+                >
+                  Quick Match vs AI
+                  <ArrowRight className="w-4 h-4" />
+                </button>
               </div>
             </div>
           </div>
@@ -678,80 +797,48 @@ export function Landing() {
             </p>
           </div>
 
-          {(() => {
-            const [countries, cities, classic] = (
+          {(
             [
-              { key: 'country', title: 'Country Editions' },
-              { key: 'city', title: 'City Editions' },
-              { key: 'classic', title: 'Classic Edition' },
+              { category: 'country', title: 'Country Editions' },
+              { category: 'city', title: 'City Editions' },
+              { category: 'classic', title: 'Classic Edition' },
             ] as const
-          ).map((group) => (
-            <div key={group.key} className="space-y-2.5">
-              <h3 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-amber-300">
-                {group.title}
-              </h3>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => {
-                  const boardSpaces = getBoardForEdition(ed.id);
-                  const highlight = [boardSpaces[1], boardSpaces[24], boardSpaces[39]]
-                    .filter(Boolean)
-                    .map((s) => s.name)
-                    .join(' • ');
-                  const isSelected = edition === ed.id;
-                  return (
-                    <div
-                      key={ed.id}
-                      className={`gs-surface rounded-[22px] p-4 border flex flex-col justify-between gap-3 transition-colors ${isSelected
-                        ? 'bg-emerald-950/50 border-emerald-400/70'
-                        : 'bg-[#141926]/90 border-white/15'
-                        }`}
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-2 font-['Fredoka',sans-serif] text-base font-bold text-white">
-                            <EditionFlag id={ed.id} className="w-5 h-3.5" />
-                            <span>{ed.label}</span>
-                          </span>
-                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-amber-200">
-                            {ed.id === 'indian' ? 'Default' : ed.subtitle}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-300 leading-relaxed">
-                          {EDITION_DESCRIPTIONS[ed.id]}
-                        </p>
-                        <p className="text-[11px] font-semibold text-emerald-300/95">
-                          Spaces: {highlight}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectEdition(ed.id)}
-                        className={`w-full py-1.5 rounded-full text-xs font-bold border transition-colors ${isSelected
-                          ? 'bg-emerald-400 text-slate-950 border-emerald-300'
-                          : 'bg-white/10 hover:bg-white/20 text-white border-white/15'
-                          }`}
-                      >
-                        {isSelected ? 'Selected Edition ✓' : `Select ${ed.label}`}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            ));
+          ).map((group) => {
+            if (group.category !== 'country' && !catalogMoreOpen) return null;
             return (
-              <>
-                {countries}
-                <details className="group rounded-xl border border-white/15 bg-white/5 px-3 py-2">
-                  <summary className="flex cursor-pointer items-center justify-between text-xs font-semibold text-slate-200">
-                    More Editions
-                    <ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180" />
-                  </summary>
-                  <div className="mt-3 space-y-6">{cities}{classic}</div>
-                </details>
-              </>
+              <div
+                key={group.category}
+                id={group.category === 'city' ? 'more-editions-catalog' : undefined}
+                className={`space-y-2.5 ${group.category === 'country' ? '' : 'gs-fade-in'}`}
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <h3 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-amber-300">
+                    {group.title}
+                  </h3>
+                  {group.category === 'country' && (
+                    <MoreEditionsToggle
+                      open={catalogMoreOpen}
+                      onToggle={() => setCatalogMoreOpen((open) => !open)}
+                    />
+                  )}
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  {EDITIONS_BY_CATEGORY[group.category].map((ed) => (
+                    <EditionCard
+                      key={ed.id}
+                      id={ed.id}
+                      label={ed.label}
+                      subtitle={ed.subtitle}
+                      description={EDITION_DESCRIPTIONS[ed.id]}
+                      highlight={editionHighlights[ed.id]}
+                      selected={edition === ed.id}
+                      onSelect={handleSelectEdition}
+                    />
+                  ))}
+                </div>
+              </div>
             );
-          })()}
+          })}
         </section>
 
         {/* F. Genuine Gameplay Screenshots */}
@@ -852,7 +939,7 @@ export function Landing() {
                 onClick={handleQuickMatch}
                 className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/15 text-white font-bold text-sm border border-white/20 transition-all"
               >
-                Instant Match vs AI
+                Quick Match vs AI
               </button>
             </div>
           </div>

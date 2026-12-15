@@ -887,6 +887,27 @@
   will-change: transform;
 }
 
+@keyframes gsFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gs-fade-in {
+  animation: gsFadeIn 0.18s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-fade-in {
+    animation: none;
+  }
+}
+
 :root[data-app-theme='amoled'] body {
   background-color: #000000;
   color: #f8fafc;

@@ -63,7 +63,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
 
     const playNowLink = page.getByRole('link', { name: /PLAY NOW/i }).first();
     await expect(playNowLink).toBeVisible();
-    await expect(page.getByRole('button', { name: /Start Solo Match/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Quick Match vs AI$/i }).first()).toBeVisible();
 
     const howToPlayBtn = page.getByRole('button', { name: /HOW TO PLAY/i }).first();
     await howToPlayBtn.click();
