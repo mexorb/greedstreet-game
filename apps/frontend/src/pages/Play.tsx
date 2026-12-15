@@ -7,7 +7,7 @@ import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { RulebookModal } from '../components/RulebookModal';
 import { useAuth } from '../hooks/useAuth';
 import { pickFunnyPlayerName, pickRandomAIName, pickRandomAINames } from '../services/localAI';
-import { getStoredAvatar, getStoredAvatarVersion } from '../services/avatar';
+import { getStoredAvatar, getStoredAvatarVersion, parseLocalAvatar } from '../services/avatar';
 import { AvatarEditor } from '../components/AvatarEditor';
 import { ProfileAvatar } from '../components/ProfileAvatar';
 import {
@@ -2082,6 +2082,8 @@ export function Play() {
 
             <div className="space-y-2">
               {players.map((player, index) => {
+                const isLocalPlayer = !player.isAI && (roomCode ? player.clientId === TAB_CLIENT_ID : index === 0);
+                const profileImage = (isLocalPlayer ? parseLocalAvatar(getStoredAvatar()) : null) ?? player.avatarUrl;
                 const activeHex =
                   player.color || DEFAULT_PLAYER_COLORS[index % DEFAULT_PLAYER_COLORS.length];
                 const isPickerOpen = openColorPickerIdx === index;
@@ -2098,7 +2100,7 @@ export function Play() {
                     className="w-9 h-9 rounded-full border-2 border-white shadow-[0_0_0_2px_#0f172a] flex-shrink-0 flex items-center justify-center hover:scale-110 transition-transform overflow-hidden"
                     style={{ backgroundColor: activeHex }}
                   >
-                    <ProfileAvatar url={player.avatarUrl} size={32} fallback={<Palette className="w-3.5 h-3.5 text-white" />} />
+                    <ProfileAvatar url={profileImage} size={32} fallback={<Palette className="w-3.5 h-3.5 text-white" />} />
                   </button>
 
                   {isPickerOpen && (
@@ -2184,7 +2186,7 @@ export function Play() {
                         {isSelfRow && (
                           <details className="w-full">
                             <summary className="mb-1 cursor-pointer text-xs font-bold text-amber-200">Edit avatar</summary>
-                            <AvatarEditor value={player.avatarUrl} onChange={(url, version) => updatePlayer(index, {
+                            <AvatarEditor value={profileImage} onChange={(url, version) => updatePlayer(index, {
                               avatarUrl: url ?? undefined,
                               avatarVersion: version,
                               avatarCleared: !url,

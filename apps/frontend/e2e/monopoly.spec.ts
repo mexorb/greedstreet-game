@@ -12,6 +12,15 @@ const TINY_GIF_BYTES = Buffer.from([
   0x44, 0x01, 0x00, 0x3b,
 ]);
 
+async function deviceAvatarFile(page: import('@playwright/test').Page) {
+  const raw = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.getContext('2d')!.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  return { name: 'avatar.png', mimeType: 'image/png', buffer: Buffer.from(raw, 'base64') };
+}
+
 async function snap(page: import('@playwright/test').Page, filename: string, fullPage = false) {
   if (!SCREENSHOT_DIR) return;
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -130,6 +139,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         right: checkEdge('edge-right'),
       };
     });
+
     expect(edgeCheck.bottom.count).toBeGreaterThan(0);
     expect(edgeCheck.left.count).toBeGreaterThan(0);
     expect(edgeCheck.top.count).toBeGreaterThan(0);
@@ -255,6 +265,28 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     }
   });
 
+  test('previews and persists a device profile image only after applying it', async ({ page }) => {
+    await page.goto('/settings');
+    const picker = page.getByLabel('Choose a profile image from this device');
+    await picker.setInputFiles({ name: 'not-an-image.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
+    await expect(page.getByRole('alert')).toHaveText('Choose a PNG, JPEG, or WebP image.');
+    const file = await deviceAvatarFile(page);
+    const apply = page.getByRole('button', { name: 'Apply Avatar' });
+    await picker.setInputFiles(file);
+    await expect(apply).toBeEnabled();
+    await expect(page.getByAltText('Avatar preview')).toHaveJSProperty('naturalWidth', 96);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(apply).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Reset to default' })).toHaveCount(0);
+    await picker.setInputFiles(file);
+    await apply.click();
+    await page.reload();
+    await expect(page.locator('img[src^="data:image/png;base64,"]')).toBeVisible();
+    await page.goto('/play');
+    await page.getByRole('button', { name: /^Start Match$/i }).click();
+    await expect(page.locator('.board-pawn-marker img[src^="data:image/png;base64,"]')).toBeVisible();
+  });
+
   for (const visibility of ['Public', 'Private'] as const) {
     test(`restores ${visibility.toLowerCase()} rooms across two isolated browser contexts`, async ({
       browser,
@@ -366,8 +398,13 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         const hostPawn = pageA.locator(`.board-pawn-marker img[src="${avatarUrl}"]`);
         await expect(hostPawn).toBeVisible();
         await expect.poll(() => hostPawn.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-        await pageB.getByRole('button', { name: 'Reset to default' }).click();
+        await pageB.getByLabel('Choose a profile image from this device').setInputFiles(await deviceAvatarFile(pageB));
+        await pageB.getByRole('button', { name: 'Apply Avatar' }).click();
+        const devicePawn = '.board-pawn-marker img[src^="data:image/png;base64,"]';
         await expect(hostPawn).toHaveCount(0);
+        await expect(pageA.locator(devicePawn)).toHaveCount(0);
+        await expect(pageB.locator(devicePawn)).toBeVisible();
+        await pageB.getByRole('button', { name: 'Reset to default' }).click();
         await pageB.keyboard.press('Escape');
         await expect(pageB.getByRole('dialog', { name: 'Game Settings' })).toBeHidden();
       }

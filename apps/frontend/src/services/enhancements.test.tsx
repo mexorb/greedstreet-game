@@ -311,7 +311,7 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
     render(<MemoryRouter><Settings /></MemoryRouter>);
     const input = screen.getByLabelText('Avatar image URL');
     const apply = screen.getByRole('button', { name: 'Apply Avatar' });
-    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(screen.getByLabelText('Choose a profile image from this device')).toHaveAttribute('type', 'file');
     fireEvent.change(input, { target: { value: 'http://example.com/avatar.gif' } });
     expect(screen.getByRole('alert')).toHaveTextContent('valid HTTPS');
     expect(apply).toBeDisabled();

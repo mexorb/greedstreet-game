@@ -1,6 +1,6 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { PlayerAvatar } from '@monopoly/ui-components';
-import { MAX_AVATAR_URL_LENGTH, parseAvatarUrl, saveStoredAvatar } from '../services/avatar';
+import { MAX_AVATAR_URL_LENGTH, parseAvatarUrl, prepareLocalAvatar, saveStoredAvatar } from '../services/avatar';
 import { ProfileAvatar } from './ProfileAvatar';
 
 type Props = {
@@ -35,7 +35,7 @@ function AvatarPreview({ url, onReady }: { url: string; onReady: (ready: boolean
         }}
       />
       {status === 'loading' && <span role="status">Loading preview…</span>}
-      {status === 'error' && <span role="alert">Image unavailable or unsupported. Use a direct image link.</span>}
+      {status === 'error' && <span role="alert">Image unavailable or unsupported. Try a different image.</span>}
     </>
   );
 }
@@ -45,12 +45,36 @@ export function AvatarEditor({ value, onChange }: Props) {
   const [draft, setDraft] = useState('');
   const [readyUrl, setReadyUrl] = useState<string | null>(null);
   const [saveError, setSaveError] = useState(false);
-  const candidate = parseAvatarUrl(draft);
+  const [localDraft, setLocalDraft] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const selection = useRef(0);
+  const candidate = localDraft ?? parseAvatarUrl(draft);
 
   function clearDraft() {
+    selection.current++;
     setDraft('');
+    setLocalDraft(null);
+    setFileError(null);
+    setPreparing(false);
     setReadyUrl(null);
     setSaveError(false);
+  }
+
+  async function selectFile(file: File) {
+    clearDraft();
+    const currentSelection = selection.current;
+    setPreparing(true);
+    try {
+      const avatar = await prepareLocalAvatar(file);
+      if (currentSelection === selection.current) setLocalDraft(avatar);
+    } catch (error) {
+      if (currentSelection === selection.current) {
+        setFileError(error instanceof Error ? error.message : 'Could not open this image.');
+      }
+    } finally {
+      if (currentSelection === selection.current) setPreparing(false);
+    }
   }
 
   function commit(url: string | null) {
@@ -78,11 +102,23 @@ export function AvatarEditor({ value, onChange }: Props) {
         className="w-full rounded-xl border border-white/25 bg-black/30 px-3 py-1.5 text-white"
         onChange={(event) => {
           const value = event.target.value;
-          if (parseAvatarUrl(value) !== candidate) setReadyUrl(null);
+          if (parseAvatarUrl(value) !== candidate || localDraft || preparing || fileError) clearDraft();
           setDraft(value);
           setSaveError(false);
         }}
       />
+      <label htmlFor={`${id}-file`} className="block font-bold">Choose a profile image from this device</label>
+      <input id={`${id}-file`} type="file" accept="image/png,image/jpeg,image/webp"
+        aria-describedby={`${id}-file-help`} className="block w-full"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void selectFile(file);
+        }}
+      />
+      <p id={`${id}-file-help`} className="text-slate-400">PNG, JPEG, or WebP (up to 5 MB). Stays in this browser.</p>
+      {preparing && <p role="status">Preparing image…</p>}
+      {fileError && <p role="alert">{fileError}</p>}
       <div className="relative flex flex-wrap items-center gap-2">
         {candidate ? (
           <AvatarPreview key={candidate} url={candidate} onReady={(ready) => setReadyUrl(ready ? candidate : null)} />
@@ -94,7 +130,7 @@ export function AvatarEditor({ value, onChange }: Props) {
           className="rounded-full bg-emerald-400 px-3 py-1 font-bold text-slate-950 disabled:opacity-40">
           Apply Avatar
         </button>
-        {draft && <button type="button" onClick={clearDraft} className="rounded-full bg-white/15 px-3 py-1">Cancel</button>}
+        {(draft || localDraft || preparing) && <button type="button" onClick={clearDraft} className="rounded-full bg-white/15 px-3 py-1">Cancel</button>}
         {value && (
           <button type="button" onClick={() => commit(null)} className="rounded-full bg-white/15 px-3 py-1">
             Reset to default

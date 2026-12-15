@@ -1,4 +1,6 @@
 export const MAX_AVATAR_URL_LENGTH = 2048;
+const MAX_LOCAL_AVATAR_LENGTH = 64 * 1024;
+const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
 
 export function parseAvatarUrl(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > MAX_AVATAR_URL_LENGTH) return null;
@@ -11,6 +13,42 @@ export function parseAvatarUrl(value: unknown): string | null {
     return url.href;
   } catch {
     return null;
+  }
+}
+
+export function parseLocalAvatar(value: unknown): string | null {
+  return typeof value === 'string' && value.length <= MAX_LOCAL_AVATAR_LENGTH &&
+    /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : null;
+}
+
+export async function prepareLocalAvatar(file: File): Promise<string> {
+  if (!file.size || file.size > MAX_AVATAR_FILE_BYTES) {
+    throw new Error('Choose an image no larger than 5 MB.');
+  }
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const startsWith = (...signature: number[]) => signature.every((byte, i) => bytes[i] === byte);
+  const mime = startsWith(137, 80, 78, 71, 13, 10, 26, 10) ? 'image/png'
+    : startsWith(255, 216, 255) ? 'image/jpeg'
+      : startsWith(82, 73, 70, 70) && String.fromCharCode(...bytes.slice(8)) === 'WEBP' ? 'image/webp'
+        : null;
+  if (!mime) throw new Error('Choose a PNG, JPEG, or WebP image.');
+
+  const image = await createImageBitmap(file.slice(0, file.size, mime)).catch(() => {
+    throw new Error('This image could not be opened.');
+  });
+  try {
+    const side = Math.min(image.width, image.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = Math.min(96, side);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Image processing is unavailable in this browser.');
+    ctx.drawImage(image, (image.width - side) / 2, (image.height - side) / 2,
+      side, side, 0, 0, canvas.width, canvas.height);
+    const avatar = parseLocalAvatar(canvas.toDataURL('image/png'));
+    if (!avatar) throw new Error('This image could not be saved as an avatar.');
+    return avatar;
+  } finally {
+    image.close();
   }
 }
 
@@ -89,8 +127,8 @@ export function getStoredAvatarVersion(): number {
 }
 
 export function saveStoredAvatar(url: string | null): number {
-  const validUrl = parseAvatarUrl(url);
-  if (url !== null && !validUrl) throw new Error('Invalid HTTPS avatar URL.');
+  const validUrl = parseAvatarUrl(url) ?? parseLocalAvatar(url);
+  if (url !== null && !validUrl) throw new Error('Invalid avatar image.');
   const nextVersion = getStoredAvatarVersion() + 1;
   if (typeof window === 'undefined') return nextVersion;
   window.localStorage.setItem(AVATAR_VERSION_KEY, String(nextVersion));

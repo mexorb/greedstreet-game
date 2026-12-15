@@ -20,6 +20,7 @@ import {
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
 import {
   getStoredAvatar,
+  parseLocalAvatar,
 } from '../services/avatar';
 import { AvatarEditor } from '../components/AvatarEditor';
 import { ProfileAvatar } from '../components/ProfileAvatar';
@@ -511,6 +512,18 @@ export function Game() {
   const [searchParams] = useSearchParams();
   const roomCode = searchParams.get('room')?.trim().toUpperCase() || null;
   const spectatorQueryParam = searchParams.get('spectator') === '1';
+  const localAvatarImage = isSpectator || spectatorQueryParam ? null : parseLocalAvatar(myAvatarUrl);
+  const localAvatarSeatId = (roomCode
+    ? gameState?.players.find((player) => player.clientId === TAB_CLIENT_ID)
+    : gameState?.players.find((player) => !player.isAI))?.id;
+  const boardGameState = useMemo(() => {
+    if (!gameState || !localAvatarImage || !localAvatarSeatId) return gameState;
+    return {
+      ...gameState,
+      players: gameState.players.map((player) => player.id === localAvatarSeatId
+        ? { ...player, avatarUrl: localAvatarImage } : player),
+    };
+  }, [gameState, localAvatarImage, localAvatarSeatId]);
   const setActiveRoomCode = useGameStore((s) => s.setActiveRoomCode);
   const setSpectatorMode = useGameStore((s) => s.setSpectatorMode);
   const applyRemoteGameState = useGameStore((s) => s.applyRemoteGameState);
@@ -2096,7 +2109,7 @@ export function Game() {
           />
           <div className="relative z-10 flex items-center gap-2.5 pl-1">
             <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
-              <ProfileAvatar url={player.avatarUrl} index={themeIdx} isAI={player.isAI} size={40} />
+              <ProfileAvatar url={(player.id === localAvatarSeatId ? localAvatarImage : null) ?? player.avatarUrl} index={themeIdx} isAI={player.isAI} size={40} />
               {rentPopPlayerId === player.id && (
                 <span className="absolute -top-3 -left-2 z-20 px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black shadow-lg border border-white">
                   💧💰
@@ -2165,7 +2178,7 @@ export function Game() {
 
         <div className="relative z-10 flex items-center gap-2.5">
           <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
-            <ProfileAvatar url={player.avatarUrl} index={themeIdx} isAI={player.isAI} size={42} />
+            <ProfileAvatar url={(player.id === localAvatarSeatId ? localAvatarImage : null) ?? player.avatarUrl} index={themeIdx} isAI={player.isAI} size={42} />
             {isActive && (
               <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-lime-400 border-2 border-slate-950" />
             )}
@@ -2549,7 +2562,7 @@ export function Game() {
                         const senderObj = cm.playerId
                           ? gameState.players.find((p) => p.id === cm.playerId)
                           : gameState.players.find((p) => p.name === cm.playerName);
-                        const cmAvatar = senderObj?.avatarUrl;
+                        const cmAvatar = (senderObj?.id === localAvatarSeatId ? localAvatarImage : null) ?? senderObj?.avatarUrl;
                         return (
                           <div
                             key={cm.id}
@@ -2603,7 +2616,7 @@ export function Game() {
               )}
 
             <Board
-              gameState={gameState}
+              gameState={boardGameState ?? gameState}
               currentPlayer={currentPlayer}
               onPropertyClick={stableOnPropertyClick}
               onActionClick={stableOnActionClick}

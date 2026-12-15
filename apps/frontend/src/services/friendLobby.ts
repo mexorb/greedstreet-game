@@ -1,6 +1,6 @@
 import mqtt, { type MqttClient } from 'mqtt';
 import type { GameState, Move, MoveActionResult, SpectatorMember } from '@monopoly/shared';
-import { parseAvatarUrl, stripLocalAvatarsForSync } from './avatar';
+import { parseAvatarUrl, parseLocalAvatar, stripLocalAvatarsForSync } from './avatar';
 import {
   MAX_ROOM_PAYLOAD_BYTES,
   parseAndValidateRoomEnvelope,
@@ -824,14 +824,21 @@ export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): bo
   } else if (msg.type === 'JOIN_REQUEST') {
     wireMsg = { ...msg, member: wireAvatar(msg.member) };
   } else if (msg.type === 'MEMBER_UPDATE') {
-    wireMsg = { ...msg, patch: wireAvatar(msg.patch) };
+    const patch = parseLocalAvatar(msg.patch.avatarUrl)
+      ? { ...msg.patch, avatarUrl: null, avatarCleared: true }
+      : wireAvatar(msg.patch);
+    wireMsg = { ...msg, patch };
   } else if (msg.type === 'LOBBY_ROSTER') {
     wireMsg = { ...msg, members: msg.members.map(wireAvatar) };
   } else if (msg.type === 'PROFILE_UPDATE') {
     wireMsg = wireAvatar(msg);
   } else if (msg.type === 'AVATAR_SYNC' && msg.avatarUrl !== null && !parseAvatarUrl(msg.avatarUrl)) {
-    relayDebug('publish skipped: avatar is not an HTTPS URL', msg.type);
-    return false;
+    if (!parseLocalAvatar(msg.avatarUrl)) {
+      relayDebug('publish skipped: invalid avatar image', msg.type);
+      return false;
+    }
+    // Replacing a shared URL with a device image removes the old URL for peers.
+    wireMsg = { ...msg, avatarUrl: null, avatarCleared: true };
   }
   const session = activeRoomSession;
   if (!session || session.roomCode !== roomCode || session.status !== 'ready' || !session.client?.connected) {
