@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import type { User, AuthTokens, UUID } from '@monopoly/shared';
+import type { User, AuthTokens } from '@monopoly/shared';
 import { createUUID } from '@monopoly/shared';
 import { api } from '../services/api';
 

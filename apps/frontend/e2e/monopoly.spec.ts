@@ -63,6 +63,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
 
     const playNowLink = page.getByRole('link', { name: /PLAY NOW/i }).first();
     await expect(playNowLink).toBeVisible();
+    await expect(page.getByRole('button', { name: /Start Solo Match/i })).toBeVisible();
 
     const howToPlayBtn = page.getByRole('button', { name: /HOW TO PLAY/i }).first();
     await howToPlayBtn.click();
@@ -411,7 +412,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
 
       await pageA.getByRole('button', { name: /^Emotes$/i }).first().click({ timeout: 5000 });
       await pageA.getByRole('button', { name: /Haha \(😂\)/i }).click();
-      await expect(pageB.locator('.gs-emote-pill', { hasText: '😂' }).first()).toBeVisible();
+      await expect(pageB.locator('.gs-emote-stage.gs-live-laugh .gs-emote-pill', { hasText: '😂' }).first()).toBeVisible();
       await pageB.getByRole('button', { name: /^Emotes$/i }).first().click({ timeout: 5000 });
       await pageB.getByRole('button', { name: /Cool \(😎\)/i }).click();
       await expect(pageA.locator('.gs-emote-pill', { hasText: '😎' }).first()).toBeVisible();
@@ -433,6 +434,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       const hostState = await snapshot(pageA);
       await expect.poll(() => snapshot(pageB)).toEqual(hostState);
       await pageA.getByRole('button', { name: /Buy now for/i }).click();
+      await expect(pageA.locator('.floating-cash-burst', { hasText: /purchased/i }).first()).toBeVisible();
       await pageA.getByRole('button', { name: /^End Turn$/i }).first().click();
       await expect.poll(async () => (await snapshot(pageB))?.activePlayer).toBe(1);
       const beforeGuestMove = await snapshot(pageB);
@@ -449,6 +451,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
   }
 
   test('Play Online shares queue membership and removes players who leave', async ({ browser }) => {
+    test.setTimeout(60_000);
     const hostContext = await browser.newContext({ serviceWorkers: 'block' });
     const guestContext = await browser.newContext({ serviceWorkers: 'block' });
     const hostPage = await hostContext.newPage();
@@ -456,8 +459,8 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     const hostName = `Queue A ${crypto.randomUUID().slice(0, 8)}`;
     const guestName = `Queue B ${crypto.randomUUID().slice(0, 8)}`;
     try {
+      await Promise.all([hostPage.goto('/play'), guestPage.goto('/play')]);
       for (const [page, name] of [[hostPage, hostName], [guestPage, guestName]] as const) {
-        await page.goto('/play');
         await page.getByPlaceholder(/Your Name \(leave blank/).fill(name);
         await page.getByRole('button', { name: /Play Online \(Quick Match\)/ }).click();
         await expect(page.getByText('Queue Live', { exact: true })).toBeVisible({ timeout: 15_000 });

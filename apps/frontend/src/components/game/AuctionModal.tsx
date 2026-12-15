@@ -35,8 +35,6 @@ interface AuctionModalProps {
   isSpectator?: boolean;
   timerResetKey?: string;
   durationSeconds?: number;
-  turnSecondsLeft?: number;
-  timerMaxSeconds?: number;
   isActionPending?: boolean;
   glassButtonClass: string;
   onMinimize: () => void;

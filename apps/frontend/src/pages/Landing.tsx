@@ -2,7 +2,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import {
-  Users,
   Bot,
   Sparkles,
   ArrowRight,
@@ -11,7 +10,6 @@ import {
   Globe2,
   SlidersHorizontal,
   Gavel,
-  ArrowLeftRight,
   Building2,
   MessageSquare,
   ChevronDown,
@@ -190,6 +188,84 @@ const FAQ_ITEMS = [
   },
 ];
 
+function EditionFlag({ id, className = 'w-5 h-3.5' }: { id: BoardEdition; className?: string }) {
+  const country =
+    id === 'london' ? 'uk'
+      : id === 'tokyo' ? 'japan'
+        : id === 'newyork' ? 'usa'
+          : id === 'dubai' ? 'uae'
+            : id === 'paris' ? 'france'
+              : id;
+
+  switch (country) {
+    case 'indian':
+      return (
+        <svg viewBox="0 0 24 16" className={`${className} rounded-[2px] shrink-0 border border-white/20`} aria-hidden="true">
+          <rect width="24" height="5.34" fill="#FF9933" />
+          <rect y="5.33" width="24" height="5.34" fill="#FFFFFF" />
+          <rect y="10.66" width="24" height="5.34" fill="#138808" />
+          <circle cx="12" cy="8" r="2" fill="none" stroke="#000080" strokeWidth="1" />
+        </svg>
+      );
+    case 'usa':
+      return (
+        <svg viewBox="0 0 24 16" className={`${className} rounded-[2px] shrink-0 border border-white/20`} aria-hidden="true">
+          <rect width="24" height="16" fill="#FFFFFF" />
+          <rect y="0" width="24" height="2.3" fill="#B22234" />
+          <rect y="4.6" width="24" height="2.3" fill="#B22234" />
+          <rect y="9.2" width="24" height="2.3" fill="#B22234" />
+          <rect y="13.7" width="24" height="2.3" fill="#B22234" />
+          <rect width="11" height="9" fill="#3C3B6E" />
+          <circle cx="3.2" cy="3" r="0.8" fill="#FFFFFF" />
+          <circle cx="7.4" cy="3" r="0.8" fill="#FFFFFF" />
+          <circle cx="5.3" cy="5.8" r="0.8" fill="#FFFFFF" />
+        </svg>
+      );
+    case 'uk':
+      return (
+        <svg viewBox="0 0 24 16" className={`${className} rounded-[2px] shrink-0 border border-white/20`} aria-hidden="true">
+          <rect width="24" height="16" fill="#012169" />
+          <path d="M0 0l24 16M24 0L0 16" stroke="#FFFFFF" strokeWidth="3.2" />
+          <path d="M0 0l24 16M24 0L0 16" stroke="#C8102E" strokeWidth="1.6" />
+          <path d="M12 0v16M0 8h24" stroke="#FFFFFF" strokeWidth="4.6" />
+          <path d="M12 0v16M0 8h24" stroke="#C8102E" strokeWidth="2.6" />
+        </svg>
+      );
+    case 'japan':
+      return (
+        <svg viewBox="0 0 24 16" className={`${className} rounded-[2px] shrink-0 border border-white/20`} aria-hidden="true">
+          <rect width="24" height="16" fill="#FFFFFF" />
+          <circle cx="12" cy="8" r="4.5" fill="#BC002D" />
+        </svg>
+      );
+    case 'uae':
+      return (
+        <svg viewBox="0 0 24 16" className={`${className} rounded-[2px] shrink-0 border border-white/20`} aria-hidden="true">
+          <rect x="6" y="0" width="18" height="5.34" fill="#00732F" />
+          <rect x="6" y="5.33" width="18" height="5.34" fill="#FFFFFF" />
+          <rect x="6" y="10.66" width="18" height="5.34" fill="#000000" />
+          <rect width="6.5" height="16" fill="#FF0000" />
+        </svg>
+      );
+    case 'france':
+      return (
+        <svg viewBox="0 0 24 16" className={`${className} rounded-[2px] shrink-0 border border-white/20`} aria-hidden="true">
+          <rect x="0" width="8" height="16" fill="#002395" />
+          <rect x="8" width="8" height="16" fill="#FFFFFF" />
+          <rect x="16" width="8" height="16" fill="#ED2939" />
+        </svg>
+      );
+    default:
+      return (
+        <svg viewBox="0 0 24 16" className={`${className} rounded-[2px] shrink-0 border border-white/20`} aria-hidden="true">
+          <rect width="24" height="16" fill="#0F172A" />
+          <circle cx="12" cy="8" r="5.5" fill="#0284C7" />
+          <path d="M8.5 6.5c1.5-.8 2.5.4 3.5-.3s1.2-1.2 2.5-.6c.5.8 0 2-.9 2.5-.9.5-1.5 1.9-2.7 1.7-1.2-.2-2.6-1.5-2.4-3.3Z" fill="#22C55E" />
+        </svg>
+      );
+  }
+}
+
 export function Landing() {
   const navigate = useNavigate();
   const { user, guestLogin } = useAuth();
@@ -332,12 +408,13 @@ export function Landing() {
                         type="button"
                         aria-pressed={edition === ed.id}
                         onClick={() => handleSelectEdition(ed.id)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${edition === ed.id
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${edition === ed.id
                           ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-sm'
                           : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
                           }`}
                       >
-                        {ed.flag} {ed.label}
+                        <EditionFlag id={ed.id} className="w-4 h-3" />
+                        <span>{ed.label}</span>
                       </button>
                     ))}
                   </div>
@@ -394,15 +471,21 @@ export function Landing() {
                     <Globe2 className="w-4 h-4 text-sky-300" />
                   </div>
                   <div>
-                    <p className="text-sm font-bold text-white leading-tight">
-                      {selectedEditionMeta.flag} {selectedEditionMeta.centerTitle}
+                    <p className="text-sm font-bold text-white leading-tight flex items-center gap-1.5">
+                      <EditionFlag id={selectedEditionMeta.id} className="w-4 h-3" />
+                      <span>{selectedEditionMeta.centerTitle}</span>
                     </p>
-                    <p className="text-[11px] text-slate-400">Selected Board Edition</p>
+                    <p className="text-[11px] text-slate-400">Selected Board Edition · 3 AI Rivals</p>
                   </div>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold">
-                  Instant Browser Play
-                </span>
+                <button
+                  type="button"
+                  onClick={handleQuickMatch}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-[11px] font-bold shadow-sm active:scale-[0.98] transition-all"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  Start Solo Match
+                </button>
               </div>
 
               <div className="rounded-2xl overflow-hidden border border-white/15 bg-black/30 aspect-[16/10]">
@@ -625,8 +708,9 @@ export function Landing() {
                     >
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-['Fredoka',sans-serif] text-base font-bold text-white">
-                            {ed.flag} {ed.label}
+                          <span className="inline-flex items-center gap-2 font-['Fredoka',sans-serif] text-base font-bold text-white">
+                            <EditionFlag id={ed.id} className="w-5 h-3.5" />
+                            <span>{ed.label}</span>
                           </span>
                           <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-amber-200">
                             {ed.id === 'indian' ? 'Default' : ed.subtitle}
@@ -837,7 +921,7 @@ export function Landing() {
 
           <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <p>© {new Date().getFullYear()} GREEDSTREET. All rights reserved.</p>
-            <p>7 World Board Editions • AI &amp; Multiplayer • Hosted on GitHub Pages</p>
+            <p>12 World Board Editions • AI &amp; Multiplayer • Hosted on GitHub Pages</p>
           </div>
         </footer>
       </div>

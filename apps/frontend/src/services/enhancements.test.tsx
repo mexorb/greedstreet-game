@@ -16,6 +16,7 @@ import {
   PlayerAction,
   createInitialGameState,
   getEmoteAnimationClass,
+  getEmoteLiveVariant,
   type GameState,
   type Player,
 } from '@monopoly/shared';
@@ -222,6 +223,9 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
     expect(bubble?.textContent).toBe('😭');
     expect(bubble?.classList.contains('gs-emote-pill')).toBe(true);
     expect(bubble?.classList.contains('gs-emote-shake')).toBe(true);
+    expect(bubble?.parentElement?.classList.contains('gs-live-cry')).toBe(true);
+    expect(getEmoteLiveVariant('😂')).toBe('laugh');
+    expect(getEmoteLiveVariant('😭')).toBe('cry');
   });
 
   it('evaluates AI context-aware emotes accurately, enforces priorities, and never spams low cash', () => {

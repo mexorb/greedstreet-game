@@ -14,6 +14,7 @@ import {
   WORLD_EDITIONS,
   formatMoney,
   getEmoteAnimationClass,
+  getEmoteLiveVariant,
 } from '@monopoly/shared';
 import { PlaceCornerGraphic } from './landmarkArt';
 import {
@@ -932,15 +933,26 @@ export const Board: React.FC<BoardProps> = React.memo(({
                       {player.name.charAt(0).toUpperCase()}
                     </span>
                   )}
-                  {activeEmotes?.[player.id] && (
-                    <span
-                      key={activeEmotes[player.id].ts}
-                      data-testid={`pawn-emote-${player.id}`}
-                      className={`gs-emote-pill ${getEmoteAnimationClass(activeEmotes[player.id].emoji)} absolute -top-5 left-1/2 z-[45] px-1.5 py-0.5 rounded-full bg-white text-sm shadow-lg border border-slate-900 pointer-events-none select-none`}
-                    >
-                      {activeEmotes[player.id].emoji}
-                    </span>
-                  )}
+                  {activeEmotes?.[player.id] && (() => {
+                    const em = activeEmotes[player.id];
+                    const liveVariant = getEmoteLiveVariant(em.emoji);
+                    return (
+                      <span
+                        key={em.ts}
+                        className={`gs-emote-stage gs-live-${liveVariant} pointer-events-none select-none`}
+                      >
+                        <span
+                          data-testid={`pawn-emote-${player.id}`}
+                          className={`gs-emote-pill ${getEmoteAnimationClass(em.emoji)}`}
+                        >
+                          {em.emoji}
+                        </span>
+                        <span aria-hidden="true" className="gs-emote-fx gs-emote-fx-1" />
+                        <span aria-hidden="true" className="gs-emote-fx gs-emote-fx-2" />
+                        <span aria-hidden="true" className="gs-emote-fx gs-emote-fx-3" />
+                      </span>
+                    );
+                  })()}
                 </div>
               );
             })}

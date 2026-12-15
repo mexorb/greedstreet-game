@@ -1,4 +1,5 @@
 export type EmoteAnimStyle = 'bounce' | 'wobble' | 'shake' | 'float';
+export type EmoteLiveVariant = 'laugh' | 'cry' | 'party' | 'rage' | 'cool';
 
 export interface EmoteOption {
   emoji: string;
@@ -40,4 +41,27 @@ const EMOTE_ANIM_MAP: Record<string, EmoteAnimStyle> = {
 export function getEmoteAnimationClass(emoji: string): string {
   const anim = EMOTE_ANIM_MAP[emoji] ?? 'bounce';
   return `gs-emote-${anim}`;
+}
+
+const EMOTE_LIVE_VARIANT_MAP: Record<string, EmoteLiveVariant> = {
+  '😂': 'laugh',
+  '🤣': 'laugh',
+  '😅': 'laugh',
+  '😭': 'cry',
+  '🫠': 'cry',
+  '🥳': 'party',
+  '🔥': 'party',
+  '👏': 'party',
+  '🤑': 'party',
+  '💸': 'party',
+  '👑': 'party',
+  '😡': 'rage',
+  '💀': 'rage',
+  '😱': 'rage',
+  '🙅': 'rage',
+  '😨': 'rage',
+};
+
+export function getEmoteLiveVariant(emoji: string): EmoteLiveVariant {
+  return EMOTE_LIVE_VARIANT_MAP[emoji] ?? 'cool';
 }

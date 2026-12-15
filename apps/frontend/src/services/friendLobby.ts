@@ -1,5 +1,5 @@
 import mqtt, { type MqttClient } from 'mqtt';
-import type { GameState, Move, MoveActionResult, SpectatorMember } from '@monopoly/shared';
+import type { GameState, Move, MoveActionResult } from '@monopoly/shared';
 import { parseAvatarUrl, parseLocalAvatar, stripLocalAvatarsForSync } from './avatar';
 import {
   MAX_ROOM_PAYLOAD_BYTES,

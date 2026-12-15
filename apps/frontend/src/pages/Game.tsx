@@ -58,7 +58,6 @@ import {
   PropertyDetail,
   Button,
   Modal,
-  Input,
   MiniHouse3D,
   MiniHotel3D,
   BOARD_THEMES,
@@ -70,7 +69,15 @@ import {
 import { AuctionModal } from '../components/game/AuctionModal';
 import { TradeCenterModal } from '../components/game/TradeModals';
 import type { AISpeedMode } from './Settings';
-import { formatMoney, GAME_CONSTANTS, PropertyGroup, type GameState } from '@monopoly/shared';
+import {
+  formatMoney,
+  GAME_CONSTANTS,
+  getEmoteAnimationClass,
+  getEmoteLiveVariant,
+  PropertyGroup,
+  type GameState,
+} from '@monopoly/shared';
+import { buildContextualCashEvents } from '../utils/cashEvents';
 import { pickFunnyPlayerName } from '../services/localAI';
 import {
   playDiceRollSound,
@@ -351,6 +358,8 @@ export function Game() {
   const [activeRentAlerts, setActiveRentAlerts] = useState<BoardRentAlert[]>([]);
   const rentAlertTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>[]>>({});
   const prevMoneyMapRef = useRef<Record<string, number>>({});
+  const prevTxCountRef = useRef<number | null>(null);
+  const prevCashGameIdRef = useRef<string | null>(null);
   const prevPosMapRef = useRef<Record<string, number>>({});
   const prevInJailMapRef = useRef<Record<string, boolean>>({});
   const prevPropCountMapRef = useRef<Record<string, number>>({});
@@ -1162,38 +1171,46 @@ export function Game() {
     return () => clearTimeout(timeoutId);
   }, [turnTimerKey, isPawnMoving, gameState?.phase, phaseDurationMs]);
 
-  // Detect cash gain or deduction cleanly: red (-loss) vs green (+gain), never masking a rent charge with AI gain
+  // Detect contextual cash events from transactions (or fallback money diffs) without masking local rent charges
   useEffect(() => {
     if (!gameState) return;
+    const txList = gameState.transactions ?? [];
+    if (prevCashGameIdRef.current !== gameState.id) {
+      prevCashGameIdRef.current = gameState.id;
+      prevTxCountRef.current = txList.length;
+      const freshMap: Record<string, number> = {};
+      for (const p of gameState.players) freshMap[p.id] = p.money;
+      prevMoneyMapRef.current = freshMap;
+      return;
+    }
+
     const prevMap = prevMoneyMapRef.current;
-    const rawChanges: { player: (typeof gameState.players)[number]; diff: number }[] = [];
+    const moneyDiffs: { player: (typeof gameState.players)[number]; diff: number }[] = [];
     const localOwnerId =
       gameState.players.find((p) => p.clientId === TAB_CLIENT_ID)?.id ??
       gameState.players.find((p) => !p.isAI)?.id;
     for (const p of gameState.players) {
       const prev = prevMap[p.id];
       if (prev !== undefined && p.money !== prev) {
-        rawChanges.push({ player: p, diff: p.money - prev });
+        moneyDiffs.push({ player: p, diff: p.money - prev });
       }
       prevMap[p.id] = p.money;
     }
 
-    const viewerLost = rawChanges.some((c) => c.player.id === localOwnerId && c.diff < 0);
-    const newEvents: { id: string; text: string; tone: 'gain' | 'loss' }[] = [];
-    for (const { player: p, diff } of rawChanges) {
-      // When the local human just paid an AI, show the human's red deduction without overlaying a green AI +$ badge
-      if (viewerLost && p.isAI && diff > 0) continue;
-      const sign = diff > 0 ? '+' : '-';
-      const tone: 'gain' | 'loss' = diff > 0 ? 'gain' : 'loss';
-      newEvents.push({
-        id: `${p.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        text: `${p.name} ${sign}${formatMoney(Math.abs(diff))}`,
-        tone,
-      });
-      if (diff > 0 && p.id === localOwnerId && Date.now() - lastCashChimeAtRef.current > 250) {
-        lastCashChimeAtRef.current = Date.now();
-        playCashChimeSound(mutedRef.current);
-      }
+    const prevTxCount = prevTxCountRef.current ?? txList.length;
+    const newTransactions = txList.slice(prevTxCount);
+    prevTxCountRef.current = txList.length;
+
+    const { events: newEvents, playGainChime } = buildContextualCashEvents({
+      newTransactions,
+      players: gameState.players,
+      board: gameState.board,
+      moneyDiffs,
+      localOwnerId,
+    });
+    if (playGainChime && Date.now() - lastCashChimeAtRef.current > 250) {
+      lastCashChimeAtRef.current = Date.now();
+      playCashChimeSound(mutedRef.current);
     }
     if (newEvents.length > 0) {
       setFloatingCashEvents((curr) => [...curr.slice(-2), ...newEvents]);
@@ -1203,9 +1220,9 @@ export function Game() {
         setFloatingCashEvents((curr) =>
           curr.filter((e) => !newEvents.some((n) => n.id === e.id))
         );
-      }, 1450);
+      }, 2400);
     }
-  }, [gameState?.players]);
+  }, [gameState?.id, gameState?.players, gameState?.transactions, gameState?.board]);
 
   // Clean up pawn, chance, rent, chat, and board notification timers cleanly on unmount
   useEffect(() => {
@@ -2100,16 +2117,33 @@ export function Game() {
               ? `inset 0 1px 0 rgba(255,255,255,0.4), 0 8px 22px ${hexToRgba(player.color, 0.35)}`
               : 'inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 14px rgba(0,0,0,0.28)',
           }}
-          className={`gs-player-card relative overflow-hidden flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl border-2 transition-colors ${player.isBankrupt ? 'opacity-45 grayscale' : ''
+          className={`gs-player-card relative overflow-visible flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl border-2 transition-colors ${player.isBankrupt ? 'opacity-45 grayscale' : ''
             }`}
         >
           <div
-            className="absolute left-0 top-0 bottom-0 w-1.5"
+            className="absolute left-0 top-0 bottom-0 w-1.5 rounded-l-2xl"
             style={{ backgroundColor: player.color }}
           />
           <div className="relative z-10 flex items-center gap-2.5 pl-1">
             <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
               <ProfileAvatar url={(player.id === localAvatarSeatId ? localAvatarImage : null) ?? player.avatarUrl} index={themeIdx} isAI={player.isAI} size={40} />
+              {activeEmotes[player.id] && (() => {
+                const em = activeEmotes[player.id];
+                return (
+                  <span
+                    key={`card-${em.ts}`}
+                    aria-hidden="true"
+                    className={`gs-emote-stage gs-live-${getEmoteLiveVariant(em.emoji)} pointer-events-none select-none`}
+                  >
+                    <span className={`gs-emote-pill ${getEmoteAnimationClass(em.emoji)}`}>
+                      {em.emoji}
+                    </span>
+                    <span className="gs-emote-fx gs-emote-fx-1" />
+                    <span className="gs-emote-fx gs-emote-fx-2" />
+                    <span className="gs-emote-fx gs-emote-fx-3" />
+                  </span>
+                );
+              })()}
               {rentPopPlayerId === player.id && (
                 <span className="absolute -top-3 -left-2 z-20 px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black shadow-lg border border-white">
                   💧💰
@@ -2168,17 +2202,34 @@ export function Game() {
           background: `linear-gradient(135deg, ${hexToRgba(player.color, isActive ? 0.96 : 0.86)} 0%, ${hexToRgba(player.color, isActive ? 0.78 : 0.65)} 100%)`,
           color: useDarkInk ? '#0f172a' : '#ffffff',
         }}
-        className={`gs-player-card relative overflow-hidden flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 transition-colors ${isActive
+        className={`gs-player-card relative overflow-visible flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 transition-colors ${isActive
           ? 'ring-2 ring-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_10px_26px_rgba(251,191,36,0.38)]'
           : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_16px_rgba(0,0,0,0.3)] opacity-90'
           } ${player.isBankrupt ? 'opacity-45 grayscale' : ''}`}
       >
         {/* Glossy top sheen */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 rounded-t-2xl bg-gradient-to-b from-white/25 to-transparent" />
 
         <div className="relative z-10 flex items-center gap-2.5">
           <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
             <ProfileAvatar url={(player.id === localAvatarSeatId ? localAvatarImage : null) ?? player.avatarUrl} index={themeIdx} isAI={player.isAI} size={42} />
+            {activeEmotes[player.id] && (() => {
+              const em = activeEmotes[player.id];
+              return (
+                <span
+                  key={`card-${em.ts}`}
+                  aria-hidden="true"
+                  className={`gs-emote-stage gs-live-${getEmoteLiveVariant(em.emoji)} pointer-events-none select-none`}
+                >
+                  <span className={`gs-emote-pill ${getEmoteAnimationClass(em.emoji)}`}>
+                    {em.emoji}
+                  </span>
+                  <span className="gs-emote-fx gs-emote-fx-1" />
+                  <span className="gs-emote-fx gs-emote-fx-2" />
+                  <span className="gs-emote-fx gs-emote-fx-3" />
+                </span>
+              );
+            })()}
             {isActive && (
               <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-lime-400 border-2 border-slate-950" />
             )}
@@ -2913,9 +2964,9 @@ export function Game() {
                       title={em.label}
                       aria-label={`${em.label} (${em.emoji})`}
                       onClick={() => handleSendEmote(em.emoji)}
-                      className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl bg-white/10 hover:bg-white/25 active:scale-95 text-white transition-all"
+                      className="group flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl bg-white/10 hover:bg-white/25 active:scale-95 text-white transition-all"
                     >
-                      <span className="text-base leading-none">{em.emoji}</span>
+                      <span className="text-base leading-none transition-transform duration-200 group-hover:scale-125 group-hover:-rotate-6">{em.emoji}</span>
                       <span className="truncate max-w-full text-[9px] font-bold text-slate-200">{em.label}</span>
                     </button>
                   ))}
@@ -3167,9 +3218,9 @@ export function Game() {
                 title={em.label}
                 aria-label={`${em.label} (${em.emoji})`}
                 onClick={() => handleSendEmote(em.emoji)}
-                className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-white transition-all"
+                className="group flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-white transition-all"
               >
-                <span className="text-lg leading-none">{em.emoji}</span>
+                <span className="text-lg leading-none transition-transform duration-200 group-hover:scale-125 group-hover:-rotate-6">{em.emoji}</span>
                 <span className="text-[9px] font-bold text-slate-200 truncate max-w-full">{em.label}</span>
               </button>
             ))}

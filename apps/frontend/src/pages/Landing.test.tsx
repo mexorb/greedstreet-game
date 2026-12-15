@@ -47,7 +47,10 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     expect(screen.getAllByRole('link', { name: /PLAY NOW/i }).length).toBeGreaterThanOrEqual(2);
 
     const picker = within(screen.getByRole('region', { name: 'Select Board Edition' }));
-    expect(picker.getByRole('button', { name: /India/ })).toHaveAttribute('aria-pressed', 'true');
+    const indiaBtn = picker.getByRole('button', { name: /India/ });
+    expect(indiaBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(indiaBtn.querySelector('svg')).not.toBeNull();
+    expect(screen.getByRole('button', { name: /Start Solo Match/i })).toBeInTheDocument();
     fireEvent.click(picker.getByRole('button', { name: /USA/ }));
     expect(picker.getByRole('button', { name: /USA/ })).toHaveAttribute('aria-pressed', 'true');
     const catalog = within(screen.getByRole('region', { name: '12 Playable World Board Editions' }));
