@@ -31,7 +31,26 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
 
     await expect(page).toHaveTitle(/GREEDSTREET/i);
     await expect(page.getByRole('heading', { name: /GREEDSTREET/i }).first()).toBeVisible();
-    await expect(page.getByText(/Country Editions/i).first()).toBeVisible();
+    const picker = page.getByRole('region', { name: 'Select Board Edition' });
+    const moreEditions = picker.getByText('More Editions', { exact: true });
+    for (const country of ['India', 'USA', 'United Kingdom', 'Japan', 'UAE', 'France']) {
+      await expect(picker.getByRole('button', { name: new RegExp(country) })).toBeVisible();
+    }
+    await expect(picker.getByRole('button', { name: /London|Classic/ })).toHaveCount(0);
+    await moreEditions.click();
+    await expect(picker.getByRole('button', { name: /London/ })).toBeVisible();
+    await picker.getByRole('button', { name: /Classic/ }).click();
+    await expect(picker.getByRole('button', { name: /Classic/ })).toHaveAttribute('aria-pressed', 'true');
+    await moreEditions.click();
+    await expect(picker.getByRole('button', { name: /Classic/ })).toHaveCount(0);
+    await expect(picker.getByRole('button', { name: /India/ })).toBeVisible();
+
+    const catalog = page.getByRole('region', { name: '12 Playable World Board Editions' });
+    await expect(catalog.getByRole('heading', { name: 'Country Editions' })).toBeVisible();
+    await expect(catalog.getByRole('heading', { name: /City Editions|Classic Edition/ })).toHaveCount(0);
+    await catalog.getByText('More Editions', { exact: true }).click();
+    await expect(catalog.getByRole('heading', { name: 'City Editions' })).toBeVisible();
+    await expect(catalog.getByRole('heading', { name: 'Classic Edition' })).toBeVisible();
 
     const playNowLink = page.getByRole('link', { name: /PLAY NOW/i }).first();
     await expect(playNowLink).toBeVisible();

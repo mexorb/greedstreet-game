@@ -46,43 +46,13 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     expect(primaryNav).toHaveTextContent(/FAQ/i);
     expect(screen.getAllByRole('link', { name: /PLAY NOW/i }).length).toBeGreaterThanOrEqual(2);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Select Board Edition' })).toBeInTheDocument();
-    const moreEditions = screen.getByRole('button', { name: 'More Editions' });
-    expect(moreEditions).toHaveAttribute('aria-expanded', 'false');
-    const countries = screen.getByRole('region', { name: 'Country Editions' });
-    expect(within(countries).getAllByRole('button')).toHaveLength(6);
-    expect(within(countries).getByRole('heading', { name: 'Country Editions' })).toBeInTheDocument();
-    expect(countries.compareDocumentPosition(moreEditions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Select London' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Select Classic' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Select India' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Select USA' }));
-    expect(screen.getByRole('button', { name: 'Select USA' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(moreEditions);
-    expect(moreEditions).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'Select London' })).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Select Classic' })).toBeVisible();
-
-    // All 12 World Editions organized into Country, City & Classic categories
-    for (const ed of [
-      'India',
-      'USA',
-      'United Kingdom',
-      'Japan',
-      'UAE',
-      'France',
-      'London',
-      'Tokyo',
-      'New York',
-      'Dubai',
-      'Paris',
-      'Classic',
-    ]) {
-      expect(screen.getAllByText(new RegExp(ed, 'i')).length).toBeGreaterThanOrEqual(1);
-    }
-    expect(screen.getByRole('heading', { level: 3, name: /City Editions/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Select Tokyo' }));
-    expect(screen.getByRole('button', { name: 'Select Tokyo' })).toHaveAttribute('aria-pressed', 'true');
+    const picker = within(screen.getByRole('region', { name: 'Select Board Edition' }));
+    expect(picker.getByRole('button', { name: /India/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(picker.getByRole('button', { name: /USA/ }));
+    expect(picker.getByRole('button', { name: /USA/ })).toHaveAttribute('aria-pressed', 'true');
+    const catalog = within(screen.getByRole('region', { name: '12 Playable World Board Editions' }));
+    expect(catalog.getByRole('heading', { name: 'Country Editions' })).toBeVisible();
+    expect(catalog.getByRole('button', { name: 'Selected Edition ✓' })).toBeVisible();
 
     // Gameplay Screenshots with descriptive alt attributes
     expect(screen.getAllByAltText(/GREEDSTREET 2\.5D browser board preview/i)).toHaveLength(1);
