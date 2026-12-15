@@ -1,5 +1,6 @@
 import React from 'react';
 import { PropertyType, type BoardEdition, type Property } from '@monopoly/shared';
+import { CITY_LANDMARK_PATHS } from './cityLandmarks';
 
 export type CountryEditionId = 'indian' | 'usa' | 'uk' | 'japan' | 'uae' | 'france';
 
@@ -1297,8 +1298,7 @@ export function resolveCountryLandmarkKey(
 }
 
 /**
- * Legacy silhouette artwork preserved for Classic and City editions
- * (`london`, `tokyo`, `newyork`, `dubai`, `paris`).
+ * Silhouette fallback for Classic and older boards without a saved edition.
  */
 const PlaceCornerGraphicLegacy: React.FC<{ property: Property; edge?: string }> = React.memo(
   ({ property, edge }) => {
@@ -1430,6 +1430,14 @@ export const PlaceCornerGraphic: React.FC<{
       return React.cloneElement(svgElement as React.ReactElement<{ edge?: string }>, { edge });
     }
     return <>{svgElement}</>;
+  }
+  const cityPath = boardEdition && CITY_LANDMARK_PATHS[boardEdition]?.[property.boardPosition];
+  if (cityPath) {
+    return (
+      <SvgArt id={`${boardEdition}-${property.boardPosition}`} edge={edge}>
+        <path d={cityPath} />
+      </SvgArt>
+    );
   }
   return <PlaceCornerGraphicLegacy property={property} edge={edge} />;
 });

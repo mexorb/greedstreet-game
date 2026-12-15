@@ -180,6 +180,7 @@ describe('Country Editions & Data-Driven Landmark Artwork', () => {
           boardPosition: space.position,
           type: space.type,
         });
+
         expect(key).toBe(`${cid}:${pos}`);
         const entry = COUNTRY_LANDMARK_ART_MAP[key!];
         expect(entry).toBeDefined();
@@ -246,7 +247,7 @@ describe('Country Editions & Data-Driven Landmark Artwork', () => {
 
     expect(seenLandmarkIds.size).toBe(132);
 
-    // City & Classic editions keep legacy PlaceCornerGraphic (no data-landmark-id override)
+    // The country resolver ignores City and Classic. Only Classic uses legacy artwork.
     for (const nonCountryEdition of ['classic', 'london', 'tokyo', 'newyork', 'dubai', 'paris'] as BoardEdition[]) {
       const board = getBoardForEdition(nonCountryEdition);
       const street = board[39];
@@ -277,8 +278,30 @@ describe('Country Editions & Data-Driven Landmark Artwork', () => {
       );
       const svg = container.querySelector('svg.tile-corner-place-art');
       expect(svg).not.toBeNull();
-      expect(svg?.getAttribute('data-landmark-id')).toBeNull();
+      expect(svg?.getAttribute('data-landmark-id')).toBe(nonCountryEdition === 'classic' ? null : `${nonCountryEdition}-39`);
     }
+  });
+
+  it('renders distinct silhouettes for each City street with the correct edge anchoring', () => {
+    const paths = new Set<string>();
+    for (const { id } of WORLD_EDITIONS.filter((edition) => edition.category === 'city')) {
+      const { board } = createInitialGameState(`city-${id}`, undefined, [], { ...DEFAULT_RULES_CONFIG, boardEdition: id });
+      const { unmount, container } = render(React.createElement(React.Fragment, null,
+        ...board.map((property) => React.createElement(PlaceCornerGraphic, {
+          key: property.id,
+          property,
+          boardEdition: id,
+          edge: property.boardPosition < 10 ? 'bottom' : property.boardPosition < 20 ? 'left' : property.boardPosition < 30 ? 'top' : 'right',
+        })),
+      ));
+      const art = [...container.querySelectorAll('svg[data-landmark-id]')];
+      expect(art).toHaveLength(22);
+      expect(new Set(art.map((svg) => svg.getAttribute('data-landmark-edge'))).size).toBe(4);
+      for (const svg of art) paths.add(svg.querySelector('path')?.getAttribute('d') ?? '');
+      unmount();
+    }
+    expect(paths.size).toBe(110);
+    expect(paths.has('')).toBe(false);
   });
 
   it('renders Board tiles cleanly across light and dark board themes with readable names and landmark SVGs', () => {
