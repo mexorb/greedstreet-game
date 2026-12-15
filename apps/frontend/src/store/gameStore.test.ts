@@ -1,4 +1,6 @@
 import React from 'react';
+import mqtt from 'mqtt';
+import { EventEmitter } from 'node:events';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { AIDifficulty, GamePhase, PlayerAction, PropertyGroup, WORLD_EDITIONS, calculateRent } from '@monopoly/shared';
@@ -734,6 +736,8 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(useGameStore.getState().showAuctionModal).toBe(true);
 
     // Finalize auction -> winner recorded cleanly and money deducted
+    useGameStore.getState().setActiveRoomCode(null);
+    useGameStore.getState().setSpectatorMode(false);
     await useGameStore.getState().passAuction(true);
     const afterWin = useGameStore.getState().gameState!;
     expect(afterWin.lastAuctionResult?.winnerName).toBe(p2.name);
@@ -1849,43 +1853,43 @@ describe('Local Browser Monopoly GameStore & Board', () => {
 
   it('routes non-host P2P actions via host ACTION_REQUEST/ACTION_ACK and rejects unauthorized senders', async () => {
     markRoomHost('RMHOST', false);
-    const postedMsgs: any[] = [];
-    const origPost = BroadcastChannel.prototype.postMessage;
-    const postSpy = vi
-      .spyOn(BroadcastChannel.prototype, 'postMessage')
-      .mockImplementation(function (this: BroadcastChannel, data: any) {
-        const payload = data?.payload ?? data;
-        postedMsgs.push(payload);
-        if (payload?.type === 'ACTION_REQUEST') {
-          setTimeout(() => {
-            const fakeConfirmed = {
-              ...useGameStore.getState().gameState!,
-              stateVersion: (useGameStore.getState().gameState?.stateVersion ?? 0) + 1,
-              turn: 2,
-            };
-            const ackBc = new BroadcastChannel('greedstreet-room-RMHOST');
-            origPost.call(ackBc, {
-              id: `ack-${Date.now()}-${Math.random()}`,
-              sender: 'host-device',
-              payload: {
-                type: 'ACTION_ACK',
-                requestId: payload.requestId,
-                targetClientId: payload.senderClientId,
-                result: {
-                  status: 'committed',
-                  requestId: payload.requestId,
-                  stateVersion: fakeConfirmed.stateVersion,
-                },
-                gameState: fakeConfirmed,
-              },
-            });
-            ackBc.close();
-          }, 10);
-        }
-        return origPost.call(this, data);
-      });
-
+    saveRoomMeta({
+      code: 'RMHOST', visibility: 'public', name: 'Test Room', hostName: 'Host',
+      hostClientId: 'host-device', createdAt: Date.now(),
+    });
+    const relay = Object.assign(new EventEmitter(), {
+      connected: true,
+      end: vi.fn(),
+      subscribe: (topics: string[], options: { qos: number }, callback: (
+        error: null, grants: { qos: number }[]
+      ) => void) => callback(null, topics.map(() => ({ qos: options.qos }))),
+      publish: vi.fn((topic: string, raw: string) => {
+        const { payload } = JSON.parse(raw);
+        if (payload.type !== 'ACTION_REQUEST') return;
+        const state = useGameStore.getState().gameState!;
+        const respond = (sender: string, turn: number) => relay.emit('message', topic, Buffer.from(JSON.stringify({
+          id: `ack-${sender}`, sender,
+          payload: {
+            type: 'ACTION_ACK', requestId: payload.requestId, targetClientId: payload.senderClientId,
+            result: { status: 'committed' },
+            gameState: { ...state, turn, stateVersion: (state.stateVersion ?? 0) + 1 },
+          },
+        })));
+        respond('unrelated-client', 99);
+        respond('host-device', 2);
+      }),
+    });
+    const connect = vi.spyOn(mqtt, 'connect').mockReturnValue(relay as unknown as ReturnType<typeof mqtt.connect>);
     const unsub = openRoomChannel('RMHOST', () => {}, { isHost: false });
+    relay.emit('connect');
+    relay.emit('message', 'greedstreet/v1/rooms/RMHOST/events', Buffer.from(JSON.stringify({
+      id: 'room-meta-test', sender: 'host-device', payload: {
+        type: 'ROOM_META', meta: {
+          code: 'RMHOST', visibility: 'public', name: 'Test Room', hostName: 'Host',
+          hostClientId: 'host-device', createdAt: Date.now(),
+        },
+      },
+    })));
 
     await useGameStore.getState().startLocalGame([
       { name: 'HostPlayer', isAI: false, clientId: 'host-device', color: '#10B981' },
@@ -1900,11 +1904,13 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     });
 
     const res = await useGameStore.getState().endTurn();
-    expect(postedMsgs.some((m) => m?.type === 'ACTION_REQUEST')).toBe(true);
+    expect(relay.publish).toHaveBeenCalledWith(
+      'greedstreet/v1/rooms/RMHOST/events', expect.stringContaining('ACTION_REQUEST'), { qos: 1 }, expect.any(Function)
+    );
     expect(res.status).toBe('committed');
     expect(useGameStore.getState().gameState?.turn).toBe(2);
 
-    postSpy.mockRestore();
+    connect.mockRestore();
     unsub();
     closeRoomChannel('RMHOST');
     markRoomHost('RMHOST', false);

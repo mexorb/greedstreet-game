@@ -537,7 +537,7 @@ export function Game() {
       pendingLeaveTimerRef.current = null;
     }
     if (gameId) {
-      joinGame(gameId);
+      void joinGame(gameId, Boolean(roomCode));
     }
     return () => {
       pendingLeaveTimerRef.current = setTimeout(() => {
@@ -545,7 +545,7 @@ export function Game() {
         leaveGame();
       }, 60);
     };
-  }, [gameId, joinGame, leaveGame]);
+  }, [gameId, joinGame, leaveGame, roomCode]);
 
   useEffect(() => {
     setActiveRoomCode(roomCode);
@@ -560,6 +560,7 @@ export function Game() {
           curState?.hostClientId || loadRoomMeta(roomCode)?.hostClientId;
 
         if (msg.type === 'STATE_SYNC' && msg.senderTabId !== TAB_CLIENT_ID) {
+          if (msg.gameState.id !== gameId) return;
           if (envelope.transportSender !== msg.senderTabId) return;
           if (trustedHostId && msg.senderTabId !== trustedHostId) {
             return;
@@ -790,6 +791,7 @@ export function Game() {
         }
       },
       {
+        gameId,
         onPeerStatus: (status) => {
           const currStatus = useGameStore.getState().roomTransportStatus;
           if (currStatus === 'room_ended') return;
@@ -805,9 +807,7 @@ export function Game() {
           if (status === 'ready') {
             lastHostHeartbeatRef.current = Date.now();
             setRoomTransportStatus(
-              !amHost && (currStatus === 'host_offline' || currStatus === 'reconnecting')
-                ? 'recovering'
-                : 'connected'
+              amHost ? 'connected' : 'recovering'
             );
             broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
             if (useGameStore.getState().isSpectator) {
@@ -873,7 +873,7 @@ export function Game() {
       unsubscribe();
       setActiveRoomCode(null);
     };
-  }, [roomCode, setActiveRoomCode, applyRemoteGameState, updatePlayerProfile, setRoomTransportStatus, prefPlayerName, muted]);
+  }, [gameId, roomCode, setActiveRoomCode, applyRemoteGameState, updatePlayerProfile, setRoomTransportStatus, prefPlayerName, muted]);
 
   // Automatic background sweep for expired pending trade offers (runs cleanly even without recipient click)
   useEffect(() => {
@@ -1877,7 +1877,7 @@ export function Game() {
         <div className="text-center space-y-4 gs-modal-pop-in">
           <GreedyCashLoader size={92} />
           <p className="text-amber-200 font-['Fredoka',sans-serif] text-base font-bold">
-            Counting the cash &amp; setting up the board...
+            {roomCode ? 'Waiting for the host to send the game state...' : 'Counting the cash & setting up the board...'}
           </p>
           <button
             type="button"

@@ -26,7 +26,6 @@ import {
   TAB_CLIENT_ID,
   broadcastRoomMessage,
   getRoomTransportStatus,
-  hasActiveRoomTransport,
   isLocalRoomHost,
   loadRoomMeta,
   sendRoomActionRequest,
@@ -145,7 +144,7 @@ interface GameStore {
     players: LocalPlayerConfig[],
     rulesConfig?: Partial<RulesConfig>
   ) => Promise<UUID>;
-  joinGame: (gameId: UUID) => Promise<void>;
+  joinGame: (gameId: UUID, online?: boolean) => Promise<void>;
   leaveGame: () => void;
 
   // Moves (return explicit MoveActionResult contract instead of void)
@@ -384,7 +383,6 @@ export const useGameStore = create<GameStore>((set, get) => {
       Boolean(state.spectators?.some((s) => s.clientId === TAB_CLIENT_ID)) ||
       Boolean(
         activeRoomCode &&
-        hasActiveRoomTransport(activeRoomCode) &&
         seatedWithClientIds &&
         !localPlayerMatch
       );
@@ -819,7 +817,6 @@ export const useGameStore = create<GameStore>((set, get) => {
         Boolean(state.spectators?.some((s) => s.clientId === TAB_CLIENT_ID)) ||
         Boolean(
           code &&
-          hasActiveRoomTransport(code) &&
           seatedWithClientIds &&
           !localPlayerMatch
         );
@@ -1147,7 +1144,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       return gameId;
     },
 
-    joinGame: async (gameId: UUID) => {
+    joinGame: async (gameId: UUID, online = false) => {
       const { engine, currentGameId } = get();
       if (engine && currentGameId === gameId) {
         syncFromEngine(engine);
@@ -1156,12 +1153,15 @@ export const useGameStore = create<GameStore>((set, get) => {
 
       // Try restoring from IndexedDB
       const saved = await getGameOffline(gameId).catch(() => null);
+      if (get().currentGameId === gameId && get().engine) return;
       if (saved?.gameState) {
         const restoredEngine = new GameEngine(saved.gameState as GameState);
         set({ currentGameId: gameId });
         syncFromEngine(restoredEngine);
         return;
       }
+
+      if (online) return;
 
       // Fallback: start a quick 2-player local game (You vs AI)
       const fallbackHuman =
@@ -1263,16 +1263,18 @@ export const useGameStore = create<GameStore>((set, get) => {
           },
         };
 
-        // Route non-host human actions through the Host Authority when room transport is active
+        // A disconnected guest must never fall back to mutating a local copy of the match.
         const isRemotePeer = Boolean(
-          activeRoomCode && !isLocalRoomHost(activeRoomCode) && hasActiveRoomTransport(activeRoomCode)
+          activeRoomCode && !isLocalRoomHost(activeRoomCode)
         );
         if (isRemotePeer) {
           const transportState = get().roomTransportStatus;
           if (
             transportState === 'host_offline' ||
             transportState === 'recovering' ||
-            transportState === 'room_ended'
+            transportState === 'room_ended' ||
+            transportState === 'connecting' ||
+            transportState === 'reconnecting'
           ) {
             const errMsg =
               transportState === 'room_ended'
@@ -1285,7 +1287,7 @@ export const useGameStore = create<GameStore>((set, get) => {
               reasonCode:
                 transportState === 'room_ended'
                   ? 'ROOM_ENDED'
-                  : transportState === 'recovering'
+                  : transportState === 'recovering' || transportState === 'connecting' || transportState === 'reconnecting'
                     ? 'HOST_RECOVERING'
                     : 'HOST_OFFLINE',
               requestId,

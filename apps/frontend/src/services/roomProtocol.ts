@@ -73,6 +73,7 @@ export type RoomSyncMessage =
   | { type: 'ROOM_CONFIG'; config: RoomLobbyConfig }
   | { type: 'JOIN_REQUEST'; member: FriendLobbyMember; password?: string }
   | { type: 'JOIN_REJECTED'; targetId: string; reason: string }
+  | { type: 'MEMBER_LEAVE'; memberId: string }
   | { type: 'READY_TOGGLE'; memberId: string; isReady: boolean; readyAt?: number }
   | {
       type: 'MEMBER_UPDATE';
@@ -147,6 +148,7 @@ const ALLOWED_TYPES = new Set<RoomSyncMessage['type']>([
   'ROOM_CONFIG',
   'JOIN_REQUEST',
   'JOIN_REJECTED',
+  'MEMBER_LEAVE',
   'READY_TOGGLE',
   'MEMBER_UPDATE',
   'EMOTE',
@@ -171,6 +173,14 @@ function isNonEmptyStr(v: unknown, maxLen = 256): v is string {
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return Boolean(v && typeof v === 'object' && !Array.isArray(v));
+}
+
+function isRoomMember(v: unknown): v is FriendLobbyMember {
+  return isPlainObject(v) &&
+    isNonEmptyStr(v.id, 128) && isNonEmptyStr(v.name, 40) && isNonEmptyStr(v.color, 32) &&
+    typeof v.isHost === 'boolean' && Number.isFinite(v.joinedAt) &&
+    (v.isReady === undefined || typeof v.isReady === 'boolean') &&
+    (v.avatarUrl == null || typeof v.avatarUrl === 'string');
 }
 
 function isValidGameStateShape(v: unknown): v is GameState {
@@ -208,6 +218,7 @@ export function doesSenderMatchClaimedIdentity(env: InboundRoomMessage): boolean
     case 'READY_TOGGLE':
       return payload.memberId === transportSender;
     case 'MEMBER_UPDATE':
+    case 'MEMBER_LEAVE':
       return payload.memberId === transportSender;
     case 'JOIN_REQUEST':
       return payload.member.id === transportSender;
@@ -227,15 +238,22 @@ function validatePayloadShape(p: unknown): p is RoomSyncMessage {
   }
   switch (p.type) {
     case 'ROOM_META':
-      return isPlainObject(p.meta) && isNonEmptyStr(p.meta.code, 16) && isNonEmptyStr(p.meta.name, 64);
+      return isPlainObject(p.meta) && isNonEmptyStr(p.meta.code, 16) && isNonEmptyStr(p.meta.name, 64) &&
+        (p.meta.visibility === 'public' || p.meta.visibility === 'private') &&
+        isNonEmptyStr(p.meta.hostClientId, 128) && isNonEmptyStr(p.meta.hostName, 40) &&
+        Number.isFinite(p.meta.createdAt) && (p.meta.lastActivityAt === undefined || Number.isFinite(p.meta.lastActivityAt)) &&
+        (p.meta.playerCount === undefined || (typeof p.meta.playerCount === 'number' && p.meta.playerCount >= 1 && p.meta.playerCount <= 6));
     case 'LOBBY_ROSTER':
-      return Array.isArray(p.members) && p.members.length <= 16;
+      return Array.isArray(p.members) && p.members.length <= 6 && p.members.every(isRoomMember);
     case 'ROOM_CONFIG':
-      return isPlainObject(p.config) && Array.isArray(p.config.aiBots);
+      return isPlainObject(p.config) && Array.isArray(p.config.aiBots) && p.config.aiBots.length <= 5 &&
+        p.config.aiBots.every((bot) => isPlainObject(bot) && isNonEmptyStr(bot.name, 40) && isNonEmptyStr(bot.color, 32));
     case 'JOIN_REQUEST':
-      return isPlainObject(p.member) && isNonEmptyStr(p.member.id, 128) && isNonEmptyStr(p.member.name, 40);
+      return isRoomMember(p.member) && (p.password === undefined || (typeof p.password === 'string' && p.password.length <= 128));
     case 'JOIN_REJECTED':
       return isNonEmptyStr(p.targetId, 128) && isNonEmptyStr(p.reason, 200);
+    case 'MEMBER_LEAVE':
+      return isNonEmptyStr(p.memberId, 128);
     case 'READY_TOGGLE':
       return isNonEmptyStr(p.memberId, 128) && typeof p.isReady === 'boolean';
     case 'MEMBER_UPDATE':
@@ -248,7 +266,8 @@ function validatePayloadShape(p: unknown): p is RoomSyncMessage {
           return false;
         }
       }
-      return true;
+      return (p.patch.name === undefined || isNonEmptyStr(p.patch.name, 40)) &&
+        (p.patch.color === undefined || isNonEmptyStr(p.patch.color, 32));
     case 'EMOTE':
       return (
         isNonEmptyStr(p.senderId, 128) &&
@@ -271,7 +290,7 @@ function validatePayloadShape(p: unknown): p is RoomSyncMessage {
     case 'SYNC_REQUEST':
       return isNonEmptyStr(p.senderId, 128);
     case 'START_GAME':
-      return isNonEmptyStr(p.gameId, 128) && isValidGameStateShape(p.gameState);
+      return isNonEmptyStr(p.gameId, 128) && isValidGameStateShape(p.gameState) && p.gameState.id === p.gameId;
     case 'STATE_SYNC':
       return isNonEmptyStr(p.senderTabId, 128) && isValidGameStateShape(p.gameState);
     case 'ACTION_REQUEST':
@@ -289,7 +308,8 @@ function validatePayloadShape(p: unknown): p is RoomSyncMessage {
         isNonEmptyStr(p.requestId, 128) &&
         isNonEmptyStr(p.targetClientId, 128) &&
         isPlainObject(p.result) &&
-        isNonEmptyStr(p.result.status, 32)
+        isNonEmptyStr(p.result.status, 32) &&
+        (p.gameState === undefined || isValidGameStateShape(p.gameState))
       );
     case 'PROFILE_UPDATE':
       return (

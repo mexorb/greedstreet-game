@@ -16,6 +16,7 @@ function resolveLocalChromiumExecutable(): string | undefined {
 }
 
 const localChromiumExecutable = resolveLocalChromiumExecutable();
+const baseURL = 'http://127.0.0.1:3000';
 
 export default defineConfig({
   testDir: './e2e',
@@ -25,7 +26,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'html',
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -58,8 +59,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'pnpm dev',
-    url: 'http://localhost:3000',
+    command: 'pnpm dev --host 127.0.0.1 --strictPort',
+    url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
   },

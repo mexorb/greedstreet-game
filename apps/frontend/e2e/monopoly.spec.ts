@@ -228,9 +228,11 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     }
   });
 
-  test('syncs multiplayer emotes and animated GIF avatars between two isolated browser contexts', async ({
-    browser,
-  }) => {
+  for (const visibility of ['Public', 'Private'] as const) {
+    test(`restores ${visibility.toLowerCase()} rooms across two isolated browser contexts`, async ({
+      browser,
+    }) => {
+    test.setTimeout(75_000);
     const contextA = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       serviceWorkers: 'block',
@@ -243,39 +245,82 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     const pageB = await contextB.newPage();
 
     try {
-      await pageA.goto('/play');
+      const roomName = `Relay test ${crypto.randomUUID().slice(0, 8)}`;
+      await Promise.all([pageA.goto('/play'), pageB.goto('/play')]);
       await pageA.getByRole('button', { name: /Create Room/i }).click();
-      await pageA.getByRole('button', { name: /Launch Public Room/i }).click();
+      if (visibility === 'Private') {
+        await pageA.getByRole('button', { name: /Private \(Name \+ Pass\)/i }).click();
+        await pageA.getByPlaceholder('Room Password (Required)').fill('test-room-password');
+      }
+      await pageA.getByPlaceholder(/Room Name/).fill(roomName);
+      await pageA.getByRole('button', { name: `Launch ${visibility} Room` }).click();
+      await expect(pageA.getByText('Room Connected', { exact: true })).toBeVisible({ timeout: 15_000 });
 
-      const shareCodeEl = pageA.locator('text=/GR-[A-Z0-9]+/').first();
-      await expect(shareCodeEl).toBeVisible({ timeout: 10000 });
-      const roomCodeText = (await shareCodeEl.textContent())?.match(/GR-[A-Z0-9]+/)?.[0];
-      expect(roomCodeText).toBeTruthy();
+      const roomLink = new URL(pageA.url());
+      const listing = pageB.getByRole('button', { name: new RegExp(roomName) });
+      if (visibility === 'Public') {
+        await expect(listing).toBeVisible();
+        await pageB.getByPlaceholder('Room code (e.g. GR-4F8K)').fill(roomLink.searchParams.get('room')!);
+        await pageB.getByRole('button', { name: /^Join Room$/ }).click();
+      } else {
+        await expect(listing).toHaveCount(0);
+        await pageB.goto(roomLink.href);
+        await pageB.getByPlaceholder('Your Name to Join').fill('GuestPeer');
+        await pageB.getByPlaceholder('Enter Room Password').fill('wrong');
+        await pageB.getByRole('button', { name: 'Join as Friend' }).click();
+        await expect(pageB.getByRole('alert')).toContainText('Incorrect room password');
+        await expect(pageB.getByRole('button', { name: 'Leave Room' })).toHaveCount(0);
+        await pageB.getByRole('button', { name: 'Close', exact: true }).click();
+        await pageB.getByPlaceholder('Enter Room Password').fill('test-room-password');
+        await pageB.getByRole('button', { name: 'Join as Friend' }).click();
+      }
 
-      // Upload animated GIF on Host
-      const hostFileInput = pageA.locator('input[type="file"]').first();
-      await hostFileInput.setInputFiles({
-        name: 'host-dance.gif',
-        mimeType: 'image/gif',
-        buffer: TINY_GIF_BYTES,
-      });
-      await pageA.getByRole('button', { name: /^Confirm$/i }).first().click();
+      await expect(pageB.getByRole('button', { name: 'Leave Room' })).toBeVisible({ timeout: 15_000 });
+      await expect(pageA.getByRole('button', { name: /START MATCH \(0\/2 READY\)/ })).toBeVisible();
+      await pageB.getByRole('button', { name: 'CLICK TO READY UP' }).click();
+      await expect(pageA.getByRole('button', { name: /START MATCH \(1\/2 READY\)/ })).toBeVisible();
+      await pageB.reload();
+      await expect(pageB.getByRole('button', { name: 'READY! (WAITING FOR ADMIN)' })).toBeVisible();
 
-      // Guest opens share link cleanly after Play chunk hydrates
-      await pageB.goto(`/play?room=${roomCodeText}`);
-      const joinFriendBtn = pageB.getByRole('button', { name: /Join as Friend/i });
-      await expect(joinFriendBtn).toBeVisible({ timeout: 10000 });
-      const guestNameInput = pageB.getByPlaceholder(/Your Name to Join/i);
-      await guestNameInput.fill('GuestPeer');
-      await joinFriendBtn.click();
+      await pageA.getByRole('button', { name: /START MATCH \(1\/2 READY\)/ }).click();
+      await expect(pageB).toHaveURL(/\/game\//);
+      await expect(pageA).toHaveURL(pageB.url());
+      const snapshot = (page: typeof pageA) => page.evaluate(async (modulePath) => {
+        const { useGameStore } = await import(/* @vite-ignore */ modulePath);
+        const state = useGameStore.getState().gameState;
+        if (!state) return null;
+        return {
+          id: state.id,
+          version: state.stateVersion ?? 0,
+          activePlayer: state.currentPlayerIndex,
+          turn: state.turn,
+          edition: state.rulesConfig.boardEdition,
+          diceRoll: state.diceRoll,
+          players: state.players.map(({ id, money, position, properties }: {
+            id: string; money: number; position: number; properties: string[];
+          }) => ({ id, money, position, properties })),
+        };
+      }, '/src/store/gameStore.ts');
+      await expect.poll(() => snapshot(pageA)).not.toBeNull();
+      const initialState = await snapshot(pageA);
+      await expect.poll(() => snapshot(pageB)).toEqual(initialState);
 
-      // Verify guest joined room cleanly
-      await expect(pageB.getByRole('button', { name: /Leave Room/i })).toBeVisible({ timeout: 10000 });
-      await pageB.waitForTimeout(200);
-      await snap(pageB, '17-multiplayer-guest-lobby.png');
+      await pageA.getByRole('button', { name: /^Emotes$/i }).first().click({ timeout: 5000 });
+      await pageA.getByRole('button', { name: /Haha \(😂\)/i }).click();
+      await expect(pageB.locator('.gs-emote-pill', { hasText: '😂' }).first()).toBeVisible();
+      await pageB.getByRole('button', { name: /^Emotes$/i }).first().click({ timeout: 5000 });
+      await pageB.getByRole('button', { name: /Cool \(😎\)/i }).click();
+      await expect(pageA.locator('.gs-emote-pill', { hasText: '😎' }).first()).toBeVisible();
+
+      await pageA.getByRole('button', { name: /^Roll Dice$/i }).first().click();
+      await expect.poll(async () => (await snapshot(pageA))?.version).toBeGreaterThan(initialState!.version);
+      const hostState = await snapshot(pageA);
+      await expect.poll(() => snapshot(pageB)).toEqual(hostState);
+      await snap(pageB, `multiplayer-${visibility.toLowerCase()}.png`);
     } finally {
       await contextA.close();
       await contextB.close();
     }
-  });
+    });
+  }
 });

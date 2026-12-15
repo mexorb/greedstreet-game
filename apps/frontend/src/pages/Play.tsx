@@ -19,7 +19,6 @@ import {
   saveRoomConfig,
   saveRoomMeta,
   loadRoomMeta,
-  listRooms,
   verifyRoomPassword,
   openRoomChannel,
   closeRoomChannel,
@@ -56,13 +55,17 @@ export function Play() {
   const startLocalGame = useGameStore((s) => s.startLocalGame);
   const setActiveRoomCode = useGameStore((s) => s.setActiveRoomCode);
 
-  const initialRoom = searchParams.get('room')?.trim().toUpperCase() || '';
+  const invite = searchParams.get('room')?.trim().toUpperCase() || '';
+  const initialRoom = /^GR-[A-Z0-9]{4,10}$/.test(invite) ? invite : '';
   const [roomCode, setRoomCode] = useState<string>(initialRoom);
   const [joinCodeInput, setJoinCodeInput] = useState<string>(initialRoom);
   const [isHost, setIsHost] = useState<boolean>(() =>
     initialRoom ? isLocalRoomHost(initialRoom) : false
   );
   const [peerStatus, setPeerStatus] = useState<'connecting' | 'ready' | 'error'>('connecting');
+  const [pendingJoin, setPendingJoin] = useState<{ code: string; member: FriendLobbyMember; password?: string } | null>(null);
+  const startingMatchRef = useRef(false);
+  const [startingMatch, setStartingMatch] = useState(false);
   const [myReady, setMyReady] = useState<boolean>(false);
   const [autoStartSeconds, setAutoStartSeconds] = useState<number | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
@@ -72,10 +75,10 @@ export function Play() {
   const [newRoomPassword, setNewRoomPassword] = useState<string>('');
   const [joinPasswordInput, setJoinPasswordInput] = useState<string>('');
   const [passwordModalRoomCode, setPasswordModalRoomCode] = useState<string | null>(null);
-  const [roomError, setRoomError] = useState<string | null>(null);
-  const [publicRooms, setPublicRooms] = useState<RoomMeta[]>(() =>
-    listRooms().filter((r) => r.visibility === 'public')
+  const [roomError, setRoomError] = useState<string | null>(
+    () => invite && !initialRoom ? 'This invite does not contain a valid room code.' : null
   );
+  const [publicRooms, setPublicRooms] = useState<RoomMeta[]>([]);
   const [myRooms, setMyRooms] = useState<RoomMeta[]>(() => listMyRooms());
   const [activeMatches, setActiveMatches] = useState<ActiveRoomMatch[]>(() => listActiveRoomMatches());
   const [inOnlineQueue, setInOnlineQueue] = useState<boolean>(false);
@@ -97,11 +100,7 @@ export function Play() {
       ''
   );
   const [joinedRoom, setJoinedRoom] = useState<boolean>(() =>
-    Boolean(
-      initialRoom &&
-        (isLocalRoomHost(initialRoom) ||
-          loadRoomRoster(initialRoom).some((m) => m.id === TAB_CLIENT_ID))
-    )
+    Boolean(initialRoom && isLocalRoomHost(initialRoom))
   );
   const [roomMembers, setRoomMembers] = useState<FriendLobbyMember[]>(() =>
     initialRoom ? loadRoomRoster(initialRoom) : []
@@ -419,12 +418,6 @@ export function Play() {
         if (msg.type === 'ROOM_META') {
           saveRoomMeta(msg.meta);
           setRemoteRoomMeta(msg.meta);
-          if (msg.meta.hostClientId === TAB_CLIENT_ID) {
-            markRoomHost(roomCode, true);
-            setIsHost(true);
-            setJoinedRoom(true);
-          }
-          setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
         } else if (msg.type === 'ROOM_CONFIG') {
           saveRoomConfig(roomCode, msg.config);
           setRoomConfig(msg.config);
@@ -454,65 +447,64 @@ export function Play() {
           setRoomMembers(mergedMembers);
           saveRoomRoster(roomCode, mergedMembers);
           const me = mergedMembers.find((m) => m.id === TAB_CLIENT_ID);
+          setJoinedRoom(Boolean(me));
           if (me) {
-            setJoinedRoom(true);
+            setPendingJoin(null);
+            setRoomError(null);
+            setPasswordModalRoomCode(null);
             setMyReady(Boolean(me.isReady));
           }
         } else if (msg.type === 'JOIN_REQUEST' && isHost) {
           const meta = loadRoomMeta(roomCode);
-          if (
-            meta?.visibility === 'private' &&
-            (meta.password ?? '').trim() !== (msg.password ?? '').trim()
-          ) {
-            broadcastRoomMessage(roomCode, {
-              type: 'JOIN_REJECTED',
-              targetId: msg.member.id,
-              reason: 'Incorrect room password. Please check with the host.',
-            });
+          const currentRoster = loadRoomRoster(roomCode);
+          const existingMember = currentRoster.find((m) => m.id === msg.member.id);
+          const rejectJoin = (reason: string) => broadcastRoomMessage(roomCode, {
+            type: 'JOIN_REJECTED', targetId: msg.member.id, reason,
+          });
+          if (!meta || startingMatchRef.current || loadActiveRoomMatch(roomCode)) {
+            rejectJoin('This room is no longer accepting players.');
             return;
           }
-          setRoomMembers((prev) => {
-            const existingMember = prev.find((m) => m.id === msg.member.id);
-            const otherColors = prev
-              .filter((m) => m.id !== msg.member.id)
-              .map((m) => m.color);
-            const colorTaken = otherColors.some(
-              (c) => c.toLowerCase() === msg.member.color.toLowerCase()
-            );
-            const resolvedColor = existingMember?.color
-              ? (otherColors.some((c) => c.toLowerCase() === existingMember.color.toLowerCase())
-                  ? pickAvailablePlayerColor(otherColors)
-                  : existingMember.color)
-              : colorTaken
-                ? pickAvailablePlayerColor(otherColors)
-                : msg.member.color;
-            const sanitizedMember: FriendLobbyMember = {
-              ...msg.member,
-              color: resolvedColor,
-              isHost: false,
-              isReady: Boolean(msg.member.isReady),
-            };
-            const next = existingMember
-              ? prev.map((m) =>
-                  m.id === sanitizedMember.id
-                    ? { ...m, name: sanitizedMember.name, color: resolvedColor }
-                    : m
-                )
-              : [...prev, sanitizedMember];
-            saveRoomRoster(roomCode, next);
-            broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
-            return next;
-          });
-          if (meta) {
-            const safeMeta: RoomMeta = {
-              ...meta,
-              password: meta.visibility === 'private' ? '***' : undefined,
-            };
-            broadcastRoomMessage(roomCode, { type: 'ROOM_META', meta: safeMeta });
+          if (
+            !existingMember && meta.visibility === 'private' &&
+            (meta.password ?? '').trim() !== (msg.password ?? '').trim()
+          ) {
+            rejectJoin('Incorrect room password. Please check with the host.');
+            return;
           }
+          if (!existingMember && currentRoster.length >= 6) {
+            rejectJoin('This room is full (6 players).');
+            return;
+          }
+          const otherColors = currentRoster.map((m) => m.color);
+          const next = existingMember ? currentRoster : [...currentRoster, {
+            ...msg.member,
+            color: otherColors.some((c) => c.toLowerCase() === msg.member.color.toLowerCase())
+              ? pickAvailablePlayerColor(otherColors)
+              : msg.member.color,
+            isHost: false,
+            isReady: false,
+            readyAt: undefined,
+            joinedAt: Date.now(),
+          }];
+          saveRoomRoster(roomCode, next);
+          setRoomMembers(next);
+          broadcastRoomMessage(roomCode, {
+            type: 'ROOM_META',
+            meta: { ...meta, playerCount: next.length, password: meta.visibility === 'private' ? '***' : undefined },
+          });
+          broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
           const latestCfg = loadRoomConfig(roomCode);
           if (latestCfg) {
             broadcastRoomMessage(roomCode, { type: 'ROOM_CONFIG', config: latestCfg });
+          }
+        } else if (msg.type === 'MEMBER_LEAVE' && isHost) {
+          const currentRoster = loadRoomRoster(roomCode);
+          const next = currentRoster.filter((m) => m.isHost || m.id !== msg.memberId);
+          if (next.length !== currentRoster.length) {
+            saveRoomRoster(roomCode, next);
+            setRoomMembers(next);
+            broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: next });
           }
         } else if (msg.type === 'READY_TOGGLE' && isHost) {
           setRoomMembers((prev) => {
@@ -571,6 +563,7 @@ export function Play() {
             broadcastRoomMessage(roomCode, { type: 'ROOM_CONFIG', config: latestCfg });
           }
         } else if (msg.type === 'JOIN_REJECTED' && msg.targetId === TAB_CLIENT_ID) {
+          setPendingJoin(null);
           setJoinedRoom(false);
           setRoomError(msg.reason);
           if (/password/i.test(msg.reason)) {
@@ -581,6 +574,7 @@ export function Play() {
           closeRoomChannel(roomCode);
           markRoomHost(roomCode, false);
           setRoomCode('');
+          setPendingJoin(null);
           setRemoteRoomMeta(null);
           setJoinCodeInput('');
           setIsHost(false);
@@ -588,12 +582,16 @@ export function Play() {
           setRoomMembers([]);
           setActiveRoomCode(null);
           setSearchParams({});
-          setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
           setRoomError('This room was deleted by the host.');
         } else if (msg.type === 'START_GAME') {
           if (envelope && trustedHostId && envelope.transportSender !== trustedHostId) return;
           if (trustedHostId && msg.gameState?.hostClientId && msg.gameState.hostClientId !== trustedHostId) return;
-          await saveGameOffline(msg.gameState.id, msg.gameState);
+          if (!msg.gameState.players.some((player) => player.clientId === TAB_CLIENT_ID)) return;
+          if (startingMatchRef.current) return;
+          startingMatchRef.current = true;
+          await saveGameOffline(msg.gameState.id, msg.gameState).catch(() => {
+            setRoomError('Could not save this match locally. Use Rejoin Live Match to reconnect.');
+          });
           saveActiveRoomMatch(roomCode, msg.gameId);
           setActiveRoomMatchId(msg.gameId);
           setActiveRoomCode(roomCode);
@@ -601,7 +599,9 @@ export function Play() {
         } else if (msg.type === 'STATE_SYNC' && msg.gameState?.id) {
           if (trustedHostId && msg.senderTabId !== trustedHostId) return;
           if (envelope && envelope.transportSender !== msg.senderTabId) return;
-          await saveGameOffline(msg.gameState.id, msg.gameState);
+          await saveGameOffline(msg.gameState.id, msg.gameState).catch(() => {
+            setRoomError('Could not save the latest match locally.');
+          });
           saveActiveRoomMatch(roomCode, msg.gameState.id);
           setActiveRoomMatchId(msg.gameState.id);
         }
@@ -609,22 +609,36 @@ export function Play() {
       { isHost, onPeerStatus: setPeerStatus }
     );
 
-    return unsubscribe;
+    return () => {
+      unsubscribe();
+      startingMatchRef.current = false;
+    };
   }, [roomCode, isHost, navigate, setActiveRoomCode]);
 
-  // Request latest room snapshot & re-sync existing TAB_CLIENT_ID when guest connects or refreshes
+  // A broker connection is not a join; only a live roster from the host confirms membership.
   useEffect(() => {
     if (!roomCode || isHost || peerStatus !== 'ready') return;
     broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
-    if (!joinedRoom) return;
-    const cachedMe = loadRoomRoster(roomCode).find((m) => m.id === TAB_CLIENT_ID);
-    if (!cachedMe) return;
-    broadcastRoomMessage(roomCode, {
-      type: 'JOIN_REQUEST',
-      member: { ...cachedMe, isHost: false },
-      password: joinPasswordInput.trim() || undefined,
+  }, [roomCode, isHost, peerStatus]);
+
+  useEffect(() => {
+    if (!pendingJoin || pendingJoin.code !== roomCode) return;
+    const timer = setTimeout(() => {
+      setPendingJoin(null);
+      setRoomError('The room host did not respond. Check the code or ask the host to reopen the room.');
+    }, 12_000);
+    return () => clearTimeout(timer);
+  }, [pendingJoin, roomCode]);
+
+  useEffect(() => {
+    if (!pendingJoin || pendingJoin.code !== roomCode || peerStatus !== 'ready') return;
+    const requestJoin = () => broadcastRoomMessage(roomCode, {
+      type: 'JOIN_REQUEST', member: pendingJoin.member, password: pendingJoin.password,
     });
-  }, [roomCode, isHost, joinedRoom, peerStatus, joinPasswordInput]);
+    requestJoin();
+    const retry = setInterval(requestJoin, 2500);
+    return () => clearInterval(retry);
+  }, [pendingJoin, roomCode, peerStatus]);
 
   // Sync joined room members AND Admin AI bots into the Players list cleanly for everyone
   useEffect(() => {
@@ -696,16 +710,17 @@ export function Play() {
   }, [roomCode, roomMembers, roomConfig, isHost]);
 
   const handleCreateFriendRoom = () => {
+    if (roomCode || queueSessionRef.current) return;
     setRoomError(null);
     if (roomVisibility === 'private' && (!newRoomName.trim() || !newRoomPassword.trim())) {
       setRoomError('Private rooms require both a Room Name and a Password.');
       return;
     }
     const code = generateRoomCode();
-    const hostName = players[0]?.name?.trim() || user?.username || pickFunnyPlayerName();
+    const hostName = (players[0]?.name?.trim() || user?.username || pickFunnyPlayerName()).slice(0, 40);
     const meta: RoomMeta = {
       code,
-      name: newRoomName.trim() || `${hostName}'s Table`,
+      name: (newRoomName.trim() || `${hostName}'s Table`).slice(0, 64),
       visibility: roomVisibility,
       password: roomVisibility === 'private' ? newRoomPassword.trim() : undefined,
       hostName,
@@ -715,7 +730,6 @@ export function Play() {
     };
     saveRoomMeta(meta);
     setRemoteRoomMeta(meta);
-    setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
     setMyRooms(listMyRooms());
 
     const hostMember: FriendLobbyMember = {
@@ -757,19 +771,21 @@ export function Play() {
     setRoomMembers(nextRoster);
     saveRoomRoster(code, nextRoster);
     setSearchParams({ room: code });
-    const safeMeta: RoomMeta = {
-      ...meta,
-      password: meta.visibility === 'private' ? '***' : undefined,
-    };
-    broadcastRoomMessage(code, { type: 'ROOM_META', meta: safeMeta });
-    broadcastRoomMessage(code, { type: 'LOBBY_ROSTER', members: nextRoster });
-    broadcastRoomMessage(code, { type: 'ROOM_CONFIG', config: initialCfg });
   };
 
   const handleJoinFriendRoom = (targetCode?: string) => {
+    if (pendingJoin || queueSessionRef.current) return;
     setRoomError(null);
     const cleanCode = (targetCode ?? joinCodeInput).trim().toUpperCase();
-    if (!cleanCode) return;
+    if (!/^GR-[A-Z0-9]{4,10}$/.test(cleanCode)) {
+      setRoomError('Enter a valid room code (for example, GR-4F8K).');
+      return;
+    }
+    if (cleanCode !== roomCode) {
+      setPeerStatus('connecting');
+      setRemoteRoomMeta(null);
+      setActiveRoomMatchId(null);
+    }
 
     if (isLocalRoomHost(cleanCode)) {
       const existingRoster = loadRoomRoster(cleanCode);
@@ -795,7 +811,6 @@ export function Play() {
         setIsHost(false);
         setJoinedRoom(false);
         setSearchParams({ room: cleanCode });
-        setPasswordModalRoomCode(cleanCode);
         setRoomError('Please enter the room password to join.');
         return;
       }
@@ -823,27 +838,21 @@ export function Play() {
     const chosenColor = pickAvailablePlayerColor(takenColors);
     const myMember: FriendLobbyMember = {
       id: TAB_CLIENT_ID,
-      name: myName,
+      name: myName.slice(0, 40),
       color: chosenColor,
       avatarUrl: getStoredAvatar() || undefined,
       isHost: false,
       isReady: false,
       joinedAt: Date.now(),
     };
-    const nextRoster = existing.some((m) => m.id === myMember.id)
-      ? existing.map((m) => (m.id === myMember.id ? { ...m, name: myMember.name, color: chosenColor } : m))
-      : [...existing, myMember];
-    markRoomHost(cleanCode, false);
     setRoomCode(cleanCode);
     setJoinCodeInput(cleanCode);
     setIsHost(false);
     setMyReady(false);
-    setJoinedRoom(true);
-    setRoomMembers(nextRoster);
-    saveRoomRoster(cleanCode, nextRoster);
+    setJoinedRoom(false);
     setSearchParams({ room: cleanCode });
-    broadcastRoomMessage(cleanCode, {
-      type: 'JOIN_REQUEST',
+    setPendingJoin({
+      code: cleanCode,
       member: myMember,
       password: joinPasswordInput.trim() || undefined,
     });
@@ -864,6 +873,7 @@ export function Play() {
   const handleDeleteFriendRoom = () => {
     if (!roomCode) return;
     deleteRoom(roomCode);
+    setRemoteRoomMeta(null);
     setRoomCode('');
     setJoinCodeInput('');
     setNewRoomName('');
@@ -873,7 +883,6 @@ export function Play() {
     setRoomMembers([]);
     setActiveRoomCode(null);
     setSearchParams({});
-    setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
     setMyRooms(listMyRooms());
     setActiveMatches(listActiveRoomMatches());
     setRoomError(null);
@@ -881,8 +890,15 @@ export function Play() {
 
   const handleLeaveFriendRoom = () => {
     if (roomCode) {
+      if (joinedRoom && !isHost) {
+        broadcastRoomMessage(roomCode, { type: 'MEMBER_LEAVE', memberId: TAB_CLIENT_ID });
+        saveRoomRoster(roomCode, loadRoomRoster(roomCode).filter((m) => m.id !== TAB_CLIENT_ID));
+      }
       closeRoomChannel(roomCode);
     }
+    setPendingJoin(null);
+    setPasswordModalRoomCode(null);
+    setJoinPasswordInput('');
     setRoomCode('');
     setRemoteRoomMeta(null);
     setJoinCodeInput('');
@@ -914,15 +930,17 @@ export function Play() {
   }, []);
 
   const handleQuickOnlineMatch = () => {
+    if (roomCode) return;
     setRoomError(null);
     if (inOnlineQueue) {
       handleLeaveOnlineQueue();
       return;
     }
-    const chosenName =
+    const chosenName = (
       onlineNameInput.trim() ||
       user?.username?.trim() ||
-      pickFunnyPlayerName(queueMembers.map((m) => m.name));
+      pickFunnyPlayerName(queueMembers.map((m) => m.name))
+    ).slice(0, 40);
     setOnlineNameInput(chosenName);
     try {
       localStorage.setItem('greedstreet_player_name', chosenName);
@@ -947,6 +965,7 @@ export function Play() {
         onQueueChange: (members) => setQueueMembers(members),
         onStatus: (status) => setQueueStatus(status),
         onMatchStart: async (payload) => {
+          if (!queueSessionRef.current) return;
           queueSessionRef.current?.leave();
           queueSessionRef.current = null;
           setInOnlineQueue(false);
@@ -961,7 +980,7 @@ export function Play() {
   };
 
   const handleToggleQueueReady = () => {
-    if (!queueSessionRef.current) return;
+    if (!queueSessionRef.current || queueStatus !== 'ready') return;
     const next = !queueReady;
     setQueueReady(next);
     queueSessionRef.current.updateMember({
@@ -974,6 +993,7 @@ export function Play() {
   queueMembersRef.current = queueMembers;
   const queueAllReady =
     inOnlineQueue &&
+    queueStatus === 'ready' &&
     queueMembers.length >= 2 &&
     queueMembers.every((m) => Boolean(m.isReady));
   const latestQueueReadyAt = queueAllReady
@@ -1072,7 +1092,7 @@ export function Play() {
   ]);
 
   const handleToggleReady = () => {
-    if (!roomCode) return;
+    if (!roomCode || peerStatus !== 'ready') return;
     const nextReady = !myReady;
     const readyTs = nextReady ? Date.now() : undefined;
     setMyReady(nextReady);
@@ -1099,9 +1119,13 @@ export function Play() {
   };
 
   const handleStart = async () => {
+    if (startingMatchRef.current || inOnlineQueue ||
+      (roomCode && (!isHost || peerStatus !== 'ready' || activeRoomMatchId))) return;
+    startingMatchRef.current = true;
+    setStartingMatch(true);
+    try {
     let finalPlayers = players;
     if (roomCode && roomMembers.length > 0) {
-      unpublishPublicRoom(roomCode);
       const friendHumans: LocalPlayerConfig[] = roomMembers.map((m) => ({
         name: m.name,
         isAI: false,
@@ -1136,25 +1160,31 @@ export function Play() {
     });
 
     if (roomCode) {
-      saveActiveRoomMatch(roomCode, gameId);
       const createdState = useGameStore.getState().gameState;
-      if (createdState) {
-        broadcastRoomMessage(roomCode, {
+      if (!createdState || !broadcastRoomMessage(roomCode, {
           type: 'START_GAME',
           gameId,
           gameState: createdState,
           senderClientId: TAB_CLIENT_ID,
-        });
-      }
+      })) throw new Error('Room relay unavailable');
+      saveActiveRoomMatch(roomCode, gameId);
+      unpublishPublicRoom(roomCode);
       navigate(`/game/${gameId}?room=${encodeURIComponent(roomCode)}`);
       return;
     }
 
     navigate(`/game/${gameId}`);
+    } catch {
+      setRoomError('Could not start the game. Please try again.');
+      startingMatchRef.current = false;
+      setStartingMatch(false);
+    }
   };
 
   const handleStartRef = useRef<() => Promise<void>>(handleStart);
   handleStartRef.current = handleStart;
+  const startDisabled = inOnlineQueue || startingMatch ||
+    Boolean(roomCode && (peerStatus !== 'ready' || activeRoomMatchId));
 
   const roomAllReady =
     Boolean(roomCode) &&
@@ -1223,10 +1253,10 @@ export function Play() {
             {!roomCode || isHost ? (
               <button
                 type="button"
-                disabled={inOnlineQueue}
+                disabled={startDisabled}
                 onClick={handleStart}
                 className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Lilita_One',sans-serif] text-base tracking-wide border-2 border-slate-950 border-b-4 shadow-xl transition-all ${
-                  inOnlineQueue
+                  startDisabled
                     ? 'opacity-45 cursor-not-allowed grayscale'
                     : 'hover:brightness-105 active:translate-y-0.5'
                 }`}
@@ -1451,7 +1481,7 @@ export function Play() {
                       onClick={handleLeaveFriendRoom}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-slate-200 font-['Fredoka',sans-serif] text-xs font-bold whitespace-nowrap"
                     >
-                      Leave Room
+                      {joinedRoom ? 'Leave Room' : 'Back to Rooms'}
                     </button>
                   )}
                 </div>
@@ -1459,7 +1489,7 @@ export function Play() {
             </div>
 
             {roomError && (
-              <p className="text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-400/40 rounded-xl px-3 py-1.5">
+              <p role="alert" className="text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-400/40 rounded-xl px-3 py-1.5">
                 {roomError}
               </p>
             )}
@@ -1569,6 +1599,7 @@ export function Play() {
                     <input
                       type="password"
                       value={newRoomPassword}
+                      maxLength={128}
                       onChange={(e) => setNewRoomPassword(e.target.value)}
                       placeholder="Room Password (Required)"
                       className="flex-1 min-w-[150px] px-3.5 py-1.5 rounded-full bg-black/35 border border-amber-300/40 text-white text-xs focus:outline-none focus:border-amber-300"
@@ -1676,7 +1707,6 @@ export function Play() {
                               type="button"
                               onClick={() => {
                                 deleteRoom(rm.code);
-                                setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
                                 setMyRooms(listMyRooms());
                               }}
                               title={`Delete ${rm.name}`}
@@ -1720,7 +1750,6 @@ export function Play() {
                               type="button"
                               onClick={() => {
                                 deleteRoom(rm.code);
-                                setPublicRooms(listRooms().filter((r) => r.visibility === 'public'));
                               }}
                               title={`Delete ${rm.name}`}
                               aria-label={`Delete room ${rm.name}`}
@@ -1757,7 +1786,7 @@ export function Play() {
                   </span>
                 </div>
 
-                {!joinedRoom && (
+                {!joinedRoom && !passwordModalRoomCode && (
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <input
                       type="text"
@@ -1770,6 +1799,7 @@ export function Play() {
                       <input
                         type="password"
                         value={joinPasswordInput}
+                        maxLength={128}
                         onChange={(e) => setJoinPasswordInput(e.target.value)}
                         placeholder="Enter Room Password"
                         className="flex-1 min-w-[140px] px-3 py-1.5 rounded-full bg-black/40 border border-amber-300/45 text-white text-xs"
@@ -1777,10 +1807,11 @@ export function Play() {
                     )}
                     <button
                       type="button"
+                      disabled={Boolean(pendingJoin)}
                       onClick={() => handleJoinFriendRoom(roomCode)}
                       className="px-4 py-1.5 rounded-full bg-emerald-500 text-slate-950 font-['Fredoka',sans-serif] text-xs font-bold"
                     >
-                      Join as Friend
+                      {pendingJoin ? 'Waiting for Host...' : 'Join as Friend'}
                     </button>
                   </div>
                 )}
@@ -1819,7 +1850,7 @@ export function Play() {
                     }`}
                   >
                     {peerStatus === 'ready'
-                      ? 'Live Relay Connected'
+                      ? joinedRoom ? 'Room Connected' : 'Relay Ready — Not Joined'
                       : peerStatus === 'error'
                         ? 'Relay Retrying...'
                         : 'Connecting Relay...'}
@@ -2480,10 +2511,10 @@ export function Play() {
         {!roomCode || isHost ? (
           <button
             type="button"
-            disabled={inOnlineQueue}
+            disabled={startDisabled}
             onClick={handleStart}
             className={`flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Lilita_One',sans-serif] text-sm tracking-wide border-2 border-slate-950 border-b-4 shadow-xl ${
-              inOnlineQueue ? 'opacity-45 cursor-not-allowed grayscale' : ''
+              startDisabled ? 'opacity-45 cursor-not-allowed grayscale' : ''
             }`}
           >
             <PlayIcon className="w-4 h-4 fill-current" />

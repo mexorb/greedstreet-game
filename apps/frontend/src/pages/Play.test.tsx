@@ -1,11 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { EventEmitter } from 'node:events';
 
 vi.mock('lucide-react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('lucide-react')>();
   return actual;
 });
+
+vi.mock('mqtt', () => ({
+  default: {
+    connect: () => {
+      const client = Object.assign(new EventEmitter(), {
+        connected: false,
+        subscribe: (topics: string | string[], options: { qos: number }, callback: (
+          error: null, grants: { qos: number }[]
+        ) => void) => callback(null, [topics].flat().map(() => ({ qos: options.qos }))),
+        publish: vi.fn(),
+        end: vi.fn(),
+      });
+      queueMicrotask(() => {
+        client.connected = true;
+        client.emit('connect');
+      });
+      return client;
+    },
+  },
+}));
 
 import { Play } from './Play';
 
@@ -41,7 +62,7 @@ describe('Play Lobby Crash & Join Regression', () => {
     });
   });
 
-  it('renders Play with ?room=GR-TEST99 and joins as a friend without crashing', async () => {
+  it('waits for the host rather than adding the guest to the local roster', async () => {
     render(
       <MemoryRouter initialEntries={['/play?room=GR-TEST99']}>
         <Play />
@@ -53,8 +74,13 @@ describe('Play Lobby Crash & Join Regression', () => {
     fireEvent.click(screen.getByRole('button', { name: /Join as Friend/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Leave Room/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Waiting for Host/i })).toBeDisabled();
     });
+    expect(screen.queryByRole('button', { name: /Leave Room/i })).not.toBeInTheDocument();
+    const { loadRoomRoster } = await import('../services/friendLobby');
+    expect(loadRoomRoster('GR-TEST99')).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /Back to Rooms/i }));
+    expect(screen.getByRole('button', { name: /Create Room/i })).toBeInTheDocument();
   });
 
   it('syncs a joined friend into Players list with Ready button and never crashes when player count changes', async () => {
@@ -73,6 +99,7 @@ describe('Play Lobby Crash & Join Regression', () => {
     });
 
     // Verify Admin badge and unready toggle appear in Players section (no sudden auto-start)
+    await screen.findByText('Room Connected');
     expect(screen.getByText('ADMIN')).toBeInTheDocument();
     const hostReadyBtn = screen.getByRole('button', { name: /READY UP/i });
     fireEvent.click(hostReadyBtn);
@@ -93,7 +120,7 @@ describe('Play Lobby Crash & Join Regression', () => {
     fireEvent.click(screen.getByRole('button', { name: /Join as Friend/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Leave Room/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Waiting for Host/i })).toBeDisabled();
     });
 
     expect(screen.queryByRole('button', { name: /Add AI Bot/i })).not.toBeInTheDocument();
@@ -137,6 +164,7 @@ describe('Play Lobby Crash & Join Regression', () => {
       expect(screen.getByText(/Matchmaking Queue \(1\/6 players\)/i)).toBeInTheDocument();
     });
     expect(screen.queryByText('ADMIN')).not.toBeInTheDocument();
+    await screen.findByText('Queue Live');
 
     fireEvent.click(screen.getByRole('button', { name: /Ready Up/i }));
     expect(screen.getByRole('button', { name: /✓ Ready!/i })).toBeInTheDocument();

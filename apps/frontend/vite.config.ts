@@ -36,6 +36,7 @@ export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
   plugins: [react(), swVersionInjectionPlugin()],
   resolve: {
+    dedupe: ['react', 'react-dom'],
     alias: {
       '@monopoly/shared': path.resolve(__dirname, '../../packages/shared/src'),
       '@monopoly/game-engine': path.resolve(__dirname, '../../packages/game-engine/src'),
@@ -45,6 +46,7 @@ export default defineConfig({
   },
   server: {
     port: 3000,
+    watch: { ignored: ['**/dist-ssr/**'] },
   },
   build: {
     outDir: 'dist',

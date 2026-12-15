@@ -66,6 +66,7 @@ How GREEDSTREET's automated CI/CD pipeline (`.github/workflows/deploy-pages.yml`
 2. **Add the GitHub Actions Workflow (`.github/workflows/deploy-pages.yml`)**:
    - Triggers on `push` to `master` (and `workflow_dispatch`).
    - Sets `VITE_BASE_PATH: /${{ github.event.repository.name }}/` so Vite asset URLs resolve under `/greedstreet-game/`.
+   - Online matchmaking, room discovery and gameplay use the same MQTT-over-WebSocket relay. Set the optional `VITE_MQTT_BROKER_URL` repository variable to a browser-accessible `wss://` endpoint for the entire deployment; otherwise it uses the public EMQX relay. Clients using different brokers cannot see one another. Private rooms are unlisted and the host checks the room password, but a public broker does not enforce room access or authenticate game identities. Do not reuse sensitive passwords here.
    - Copies `apps/frontend/dist/index.html` to `apps/frontend/dist/404.html` so React Router client routes (`/play`, `/game/...`) work on GitHub Pages refresh.
    - Uploads `apps/frontend/dist` with `actions/upload-pages-artifact@v3` and deploys with `actions/deploy-pages@v4`.
 3. **Host on a Personal GitHub Account**:
