@@ -304,6 +304,14 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       await expect.poll(() => snapshot(pageA)).not.toBeNull();
       const initialState = await snapshot(pageA);
       await expect.poll(() => snapshot(pageB)).toEqual(initialState);
+      // Wait until both Game pages are mounted, not just until the lobby has saved the snapshot.
+      for (const page of [pageA, pageB]) {
+        await expect(page.getByRole('button', { name: /^Emotes$/i }).first()).toBeEnabled();
+        await expect.poll(() => page.evaluate(async (modulePath) => {
+          const { useGameStore } = await import(/* @vite-ignore */ modulePath);
+          return useGameStore.getState().roomTransportStatus;
+        }, '/src/store/gameStore.ts')).toBe('connected');
+      }
 
       await pageA.getByRole('button', { name: /^Emotes$/i }).first().click({ timeout: 5000 });
       await pageA.getByRole('button', { name: /Haha \(😂\)/i }).click();
