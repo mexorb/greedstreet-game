@@ -1,4 +1,5 @@
 import type { GameState, Move, MoveActionResult, SpectatorMember } from '@monopoly/shared';
+import { parseAvatarUrl } from './avatar';
 
 /**
  * Security boundary note:
@@ -10,7 +11,6 @@ import type { GameState, Move, MoveActionResult, SpectatorMember } from '@monopo
  */
 
 export const MAX_ROOM_PAYLOAD_BYTES = 1024 * 1024;
-export const MAX_AVATAR_DATA_CHARS = 720_000;
 export const MAX_CHAT_LENGTH = 160;
 export const MAX_EMOTE_LENGTH = 16;
 
@@ -175,17 +175,25 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return Boolean(v && typeof v === 'object' && !Array.isArray(v));
 }
 
+function validAvatarFields(v: Record<string, unknown>): boolean {
+  const version = v.avatarVersion;
+  return (v.avatarUrl == null || parseAvatarUrl(v.avatarUrl) !== null) &&
+    (version === undefined || (typeof version === 'number' && Number.isSafeInteger(version) && version >= 0)) &&
+    (v.avatarCleared === undefined || typeof v.avatarCleared === 'boolean');
+}
+
 function isRoomMember(v: unknown): v is FriendLobbyMember {
   return isPlainObject(v) &&
     isNonEmptyStr(v.id, 128) && isNonEmptyStr(v.name, 40) && isNonEmptyStr(v.color, 32) &&
     typeof v.isHost === 'boolean' && Number.isFinite(v.joinedAt) &&
     (v.isReady === undefined || typeof v.isReady === 'boolean') &&
-    (v.avatarUrl == null || typeof v.avatarUrl === 'string');
+    validAvatarFields(v);
 }
 
 function isValidGameStateShape(v: unknown): v is GameState {
   if (!isPlainObject(v)) return false;
-  return isNonEmptyStr(v.id, 128) && Array.isArray(v.players) && Array.isArray(v.board);
+  return isNonEmptyStr(v.id, 128) && Array.isArray(v.players) && v.players.length <= 6 &&
+    v.players.every((player) => isPlainObject(player) && validAvatarFields(player)) && Array.isArray(v.board);
 }
 
 /**
@@ -258,16 +266,8 @@ function validatePayloadShape(p: unknown): p is RoomSyncMessage {
       return isNonEmptyStr(p.memberId, 128) && typeof p.isReady === 'boolean';
     case 'MEMBER_UPDATE':
       if (!isNonEmptyStr(p.memberId, 128) || !isPlainObject(p.patch)) return false;
-      if (typeof p.patch.avatarUrl === 'string') {
-        if (
-          p.patch.avatarUrl.startsWith('blob:') ||
-          p.patch.avatarUrl.length > MAX_AVATAR_DATA_CHARS
-        ) {
-          return false;
-        }
-      }
       return (p.patch.name === undefined || isNonEmptyStr(p.patch.name, 40)) &&
-        (p.patch.color === undefined || isNonEmptyStr(p.patch.color, 32));
+        (p.patch.color === undefined || isNonEmptyStr(p.patch.color, 32)) && validAvatarFields(p.patch);
     case 'EMOTE':
       return (
         isNonEmptyStr(p.senderId, 128) &&
@@ -316,21 +316,13 @@ function validatePayloadShape(p: unknown): p is RoomSyncMessage {
         isNonEmptyStr(p.senderClientId, 128) &&
         isNonEmptyStr(p.playerId, 128) &&
         (p.name === undefined || (typeof p.name === 'string' && p.name.length <= 40)) &&
-        (p.avatarVersion === undefined || (typeof p.avatarVersion === 'number' && Number.isFinite(p.avatarVersion) && p.avatarVersion >= 0))
+        validAvatarFields(p)
       );
     case 'AVATAR_SYNC':
       return (
         isNonEmptyStr(p.senderClientId, 128) &&
         isNonEmptyStr(p.playerId, 128) &&
-        typeof p.avatarVersion === 'number' &&
-        Number.isFinite(p.avatarVersion) &&
-        p.avatarVersion >= 0 &&
-        (p.avatarCleared === true ||
-          p.avatarUrl === null ||
-          (typeof p.avatarUrl === 'string' &&
-            !p.avatarUrl.startsWith('blob:') &&
-            p.avatarUrl.startsWith('data:image/') &&
-            p.avatarUrl.length <= MAX_AVATAR_DATA_CHARS))
+        p.avatarVersion !== undefined && p.avatarUrl !== undefined && validAvatarFields(p)
       );
     case 'AVATAR_REQUEST':
       return isNonEmptyStr(p.requesterClientId, 128) && isNonEmptyStr(p.playerId, 128);

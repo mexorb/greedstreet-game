@@ -3,7 +3,6 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { GameState } from '@monopoly/shared';
 import { GamePhase } from '@monopoly/shared';
 import {
-  MAX_AVATAR_DATA_CHARS,
   MAX_CHAT_LENGTH,
   MAX_ROOM_PAYLOAD_BYTES,
   SlidingRateLimiter,
@@ -182,7 +181,7 @@ describe('roomProtocol envelope & host action validation', () => {
       )
     ).toBeNull();
 
-    const oversizedAvatar = 'data:image/jpeg;base64,' + 'x'.repeat(MAX_AVATAR_DATA_CHARS);
+    const oversizedAvatar = `https://example.com/${'x'.repeat(2048)}`;
     expect(
       parseAndValidateRoomEnvelope(
         JSON.stringify({

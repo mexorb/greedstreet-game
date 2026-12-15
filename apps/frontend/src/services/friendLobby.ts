@@ -1,6 +1,6 @@
 import mqtt, { type MqttClient } from 'mqtt';
 import type { GameState, Move, MoveActionResult, SpectatorMember } from '@monopoly/shared';
-import { stripLargeAvatarsForSync } from './avatar';
+import { parseAvatarUrl, stripLocalAvatarsForSync } from './avatar';
 import {
   MAX_ROOM_PAYLOAD_BYTES,
   parseAndValidateRoomEnvelope,
@@ -565,7 +565,7 @@ function publishRetainedSnapshot(session: ActiveRoomSession): void {
         lastActivityAt: Date.now(),
       }
     : undefined;
-  const snap: RoomSnapshot = { meta: safeMeta, members: roster, config };
+  const snap: RoomSnapshot = { meta: safeMeta, members: roster.map(wireAvatar), config };
   try {
     client.publish(snapshotTopic(roomCode), JSON.stringify(snap), { retain: true, qos: 1 });
     if (session.advertise && safeMeta?.visibility === 'public') {
@@ -810,14 +810,28 @@ export function deleteRoom(roomCode: string): void {
   setTimeout(() => closeRoomChannel(roomCode), 180);
 }
 
+function wireAvatar<T extends { avatarUrl?: string | null }>(value: T): T {
+  if (value.avatarUrl == null) return value;
+  return { ...value, avatarUrl: parseAvatarUrl(value.avatarUrl) ?? undefined };
+}
+
 export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): boolean {
   let wireMsg: RoomSyncMessage = msg;
-  if (msg.type === 'STATE_SYNC') {
-    wireMsg = { ...msg, gameState: stripLargeAvatarsForSync(msg.gameState) };
-  } else if (msg.type === 'START_GAME') {
-    wireMsg = { ...msg, gameState: stripLargeAvatarsForSync(msg.gameState) };
+  if (msg.type === 'STATE_SYNC' || msg.type === 'START_GAME') {
+    wireMsg = { ...msg, gameState: stripLocalAvatarsForSync(msg.gameState) };
   } else if (msg.type === 'ACTION_ACK' && msg.gameState) {
-    wireMsg = { ...msg, gameState: stripLargeAvatarsForSync(msg.gameState) };
+    wireMsg = { ...msg, gameState: stripLocalAvatarsForSync(msg.gameState) };
+  } else if (msg.type === 'JOIN_REQUEST') {
+    wireMsg = { ...msg, member: wireAvatar(msg.member) };
+  } else if (msg.type === 'MEMBER_UPDATE') {
+    wireMsg = { ...msg, patch: wireAvatar(msg.patch) };
+  } else if (msg.type === 'LOBBY_ROSTER') {
+    wireMsg = { ...msg, members: msg.members.map(wireAvatar) };
+  } else if (msg.type === 'PROFILE_UPDATE') {
+    wireMsg = wireAvatar(msg);
+  } else if (msg.type === 'AVATAR_SYNC' && msg.avatarUrl !== null && !parseAvatarUrl(msg.avatarUrl)) {
+    relayDebug('publish skipped: avatar is not an HTTPS URL', msg.type);
+    return false;
   }
   const session = activeRoomSession;
   if (!session || session.roomCode !== roomCode || session.status !== 'ready' || !session.client?.connected) {
@@ -910,7 +924,7 @@ export function joinOnlineQueue(
       try {
         client.publish(
           `${ONLINE_QUEUE_TOPIC_PREFIX}/${currentMember.id}`,
-          JSON.stringify(currentMember),
+          JSON.stringify(wireAvatar(currentMember)),
           { retain: true, qos: 1 }
         );
       } catch {
@@ -975,7 +989,7 @@ export function joinOnlineQueue(
           if (payload?.gameId === payload?.gameState?.id && /^QM-[A-Z0-9]{4}$/.test(payload.roomCode) &&
             Array.isArray(payload.gameState?.players) && Array.isArray(payload.playerIds) &&
             currentMember.isReady && payload.playerIds.includes(currentMember.id)) {
-            callbacks.onMatchStart(payload);
+            callbacks.onMatchStart({ ...payload, gameState: stripLocalAvatarsForSync(payload.gameState) });
           }
         } catch {
           // ignore
@@ -998,7 +1012,7 @@ export function joinOnlineQueue(
           if (Date.now() - (m.updatedAt ?? m.joinedAt) > ONLINE_QUEUE_TTL_MS) {
             membersMap.delete(m.id);
           } else {
-            membersMap.set(m.id, m);
+            membersMap.set(m.id, wireAvatar(m));
           }
           emitQueue();
         } catch {
@@ -1052,7 +1066,7 @@ export function joinOnlineQueue(
       if (client?.connected && subscribed) {
         try {
           client.publish(ONLINE_QUEUE_START_TOPIC, JSON.stringify({
-            ...payload, gameState: stripLargeAvatarsForSync(payload.gameState),
+            ...payload, gameState: stripLocalAvatarsForSync(payload.gameState),
           }), { qos: 1 });
         } catch {
           // ignore

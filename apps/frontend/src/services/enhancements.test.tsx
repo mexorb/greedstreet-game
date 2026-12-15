@@ -32,23 +32,8 @@ import {
   createAIEmoteTracker,
   evaluateAIEmoteReactions,
 } from './emotes';
-import {
-  compressAvatarFile,
-  detectAvatarMagicBytes,
-  getStoredAvatar,
-} from './avatar';
-import {
-  MAX_AVATAR_DATA_CHARS,
-  parseAndValidateRoomEnvelope,
-} from './roomProtocol';
-
-// Minimal valid 1x1 GIF89a binary bytes
-const TINY_GIF_BYTES = new Uint8Array([
-  0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00,
-  0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00,
-  0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02,
-  0x44, 0x01, 0x00, 0x3b,
-]);
+import { getStoredAvatar, getStoredAvatarVersion } from './avatar';
+import { parseAndValidateRoomEnvelope } from './roomProtocol';
 
 function makePlayer(id: string, name: string, color: string, isAI: boolean, aiDifficulty?: AIDifficulty): Player {
   return {
@@ -313,94 +298,39 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
     expect(s0.board.find((p) => p.id === mumbai.id)?.ownerId).toBeNull();
   });
 
-  it('validates GIF magic bytes, preserves animated GIF data URL without canvas flattening, and enforces room limits', async () => {
-    expect(detectAvatarMagicBytes(TINY_GIF_BYTES)).toBe('gif');
-    expect(detectAvatarMagicBytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe('png');
-    expect(detectAvatarMagicBytes(new Uint8Array([0x4d, 0x5a, 0x90, 0x00]))).toBeNull(); // EXE spoof rejected
+  it('previews HTTPS avatars before applying, leaves settings unchanged on cancel, and versions reset', async () => {
+    const url = 'https://example.com/avatar.gif';
+    const avatarPacket = (avatarUrl: string) => parseAndValidateRoomEnvelope(JSON.stringify({
+      id: 'avatar-update', sender: 'c1',
+      payload: { type: 'AVATAR_SYNC', senderClientId: 'c1', playerId: 'p1', avatarVersion: 2, avatarUrl },
+    }));
+    expect(avatarPacket(url)).not.toBeNull();
+    expect(avatarPacket('data:image/gif;base64,R0lGODlh')).toBeNull();
+    expect(avatarPacket('blob:https://example.com/123')).toBeNull();
 
-    const originalImage = globalThis.Image;
-    class MockImage {
-      naturalWidth = 64;
-      naturalHeight = 64;
-      width = 64;
-      height = 64;
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      set src(_v: string) {
-        setTimeout(() => this.onload?.(), 0);
-      }
-    }
-    Object.defineProperty(globalThis, 'Image', { value: MockImage, configurable: true });
-
-    try {
-      const gifFile = new File([TINY_GIF_BYTES], 'funny.gif', { type: 'image/gif' });
-      const dataUrl = await compressAvatarFile(gifFile);
-      expect(dataUrl.startsWith('data:image/gif;base64,')).toBe(true);
-      expect(dataUrl.startsWith('blob:')).toBe(false);
-
-      // Spoofed executable disguised as .gif fails cleanly
-      const fakeGif = new File([new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x01, 0x02])], 'malware.gif', {
-        type: 'image/gif',
-      });
-      await expect(compressAvatarFile(fakeGif)).rejects.toThrow(/Unsupported or corrupt image file/i);
-
-      // Reject > 5MB file
-      const hugeBuf = new Uint8Array(5 * 1024 * 1024 + 10);
-      hugeBuf.set(TINY_GIF_BYTES, 0);
-      const hugeFile = new File([hugeBuf], 'huge.gif', { type: 'image/gif' });
-      await expect(compressAvatarFile(hugeFile)).rejects.toThrow(/5 MB/i);
-
-      // Room protocol accepts animated GIF within budget and rejects blob: URLs
-      const okEnv = parseAndValidateRoomEnvelope(
-        JSON.stringify({
-          id: 'gif-sync-1',
-          sender: 'c1',
-          payload: {
-            type: 'AVATAR_SYNC',
-            senderClientId: 'c1',
-            playerId: 'p1',
-            avatarVersion: 2,
-            avatarUrl: dataUrl,
-          },
-        })
-      );
-      expect(okEnv).not.toBeNull();
-
-      const blobEnv = parseAndValidateRoomEnvelope(
-        JSON.stringify({
-          id: 'gif-blob-bad',
-          sender: 'c1',
-          payload: {
-            type: 'AVATAR_SYNC',
-            senderClientId: 'c1',
-            playerId: 'p1',
-            avatarVersion: 3,
-            avatarUrl: 'blob:https://example.com/123',
-          },
-        })
-      );
-      expect(blobEnv).toBeNull();
-      expect(MAX_AVATAR_DATA_CHARS).toBeGreaterThanOrEqual(700_000);
-
-      // Settings upload preview -> confirm flow preserves data:image/gif
-      render(
-        <MemoryRouter>
-          <Settings />
-        </MemoryRouter>
-      );
-      const input = document.querySelector('input[type="file"]') as HTMLInputElement;
-      expect(input).not.toBeNull();
-      fireEvent.change(input, { target: { files: [gifFile] } });
-
-      await waitFor(() => {
-        expect(screen.getByRole('button', { name: /Confirm Avatar/i })).toBeInTheDocument();
-      });
-      expect(getStoredAvatar()).toBeNull(); // not saved until confirmed
-
-      fireEvent.click(screen.getByRole('button', { name: /Confirm Avatar/i }));
-      expect(getStoredAvatar()?.startsWith('data:image/gif;base64,')).toBe(true);
-    } finally {
-      Object.defineProperty(globalThis, 'Image', { value: originalImage, configurable: true });
-    }
+    render(<MemoryRouter><Settings /></MemoryRouter>);
+    const input = screen.getByLabelText('Avatar image URL');
+    const apply = screen.getByRole('button', { name: 'Apply Avatar' });
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    fireEvent.change(input, { target: { value: 'http://example.com/avatar.gif' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('valid HTTPS');
+    expect(apply).toBeDisabled();
+    fireEvent.change(input, { target: { value: url } });
+    fireEvent.error(screen.getByAltText('Avatar preview'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Image unavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(getStoredAvatar()).toBeNull();
+    fireEvent.change(input, { target: { value: url } });
+    const image = screen.getByAltText('Avatar preview');
+    Object.defineProperty(image, 'naturalWidth', { value: 64 });
+    Object.defineProperty(image, 'decode', { value: vi.fn().mockResolvedValue(undefined) });
+    fireEvent.load(image);
+    await waitFor(() => expect(apply).toBeEnabled());
+    fireEvent.click(apply);
+    expect(getStoredAvatar()).toBe(url);
+    const version = getStoredAvatarVersion();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
+    expect(getStoredAvatar()).toBeNull();
+    expect(getStoredAvatarVersion()).toBe(version + 1);
   });
 });

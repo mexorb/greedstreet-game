@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bot, User, Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Palette, Check, Users, Copy, Link2, Lock, Unlock, Camera, ChevronDown } from 'lucide-react';
+import { Bot, User, Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Palette, Check, Users, Copy, Link2, Lock, Unlock, ChevronDown } from 'lucide-react';
 import { Input } from '@monopoly/ui-components';
 import { AIDifficulty, DEFAULT_RULES_CONFIG, WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { RulebookModal } from '../components/RulebookModal';
 import { useAuth } from '../hooks/useAuth';
 import { pickFunnyPlayerName, pickRandomAIName, pickRandomAINames } from '../services/localAI';
-import { compressAvatarFile, getStoredAvatar, saveStoredAvatar } from '../services/avatar';
+import { getStoredAvatar, getStoredAvatarVersion } from '../services/avatar';
+import { AvatarEditor } from '../components/AvatarEditor';
+import { ProfileAvatar } from '../components/ProfileAvatar';
 import {
   TAB_CLIENT_ID,
   generateRoomCode,
@@ -119,8 +121,6 @@ export function Play() {
   );
   const [isEditionAccordionOpen, setIsEditionAccordionOpen] = useState<boolean>(false);
   const [editionGroupsOpen, setEditionGroupsOpen] = useState({ country: true, city: false, classic: false });
-  const [pendingLobbyAvatar, setPendingLobbyAvatar] = useState<{ index: number; dataUrl: string } | null>(null);
-  const [lobbyAvatarError, setLobbyAvatarError] = useState<string | null>(null);
   const [openColorPickerIdx, setOpenColorPickerIdx] = useState<number | null>(null);
   const selfLocalDraftRef = useRef<{ name?: string; color?: string; avatarUrl?: string; dirtyAt: number }>({
     dirtyAt: 0,
@@ -137,7 +137,7 @@ export function Play() {
     const humanName = user?.username || storedName || pickFunnyPlayerName();
     const [ai1, ai2, ai3] = pickRandomAINames(3, [humanName]);
     return [
-      { name: humanName, isAI: false, color: '#10B981', avatarUrl: getStoredAvatar() || undefined },
+      { name: humanName, isAI: false, color: '#10B981', avatarUrl: getStoredAvatar(), avatarVersion: getStoredAvatarVersion() },
       {
         name: ai1,
         isAI: true,
@@ -535,11 +535,12 @@ export function Play() {
             const clearAvatar = Boolean(safePatch.avatarCleared || safePatch.avatarUrl === null || safePatch.avatarUrl === '');
             const next = prev.map((m) =>
               m.id === msg.memberId
-                ? {
-                    ...m,
-                    ...safePatch,
-                    avatarUrl: clearAvatar ? undefined : safePatch.avatarUrl ?? m.avatarUrl,
-                  }
+                ? (() => {
+                    if ((safePatch.avatarVersion ?? 0) <= (m.avatarVersion ?? 0)) {
+                      return { ...m, name: safePatch.name ?? m.name, color: safePatch.color ?? m.color };
+                    }
+                    return { ...m, ...safePatch, avatarUrl: clearAvatar ? undefined : safePatch.avatarUrl ?? m.avatarUrl };
+                  })()
                 : m
             );
             saveRoomRoster(roomCode, next);
@@ -674,6 +675,8 @@ export function Play() {
         color: adminColor,
         clientId: adminMember.id,
         avatarUrl: adminMember.avatarUrl,
+        avatarVersion: adminMember.avatarVersion,
+        avatarCleared: adminMember.avatarCleared,
       };
       const friendSlots: LocalPlayerConfig[] = guestMembers.map((m) => {
         const useDraft = m.id === TAB_CLIENT_ID && keepSelfDraft;
@@ -682,7 +685,9 @@ export function Play() {
           isAI: false,
           color: useDraft && draft.color !== undefined ? draft.color : m.color,
           clientId: m.id,
-          avatarUrl: useDraft && draft.avatarUrl !== undefined ? draft.avatarUrl : m.avatarUrl,
+          avatarUrl: useDraft && draft.avatarUrl !== undefined ? draft.avatarUrl || null : m.avatarUrl,
+          avatarVersion: m.avatarVersion,
+          avatarCleared: m.avatarCleared,
         };
       });
       const usedByHumans: string[] = [adminSlot.color!, ...friendSlots.map((f) => f.color!)];
@@ -738,6 +743,7 @@ export function Play() {
       name: hostName,
       color: players[0]?.color || '#10B981',
       avatarUrl: players[0]?.avatarUrl || getStoredAvatar() || undefined,
+      avatarVersion: getStoredAvatarVersion(),
       isHost: true,
       isReady: false,
       joinedAt: Date.now(),
@@ -842,6 +848,7 @@ export function Play() {
       name: myName.slice(0, 40),
       color: chosenColor,
       avatarUrl: getStoredAvatar() || undefined,
+      avatarVersion: getStoredAvatarVersion(),
       isHost: false,
       isReady: false,
       joinedAt: Date.now(),
@@ -1133,6 +1140,8 @@ export function Play() {
         color: m.color,
         clientId: m.id,
         avatarUrl: m.avatarUrl || undefined,
+        avatarVersion: m.avatarVersion,
+        avatarCleared: m.avatarCleared,
       }));
       const aiFillers = players.filter((p) => p.isAI);
       finalPlayers = [...friendHumans, ...aiFillers].slice(0, 6);
@@ -1391,14 +1400,10 @@ export function Play() {
                         key={qm.id}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-xs font-bold text-white"
                       >
-                        {qm.avatarUrl ? (
-                          <img src={qm.avatarUrl} alt={qm.name} className="w-4 h-4 rounded-full object-cover" />
-                        ) : (
-                          <span
+                        <ProfileAvatar url={qm.avatarUrl} size={16} fallback={<span
                             className="w-2.5 h-2.5 rounded-full border border-white"
                             style={{ backgroundColor: qm.color }}
-                          />
-                        )}
+                          />} />
                         {qm.name}
                         <span
                           className={`px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase ${
@@ -1622,11 +1627,6 @@ export function Play() {
 
             {!roomCode && !showCreateRoom ? (
               <div className="space-y-2">
-              {lobbyAvatarError && (
-                <p className="text-[11px] font-bold text-rose-300 bg-rose-500/15 border border-rose-400/40 rounded-xl px-2.5 py-1.5">
-                  {lobbyAvatarError}
-                </p>
-              )}
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
@@ -2196,11 +2196,6 @@ export function Play() {
             </div>
 
             <div className="space-y-2">
-              {lobbyAvatarError && (
-                <p className="text-[11px] font-bold text-rose-300 bg-rose-500/15 border border-rose-400/40 rounded-xl px-2.5 py-1.5">
-                  {lobbyAvatarError}
-                </p>
-              )}
               {players.map((player, index) => {
                 const activeHex =
                   player.color || DEFAULT_PLAYER_COLORS[index % DEFAULT_PLAYER_COLORS.length];
@@ -2218,19 +2213,7 @@ export function Play() {
                     className="w-9 h-9 rounded-full border-2 border-white shadow-[0_0_0_2px_#0f172a] flex-shrink-0 flex items-center justify-center hover:scale-110 transition-transform overflow-hidden"
                     style={{ backgroundColor: activeHex }}
                   >
-                    {(() => {
-                      const shownUrl =
-                        pendingLobbyAvatar?.index === index ? pendingLobbyAvatar.dataUrl : player.avatarUrl;
-                      return shownUrl ? (
-                        <img
-                          src={shownUrl}
-                          alt={player.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <Palette className="w-3.5 h-3.5 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.85)]" />
-                      );
-                    })()}
+                    <ProfileAvatar url={player.avatarUrl} size={32} fallback={<Palette className="w-3.5 h-3.5 text-white" />} />
                   </button>
 
                   {isPickerOpen && (
@@ -2314,77 +2297,14 @@ export function Play() {
                           placeholder={`Player ${index + 1}`}
                         />
                         {isSelfRow && (
-                          <>
-                            <label
-                              title="Upload custom profile image (PNG, JPG, WebP, GIF)"
-                              className="cursor-pointer w-7 h-7 rounded-full bg-white/10 hover:bg-white/25 border border-white/25 flex items-center justify-center flex-shrink-0"
-                            >
-                              <Camera className="w-3.5 h-3.5 text-amber-300" />
-                              <input
-                                type="file"
-                                accept="image/gif,image/png,image/jpeg,image/webp,.gif,.png,.jpg,.jpeg,.webp"
-                                className="hidden"
-                                onChange={async (e) => {
-                                  const file = e.target.files?.[0];
-                                  e.target.value = '';
-                                  if (!file) return;
-                                  try {
-                                    const dataUrl = await compressAvatarFile(file);
-                                    setLobbyAvatarError(null);
-                                    setPendingLobbyAvatar({ index, dataUrl });
-                                  } catch (err) {
-                                    setLobbyAvatarError(
-                                      err instanceof Error ? err.message : 'Invalid image file.'
-                                    );
-                                  }
-                                }}
-                              />
-                            </label>
-                            {pendingLobbyAvatar?.index === index && (
-                              <div className="flex items-center gap-1 flex-shrink-0">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const nextVer = saveStoredAvatar(pendingLobbyAvatar.dataUrl);
-                                    updatePlayer(index, {
-                                      avatarUrl: pendingLobbyAvatar.dataUrl,
-                                      avatarVersion: nextVer,
-                                      avatarCleared: false,
-                                    });
-                                    setPendingLobbyAvatar(null);
-                                  }}
-                                  className="px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black"
-                                >
-                                  Confirm
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setPendingLobbyAvatar(null)}
-                                  className="px-2 py-0.5 rounded-full bg-white/15 text-slate-200 text-[10px] font-bold"
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            )}
-                            {player.avatarUrl && pendingLobbyAvatar?.index !== index && (
-                              <button
-                                type="button"
-                                title="Remove profile image"
-                                aria-label="Remove profile image"
-                                onClick={() => {
-                                  const nextVer = saveStoredAvatar(null);
-                                  updatePlayer(index, {
-                                    avatarUrl: undefined,
-                                    avatarVersion: nextVer,
-                                    avatarCleared: true,
-                                  });
-                                }}
-                                className="w-7 h-7 rounded-full bg-rose-500/20 hover:bg-rose-500/40 border border-rose-400/50 text-rose-200 text-[10px] font-black flex items-center justify-center flex-shrink-0"
-                              >
-                                ✕
-                              </button>
-                            )}
-                          </>
+                          <details className="w-full">
+                            <summary className="mb-1 cursor-pointer text-xs font-bold text-amber-200">Edit avatar</summary>
+                            <AvatarEditor value={player.avatarUrl} onChange={(url, version) => updatePlayer(index, {
+                              avatarUrl: url ?? undefined,
+                              avatarVersion: version,
+                              avatarCleared: !url,
+                            })} />
+                          </details>
                         )}
                         {roomCode && !player.isAI && memberInfo?.isHost && (
                           <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wide flex-shrink-0">

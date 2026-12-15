@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, Inbox, Send } from 'lucide-react';
 import { Button, Input, Modal } from '@monopoly/ui-components';
+import { ProfileAvatar } from '../ProfileAvatar';
 import {
   formatMoney,
   PropertyGroup,
@@ -243,35 +244,9 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-white/10 border border-white/15">
                     <span className="text-sm font-bold text-white flex items-center gap-2">
-                      {fromPlayer && (
-                        fromPlayer.avatarUrl ? (
-                          <img
-                            src={fromPlayer.avatarUrl}
-                            alt={fromPlayer.name}
-                            className="w-5 h-5 rounded-full object-cover border border-white shrink-0"
-                          />
-                        ) : (
-                          <span
-                            className="w-3 h-3 rounded-full border border-white shrink-0"
-                            style={{ backgroundColor: fromPlayer.color }}
-                          />
-                        )
-                      )}
+                      {fromPlayer && <ProfileAvatar url={fromPlayer.avatarUrl} size={20} isAI={fromPlayer.isAI} />}
                       {fromPlayer?.name} →{' '}
-                      {toPlayer && (
-                        toPlayer.avatarUrl ? (
-                          <img
-                            src={toPlayer.avatarUrl}
-                            alt={toPlayer.name}
-                            className="w-5 h-5 rounded-full object-cover border border-white shrink-0"
-                          />
-                        ) : (
-                          <span
-                            className="w-3 h-3 rounded-full border border-white shrink-0"
-                            style={{ backgroundColor: toPlayer.color }}
-                          />
-                        )
-                      )}
+                      {toPlayer && <ProfileAvatar url={toPlayer.avatarUrl} size={20} isAI={toPlayer.isAI} />}
                       {toPlayer?.name}
                     </span>
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-400/20 border border-amber-300/40 text-amber-200">
@@ -480,18 +455,7 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                             : 'bg-white/10 text-white border-white/25 hover:bg-white/20'
                         }`}
                       >
-                        {op.avatarUrl ? (
-                          <img
-                            src={op.avatarUrl}
-                            alt={op.name}
-                            className="w-4 h-4 rounded-full object-cover border border-white/70 shrink-0"
-                          />
-                        ) : (
-                          <span
-                            className="w-2.5 h-2.5 rounded-full border border-white/70 shrink-0"
-                            style={{ backgroundColor: op.color }}
-                          />
-                        )}
+                        <ProfileAvatar url={op.avatarUrl} size={16} isAI={op.isAI} />
                         {op.name} ({formatMoney(op.money)})
                       </button>
                     ))}

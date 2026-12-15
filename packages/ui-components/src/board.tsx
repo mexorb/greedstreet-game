@@ -918,6 +918,8 @@ export const Board: React.FC<BoardProps> = React.memo(({
                     <img
                       src={player.avatarUrl}
                       alt={player.name}
+                      referrerPolicy="no-referrer"
+                      decoding="async"
                       onError={() =>
                         setFailedAvatars((prev) => ({
                           ...prev,

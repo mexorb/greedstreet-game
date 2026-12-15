@@ -78,6 +78,8 @@ export interface LocalPlayerConfig {
   color?: string;
   clientId?: string;
   avatarUrl?: string | null;
+  avatarVersion?: number;
+  avatarCleared?: boolean;
 }
 
 interface GameStore {
@@ -357,7 +359,8 @@ function buildPlayers(
     aiDifficulty: cfg.aiDifficulty,
     clientId: cfg.clientId,
     avatarUrl: cfg.avatarUrl,
-    avatarVersion: cfg.avatarUrl ? 1 : 0,
+    avatarVersion: cfg.avatarVersion ?? (cfg.avatarUrl ? 1 : 0),
+    avatarCleared: cfg.avatarCleared,
     isBankrupt: false,
     isConnected: true,
     playerIndex: index,
@@ -948,12 +951,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
 
       const currentVer = target.avatarVersion ?? 0;
-      const hasAvatarMutation =
-        patch.avatarCleared === true || patch.avatarUrl !== undefined;
-      if (fromRemote && hasAvatarMutation && typeof patch.avatarVersion === 'number' && patch.avatarVersion <= currentVer) {
-        // Reject stale or duplicate avatar update; allow name-only change if present
-        if (typeof patch.name !== 'string' || !patch.name.trim()) return;
-      }
+      const staleAvatar = fromRemote && typeof patch.avatarVersion === 'number' && patch.avatarVersion <= currentVer;
+      const hasAvatarMutation = !staleAvatar && (patch.avatarCleared === true || patch.avatarUrl !== undefined);
+      if (!hasAvatarMutation && !patch.name?.trim()) return;
 
       const isCleared = Boolean(
         patch.avatarCleared || patch.avatarUrl === null || patch.avatarUrl === ''
@@ -968,8 +968,6 @@ export const useGameStore = create<GameStore>((set, get) => {
             : currentVer + 1;
         nextAvatarUrl = isCleared ? null : patch.avatarUrl || null;
         cachePlayerAvatar(playerId, nextVersion, nextAvatarUrl);
-      } else if (typeof patch.avatarVersion === 'number' && patch.avatarVersion > currentVer) {
-        nextVersion = patch.avatarVersion;
       }
 
       const cleanName =
@@ -993,14 +991,14 @@ export const useGameStore = create<GameStore>((set, get) => {
       };
       syncFromEngine(new GameEngine(nextState), false);
       if (!fromRemote && activeRoomCode) {
-        broadcastRoomMessage(activeRoomCode, {
-          type: 'PROFILE_UPDATE',
-          senderClientId: TAB_CLIENT_ID,
-          playerId,
-          name: patch.name,
-          avatarVersion: nextVersion,
-          ...(isCleared ? { avatarCleared: true, avatarUrl: null } : {}),
-        });
+        if (patch.name?.trim()) {
+          broadcastRoomMessage(activeRoomCode, {
+            type: 'PROFILE_UPDATE',
+            senderClientId: TAB_CLIENT_ID,
+            playerId,
+            name: cleanName,
+          });
+        }
         if (hasAvatarMutation) {
           broadcastRoomMessage(activeRoomCode, {
             type: 'AVATAR_SYNC',

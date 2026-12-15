@@ -1,9 +1,18 @@
-import { MAX_AVATAR_DATA_CHARS } from './roomProtocol';
+export const MAX_AVATAR_URL_LENGTH = 2048;
 
-export const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
-export const MAX_AVATAR_DIMENSION_PX = 2048;
-
-export type AvatarImageKind = 'gif' | 'png' | 'jpeg' | 'webp';
+export function parseAvatarUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > MAX_AVATAR_URL_LENGTH) return null;
+  const trimmed = value.trim();
+  if (!/^https:\/\//i.test(trimmed) || /[\s\\]/.test(trimmed)) return null;
+  if (Array.from(trimmed).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return null;
+  try {
+    const url = new URL(trimmed);
+    if (url.username || url.password || url.protocol !== 'https:' || url.href.length > MAX_AVATAR_URL_LENGTH) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
 
 const AVATAR_STORAGE_KEY = 'greedstreet_avatar';
 const AVATAR_VERSION_KEY = 'greedstreet_avatar_version';
@@ -49,13 +58,6 @@ function ensureCacheHydrated(): void {
 function persistAvatarCache(): void {
   if (typeof window === 'undefined') return;
   try {
-    const entries = Array.from(memoryAvatarCache.entries()).slice(-MAX_CACHED_AVATARS);
-    const obj: Record<string, string> = {};
-    for (const [k, v] of entries) {
-      obj[k] = v;
-    }
-    window.localStorage.setItem(AVATAR_CACHE_STORAGE_KEY, JSON.stringify(obj));
-
     const clearedObj: Record<string, number> = {};
     for (const [pid, ver] of memoryClearedVersions.entries()) {
       clearedObj[pid] = ver;
@@ -86,19 +88,14 @@ export function getStoredAvatarVersion(): number {
   }
 }
 
-export function saveStoredAvatar(dataUrl: string | null): number {
+export function saveStoredAvatar(url: string | null): number {
+  const validUrl = parseAvatarUrl(url);
+  if (url !== null && !validUrl) throw new Error('Invalid HTTPS avatar URL.');
   const nextVersion = getStoredAvatarVersion() + 1;
   if (typeof window === 'undefined') return nextVersion;
-  try {
-    window.localStorage.setItem(AVATAR_VERSION_KEY, String(nextVersion));
-    if (dataUrl) {
-      window.localStorage.setItem(AVATAR_STORAGE_KEY, dataUrl);
-    } else {
-      window.localStorage.removeItem(AVATAR_STORAGE_KEY);
-    }
-  } catch {
-    // ignore quota errors
-  }
+  window.localStorage.setItem(AVATAR_VERSION_KEY, String(nextVersion));
+  if (validUrl) window.localStorage.setItem(AVATAR_STORAGE_KEY, validUrl);
+  else window.localStorage.removeItem(AVATAR_STORAGE_KEY);
   return nextVersion;
 }
 
@@ -123,6 +120,10 @@ export function cachePlayerAvatar(
   if (avatarUrl && avatarUrl.trim()) {
     memoryClearedVersions.delete(playerId);
     memoryAvatarCache.set(cacheKey, avatarUrl);
+    if (memoryAvatarCache.size > MAX_CACHED_AVATARS) {
+      const oldest = memoryAvatarCache.keys().next().value;
+      if (oldest) memoryAvatarCache.delete(oldest);
+    }
   } else {
     memoryAvatarCache.delete(cacheKey);
     if (avatarVersion > 0 && avatarVersion >= clearedVer) {
@@ -157,20 +158,15 @@ export function getCachedPlayerAvatar(
   return undefined;
 }
 
-export function stripLargeAvatarsForSync<
+export function stripLocalAvatarsForSync<
   T extends { players: Array<{ id: string; avatarUrl?: string | null; avatarVersion?: number }> }
 >(state: T): T {
   let changed = false;
   const players = state.players.map((p) => {
-    const ver = p.avatarVersion ?? (p.avatarUrl ? 1 : 0);
-    if (p.avatarUrl && p.avatarUrl.startsWith('data:') && p.avatarUrl.length > 256) {
-      cachePlayerAvatar(p.id, ver, p.avatarUrl);
+    if (p.avatarUrl != null && !parseAvatarUrl(p.avatarUrl)) {
+      if (p.avatarUrl.startsWith('data:image/')) cachePlayerAvatar(p.id, p.avatarVersion ?? 1, p.avatarUrl);
       changed = true;
-      return {
-        ...p,
-        avatarVersion: ver,
-        avatarUrl: undefined,
-      };
+      return { ...p, avatarUrl: undefined };
     }
     return p;
   });
@@ -197,6 +193,10 @@ export function hydrateAvatarsFromCache<
 ): T {
   const players = state.players.map((p) => {
     const version = p.avatarVersion ?? 0;
+    const existing = existingPlayers?.find((ep) => ep.id === p.id);
+    if (existing && (existing.avatarVersion ?? 0) > version) {
+      return { ...p, avatarUrl: existing.avatarUrl, avatarVersion: existing.avatarVersion, avatarCleared: existing.avatarCleared };
+    }
     if (p.avatarCleared) {
       if (version > 0) {
         cachePlayerAvatar(p.id, version, null);
@@ -218,10 +218,7 @@ export function hydrateAvatarsFromCache<
       if (cached) {
         return { ...p, avatarUrl: cached, avatarCleared: false };
       }
-      const existing = existingPlayers?.find(
-        (ep) => ep.id === p.id && !ep.avatarCleared && (ep.avatarVersion ?? 1) === version
-      );
-      if (existing?.avatarUrl) {
+      if (existing?.avatarUrl && !existing.avatarCleared && (existing.avatarVersion ?? 1) === version) {
         cachePlayerAvatar(p.id, version, existing.avatarUrl);
         return { ...p, avatarUrl: existing.avatarUrl, avatarCleared: false };
       }
@@ -229,162 +226,4 @@ export function hydrateAvatarsFromCache<
     return p;
   });
   return { ...state, players };
-}
-
-export function detectAvatarMagicBytes(bytes: Uint8Array): AvatarImageKind | null {
-  if (bytes.length >= 6) {
-    const header = String.fromCharCode(
-      bytes[0],
-      bytes[1],
-      bytes[2],
-      bytes[3],
-      bytes[4],
-      bytes[5]
-    );
-    if (header === 'GIF87a' || header === 'GIF89a') {
-      return 'gif';
-    }
-  }
-  if (
-    bytes.length >= 8 &&
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47 &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  ) {
-    return 'png';
-  }
-  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return 'jpeg';
-  }
-  if (
-    bytes.length >= 12 &&
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return 'webp';
-  }
-  return null;
-}
-
-function readBlobAsArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
-  if (typeof blob.arrayBuffer === 'function') {
-    return blob.arrayBuffer();
-  }
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read file bytes.'));
-    reader.onload = () => resolve(reader.result as ArrayBuffer);
-    reader.readAsArrayBuffer(blob);
-  });
-}
-
-function readFileAsDataUrl(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read image file.'));
-    reader.onload = () => {
-      const res = String(reader.result ?? '');
-      if (!res || res.startsWith('blob:')) {
-        reject(new Error('Unsupported image data format.'));
-        return;
-      }
-      resolve(res);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function loadImageDimensions(dataUrl: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onerror = () => reject(new Error('Invalid or corrupt image file.'));
-    img.onload = () => {
-      const w = img.naturalWidth || img.width;
-      const h = img.naturalHeight || img.height;
-      if (!w || !h || w > MAX_AVATAR_DIMENSION_PX || h > MAX_AVATAR_DIMENSION_PX) {
-        reject(
-          new Error(`Image dimensions must be between 1x1 and ${MAX_AVATAR_DIMENSION_PX}x${MAX_AVATAR_DIMENSION_PX}px.`)
-        );
-        return;
-      }
-      resolve(img);
-    };
-    img.src = dataUrl;
-  });
-}
-
-/**
- * Validates file type via MIME/extension + magic bytes, preserves animated GIFs
- * without canvas flattening, downscales static images cleanly, and enforces P2P size limits.
- */
-export async function compressAvatarFile(file: File): Promise<string> {
-  if (!file || file.size <= 0) {
-    throw new Error('Selected file is empty.');
-  }
-  if (file.size > MAX_AVATAR_FILE_BYTES) {
-    throw new Error('Image exceeds 5 MB maximum upload size.');
-  }
-
-  const headSlice = file.slice(0, 16);
-  const headBytes = new Uint8Array(await readBlobAsArrayBuffer(headSlice));
-  const detectedKind = detectAvatarMagicBytes(headBytes);
-  if (!detectedKind) {
-    throw new Error('Unsupported or corrupt image file. Use GIF, PNG, JPG, or WebP.');
-  }
-
-  const mime = (file.type || '').toLowerCase();
-  const ext = (file.name.split('.').pop() || '').toLowerCase();
-  const allowedExts = new Set(['gif', 'png', 'jpg', 'jpeg', 'webp']);
-  if (ext && !allowedExts.has(ext) && !mime.startsWith('image/')) {
-    throw new Error('Unsupported file extension.');
-  }
-
-  const rawDataUrl = await readFileAsDataUrl(file);
-
-  // Validate image decodes cleanly in browser environments
-  const img = await loadImageDimensions(rawDataUrl);
-
-  // CRITICAL: Preserve animated GIF frames directly without canvas flattening!
-  if (detectedKind === 'gif') {
-    const normalizedGifUrl = rawDataUrl.startsWith('data:image/gif')
-      ? rawDataUrl
-      : rawDataUrl.replace(/^data:[^;]+;/, 'data:image/gif;');
-    if (normalizedGifUrl.length > MAX_AVATAR_DATA_CHARS) {
-      throw new Error(
-        'Animated GIF is too large for multiplayer sync (~500 KB max). Please choose a smaller GIF.'
-      );
-    }
-    return normalizedGifUrl;
-  }
-
-  const size = 96;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('Canvas unavailable');
-  }
-  const srcW = img.naturalWidth || img.width;
-  const srcH = img.naturalHeight || img.height;
-  const minSide = Math.min(srcW, srcH);
-  const sx = (srcW - minSide) / 2;
-  const sy = (srcH - minSide) / 2;
-  ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
-  const encoded = canvas.toDataURL('image/jpeg', 0.8);
-  if (encoded.length > MAX_AVATAR_DATA_CHARS) {
-    throw new Error('Compressed image exceeds sync limit.');
-  }
-  return encoded;
 }

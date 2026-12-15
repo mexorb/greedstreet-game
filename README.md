@@ -38,10 +38,11 @@ pnpm.cmd --filter @monopoly/frontend build
 | Category | Features |
 | --- | --- |
 | **Gameplay & Rules** | Full Parker Brothers / Hasbro official rulebook engine (`@monopoly/game-engine`): Jail & Go To Jail, 3-doubles rule, Flat `$200` or Classic `10%` net-worth Income Tax, 2× Railroad / 10× Utility Chance cards, even building, unmortgaged set guards |
-| **7 World Editions** | Classic GREEDSTREET, Indian Edition (Vyapar India), London, Tokyo, New York, Dubai, and Paris |
+| **12 World Editions** | Six Country Editions (India, USA, UK, Japan, UAE, France), five City Editions (London, Tokyo, New York, Dubai, Paris), and Classic |
 | **Dynamic AI Players** | Unpredictable live Auction bidding (Human vs AI & AI vs AI), dynamic Trade negotiation & occasional Counter-Offers, autonomous mortgaging/selling/bankruptcy recovery, auto rent collection, and realistic human-like mistakes |
 | **Board & Audio Polish** | Spring-gliding pawn movement, 12-color interactive player pawn catalog, crisp white-halo 2.5D houses & bouncy hotels, classic GreedStreet corner/property icons (animated cartoon prisoner behind Jail bars, Go To Jail whistle officer, Free Parking coupe, Luxury Tax diamond ring, steam trains), stacked Community Chest & Chance decks, spinning shiny 3D dice, center-board `CHECK` button to reopen missed property popups, 16s `COLLECT RENT` popup (persists across turns & turns grey before closing), and soft low-fatigue WebAudio dice/gavel/note/card/tax SFX |
-| **Rooms, Auth & Persistence** | Global PeerJS WebRTC + BroadcastChannel Public/Private friend lobbies with shareable invite links & **Delete Room**, Google Single Sign-On (SSO) + Guest login, IndexedDB game saves (`storage.ts`), and `localStorage` preferences |
+| **Rooms, Auth & Persistence** | MQTT public/private friend lobbies with shareable invite links, Google Single Sign-On (SSO) + Guest login, IndexedDB game saves (`storage.ts`), and `localStorage` preferences |
+| **Profile Avatars** | Paste a direct HTTPS image URL in Settings, preview it, then apply it. Animated GIFs play in the browser; peers receive the URL, not the file. If the external host blocks or removes the image, the default avatar is shown. |
 
 ---
 

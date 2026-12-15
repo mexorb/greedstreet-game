@@ -4,7 +4,7 @@ import path from 'path';
 
 const SCREENSHOT_DIR = process.env.GS_SCREENSHOT_DIR;
 
-// Valid minimal 1x1 GIF89a binary bytes for real browser upload + animated playback checks
+// A minimal GIF served through an intercepted HTTPS URL for browser decode checks.
 const TINY_GIF_BYTES = Buffer.from([
   0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00,
   0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0x21, 0xf9, 0x04, 0x01, 0x00, 0x00, 0x00,
@@ -74,17 +74,14 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await expect(page.getByRole('button', { name: /India.*Default/i }).first()).toBeVisible();
     await snap(page, '02-play-desktop-expanded.png');
 
-    // Upload GIF with preview + confirm in lobby setup
-    const fileInput = page.locator('input[type="file"]').first();
-    await fileInput.setInputFiles({
-      name: 'avatar-anim.gif',
-      mimeType: 'image/gif',
-      buffer: TINY_GIF_BYTES,
-    });
-    const confirmLobbyBtn = page.getByRole('button', { name: /^Confirm$/i }).first();
-    await expect(confirmLobbyBtn).toBeVisible();
-    await snap(page, '13-gif-upload-preview.png');
-    await confirmLobbyBtn.click();
+    const avatarUrl = 'https://example.com/avatar.gif';
+    await page.route(avatarUrl, (route) => route.fulfill({ contentType: 'image/gif', body: TINY_GIF_BYTES }));
+    await page.getByText('Edit avatar', { exact: true }).click();
+    await page.getByLabel('Avatar image URL').fill(avatarUrl);
+    const applyAvatar = page.getByRole('button', { name: 'Apply Avatar' });
+    await expect(applyAvatar).toBeEnabled();
+    await snap(page, '13-gif-url-preview.png');
+    await applyAvatar.click();
 
     // Launch default India board first to inspect full board landmarks + typography
     await page.getByRole('button', { name: /^Start Match$/i }).click();
@@ -154,12 +151,12 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     if (await settingsBtn.isVisible()) {
       await settingsBtn.click();
       await expect(page.getByText(/Game Settings/i)).toBeVisible();
-      await expect(page.locator('img[src^="data:image/gif"]').first()).toBeVisible();
+      await expect(page.locator(`img[src="${avatarUrl}"]`).first()).toBeVisible();
       await page.keyboard.press('Escape');
     }
 
     // Verify GIF renders across board pawn, player cards & send chat to render in chat too
-    await expect(page.locator('.board-pawn-marker img[src^="data:image/gif"]').first()).toBeVisible();
+    await expect(page.locator(`.board-pawn-marker img[src="${avatarUrl}"]`).first()).toBeVisible();
     const chatTab = page.getByRole('button', { name: /Chat/i }).first();
     if (await chatTab.isVisible()) {
       await chatTab.click();
@@ -167,7 +164,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       if (await chatInput.isVisible()) {
         await chatInput.fill('Testing live GIF chat avatar!');
         await chatInput.press('Enter');
-        await expect(page.locator('img[src^="data:image/gif"]').first()).toBeVisible();
+        await expect(page.locator(`img[src="${avatarUrl}"]`).first()).toBeVisible();
         await snap(page, '15-gif-lobby-player-chat-trade.png');
       }
     }
@@ -214,9 +211,15 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       expect(overflowPlay).toBeLessThanOrEqual(4);
 
       if (vp.tag === '390') {
+        await page.getByRole('button', { name: /City Editions/i }).click();
+        await page.getByRole('button', { name: /London.*Mayfair/i }).click();
         await page.getByRole('button', { name: /^Start Match$/i }).click();
         await expect(page).toHaveURL(/\/game\//);
-        await expect(page.getByText('MUMBAI').first()).toBeVisible({ timeout: 10000 });
+        await expect(page.getByText('MAYFAIR').first()).toBeVisible({ timeout: 10000 });
+        await expect(page.locator('svg[data-landmark-id^="london-"]')).toHaveCount(22);
+        for (const edge of ['top', 'left', 'bottom', 'right']) {
+          await expect(page.locator(`svg[data-landmark-id^="london-"][data-landmark-edge="${edge}"]`).first()).toBeVisible();
+        }
         await snap(page, '16-mobile-board-emotes.png');
 
         await page.getByRole('button', { name: /Send emote/i }).click();
@@ -311,6 +314,23 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
           const { useGameStore } = await import(/* @vite-ignore */ modulePath);
           return useGameStore.getState().roomTransportStatus;
         }, '/src/store/gameStore.ts')).toBe('connected');
+      }
+
+      if (visibility === 'Public') {
+        const avatarUrl = 'https://example.com/relay-avatar.gif';
+        for (const page of [pageA, pageB]) {
+          await page.route(avatarUrl, (route) => route.fulfill({ contentType: 'image/gif', body: TINY_GIF_BYTES }));
+        }
+        await pageB.getByRole('button', { name: /^Game settings$/i }).first().click({ timeout: 5000 });
+        await pageB.getByLabel('Avatar image URL').fill(avatarUrl);
+        await pageB.getByRole('button', { name: 'Apply Avatar' }).click();
+        const hostPawn = pageA.locator(`.board-pawn-marker img[src="${avatarUrl}"]`);
+        await expect(hostPawn).toBeVisible();
+        await expect.poll(() => hostPawn.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+        await pageB.getByRole('button', { name: 'Reset to default' }).click();
+        await expect(hostPawn).toHaveCount(0);
+        await pageB.keyboard.press('Escape');
+        await expect(pageB.getByRole('dialog', { name: 'Game Settings' })).toBeHidden();
       }
 
       await pageA.getByRole('button', { name: /^Emotes$/i }).first().click({ timeout: 5000 });

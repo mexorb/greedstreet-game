@@ -15,7 +15,7 @@ import {
   getCachedPlayerAvatar,
   hydrateAvatarsFromCache,
   isAvatarClearedAtVersion,
-  stripLargeAvatarsForSync,
+  stripLocalAvatarsForSync,
 } from '../services/avatar';
 import {
   saveRoomMeta,
@@ -1979,7 +1979,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     const ver1 = v1State.players[0].avatarVersion!;
     expect(ver1).toBeGreaterThanOrEqual(1);
     expect(v1State.turn).toBe(1); // Does not reset match state
-    const stripped = stripLargeAvatarsForSync(v1State);
+    const stripped = stripLocalAvatarsForSync(v1State);
     expect(stripped.players[0].avatarUrl).toBeUndefined(); // Base64 omitted from STATE_SYNC frame!
     expect(stripped.players[0].avatarVersion).toBe(ver1);
     const rehydrated = hydrateAvatarsFromCache(stripped);
@@ -2058,7 +2058,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(useGameStore.getState().gameState!.players[0].avatarCleared).toBe(true);
 
     const hydratedAfterClear = hydrateAvatarsFromCache(
-      stripLargeAvatarsForSync(useGameStore.getState().gameState!)
+      stripLocalAvatarsForSync(useGameStore.getState().gameState!)
     );
     expect(hydratedAfterClear.players[0].avatarUrl).toBeNull();
     expect(hydratedAfterClear.players[0].avatarCleared).toBe(true);
