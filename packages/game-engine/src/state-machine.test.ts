@@ -43,6 +43,35 @@ function createTestEngine(playerCount = 3) {
 }
 
 describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
+  it('keeps Chance and Community Chest order and effects after a saved-game round trip', () => {
+    const initial = createTestEngine(2).getState();
+    const dividend = initial.chanceDeck.find((card) => card.id === 'chance-c7')!;
+    const chance = [dividend, ...initial.chanceDeck.filter((card) => card.id !== dividend.id)];
+    const state = {
+      ...initial,
+      players: initial.players.map((player, index) => index === 0 ? { ...player, position: 4 } : player),
+      chanceDeck: chance.slice(0, -2),
+      chanceDiscard: chance.slice(-2),
+      communityChestDeck: initial.communityChestDeck.slice(0, -2),
+      communityChestDiscard: initial.communityChestDeck.slice(-2),
+    };
+
+    const restored = deserializeGameState(serializeGameState(state));
+    expect(restored.chanceDeck).toEqual(state.chanceDeck);
+    expect(restored.chanceDiscard).toEqual(state.chanceDiscard);
+    expect(restored.communityChestDeck).toEqual(state.communityChestDeck);
+    expect(restored.communityChestDiscard).toEqual(state.communityChestDiscard);
+
+    const random = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2);
+    try {
+      const afterDraw = new GameEngine(restored).applyMove(createRollDiceMove(state.players[0].id));
+      expect(afterDraw.players[0].position).toBe(7);
+      expect(afterDraw.players[0].money).toBe(state.players[0].money + 50);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   it('settles AI rent immediately on landing and click-to-collects human rent atomically without duplication', () => {
     const base = createTestEngine(2).getState();
     const p1 = base.players[0]; // Human

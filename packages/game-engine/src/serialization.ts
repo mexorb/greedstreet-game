@@ -1,7 +1,7 @@
 // Serialization - Game state serialization for replay, sync, and storage
 
 import type { GameState, Move, Player, Property, Card, TradeOffer, Auction, RulesConfig, UUID, DiceRoll, CustomRule } from '@monopoly/shared';
-import { GamePhase, PlayerAction, PropertyType, PropertyGroup, CardType, AIDifficulty } from '@monopoly/shared';
+import { GamePhase, PlayerAction, PropertyType, PropertyGroup, CardType, AIDifficulty, STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS } from '@monopoly/shared';
 
 /**
  * Serialized Game State - Compact format for storage/transfer
@@ -224,9 +224,19 @@ export function serializeGameState(state: GameState): SerializedGameState {
   };
 }
 
-/**
- * Deserialize GameState from compact format
- */
+function restoreCards(ids: string[], type: CardType): Card[] {
+  const chance = type === CardType.CHANCE;
+  const catalog = chance ? STANDARD_CHANCE_CARDS : STANDARD_COMMUNITY_CHEST_CARDS;
+  const prefix = chance ? 'chance-' : 'cc-';
+  return ids.map((id) => {
+    const key = id.startsWith(prefix) ? id.slice(prefix.length) : id;
+    const card = catalog.find((entry) => entry.id === key);
+    if (!card) throw new Error(`Unknown ${type} card ID: ${id}`);
+    return { ...card, id, type, action: { ...card.action } };
+  });
+}
+
+/** Deserialize GameState from compact format. */
 export function deserializeGameState(data: SerializedGameState): GameState {
   return {
     id: data.id,
@@ -248,10 +258,10 @@ export function deserializeGameState(data: SerializedGameState): GameState {
     extraRollGrantedThisTurn: data.extraRollGrantedThisTurn,
     declinedPropertyIdThisTurn: data.declinedPropertyIdThisTurn,
     gotOutOfJailWithDoubles: data.gotOutOfJailWithDoubles,
-    chanceDeck: data.chanceDeck.map(id => ({ id, type: 'chance' as const, text: '', action: { type: 'advanceTo' as const, target: 0 } })),
-    communityChestDeck: data.communityChestDeck.map(id => ({ id, type: 'communityChest' as const, text: '', action: { type: 'advanceTo' as const, target: 0 } })),
-    chanceDiscard: data.chanceDiscard.map(id => ({ id, type: 'chance' as const, text: '', action: { type: 'advanceTo' as const, target: 0 } })),
-    communityChestDiscard: data.communityChestDiscard.map(id => ({ id, type: 'communityChest' as const, text: '', action: { type: 'advanceTo' as const, target: 0 } })),
+    chanceDeck: restoreCards(data.chanceDeck, CardType.CHANCE),
+    communityChestDeck: restoreCards(data.communityChestDeck, CardType.COMMUNITY_CHEST),
+    chanceDiscard: restoreCards(data.chanceDiscard, CardType.CHANCE),
+    communityChestDiscard: restoreCards(data.communityChestDiscard, CardType.COMMUNITY_CHEST),
     freeParkingJackpot: data.freeParkingJackpot,
     activeDebt: data.activeDebt ? { ...data.activeDebt } : undefined,
     pendingDebts: data.pendingDebts?.map(d => ({ ...d })) ?? [],
