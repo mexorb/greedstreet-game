@@ -46,13 +46,18 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     expect(primaryNav).toHaveTextContent(/FAQ/i);
     expect(screen.getAllByRole('link', { name: /PLAY NOW/i }).length).toBeGreaterThanOrEqual(2);
 
+    expect(screen.getByRole('heading', { level: 2, name: 'Select Board Edition' })).toBeInTheDocument();
     const moreEditions = screen.getByRole('button', { name: 'More Editions' });
     expect(moreEditions).toHaveAttribute('aria-expanded', 'false');
     const countries = screen.getByRole('region', { name: 'Country Editions' });
     expect(within(countries).getAllByRole('button')).toHaveLength(6);
+    expect(within(countries).getByRole('heading', { name: 'Country Editions' })).toBeInTheDocument();
     expect(countries.compareDocumentPosition(moreEditions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Select London' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Select Classic' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select India' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Select USA' }));
+    expect(screen.getByRole('button', { name: 'Select USA' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(moreEditions);
     expect(moreEditions).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: 'Select London' })).toBeVisible();
@@ -75,11 +80,12 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     ]) {
       expect(screen.getAllByText(new RegExp(ed, 'i')).length).toBeGreaterThanOrEqual(1);
     }
-    expect(screen.getByRole('heading', { level: 3, name: /Country Editions/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: /City Editions/i })).toBeInTheDocument();
-    expect(screen.getByText(/Selected Edition ✓/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Select Tokyo' }));
+    expect(screen.getByRole('button', { name: 'Select Tokyo' })).toHaveAttribute('aria-pressed', 'true');
 
     // Gameplay Screenshots with descriptive alt attributes
+    expect(screen.getAllByAltText(/GREEDSTREET 2\.5D browser board preview/i)).toHaveLength(1);
     expect(screen.getByAltText(/GREEDSTREET Classic edition 2\.5D board gameplay/i)).toBeInTheDocument();
     expect(screen.getByAltText(/GREEDSTREET Vyapar India board edition/i)).toBeInTheDocument();
     expect(screen.getByAltText(/GREEDSTREET match setup screen/i)).toBeInTheDocument();

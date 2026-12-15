@@ -69,7 +69,7 @@ import {
 import { AuctionModal } from '../components/game/AuctionModal';
 import { TradeCenterModal } from '../components/game/TradeModals';
 import type { AISpeedMode } from './Settings';
-import { formatMoney, PropertyGroup, type GameState } from '@monopoly/shared';
+import { formatMoney, GAME_CONSTANTS, PropertyGroup, type GameState } from '@monopoly/shared';
 import { pickFunnyPlayerName } from '../services/localAI';
 import {
   playDiceRollSound,
@@ -1075,12 +1075,16 @@ export function Game() {
     return () => clearTimeout(t);
   }, [aiTradeStatusMsg, clearTradeStatus, showBoardNotification]);
 
-  // Phase-specific decreasing timer: 60s (1 minute) per turn / buy / live auction
+  // Auctions use the shared 30-second limit; regular turns keep their 60-second limit.
   // Timer badges & bars run locally in isolated components so <Game /> stays at 0 re-renders/sec!
   const isAuctionPhase = Boolean(gameState?.phase === 'auction' && activeAuction && !isPawnMoving && !diceRolling);
+  const phaseDurationMs = isAuctionPhase
+    ? GAME_CONSTANTS.AUCTION_TIMEOUT_MS
+    : GAME_CONSTANTS.TURN_TIMEOUT_MS;
+  const phaseDurationSeconds = phaseDurationMs / 1000;
   const canRollNow = possibleActions.includes('rollDice');
   const canEndTurnNow = possibleActions.includes('endTurn');
-  const turnTimerKey = `${gameState?.turn ?? 0}-${gameState?.currentPlayerIndex ?? 0}-${gameState?.phase ?? 'init'}-${isAuctionPhase ? 'auc' : 'turn'}-${canRollNow ? 'r' : 'n'}-${canEndTurnNow ? 'e' : 'w'}`;
+  const turnTimerKey = `${gameState?.turn ?? 0}-${gameState?.currentPlayerIndex ?? 0}-${gameState?.phase ?? 'init'}-${activeAuction?.id ?? 'no-auction'}-${canRollNow ? 'r' : 'n'}-${canEndTurnNow ? 'e' : 'w'}`;
   const turnTimerExpireRef = useRef<() => void>(() => { });
   turnTimerExpireRef.current = () => {
     if (!gameState || isPawnMoving) return;
@@ -1141,9 +1145,9 @@ export function Game() {
     if (!gameState || gameState.phase === 'gameOver' || isPawnMoving) return;
     const timeoutId = setTimeout(() => {
       turnTimerExpireRef.current();
-    }, 60 * 1000);
+    }, phaseDurationMs);
     return () => clearTimeout(timeoutId);
-  }, [turnTimerKey, isPawnMoving, gameState?.phase]);
+  }, [turnTimerKey, isPawnMoving, gameState?.phase, phaseDurationMs]);
 
   // Detect cash gain or deduction cleanly: red (-loss) vs green (+gain), never masking a rent charge with AI gain
   useEffect(() => {
@@ -1928,7 +1932,7 @@ export function Game() {
               isOpenBidding: false,
               bidders: gameState.players.filter((p) => !p.isBankrupt).map((p) => p.id),
               startedAt: Date.now(),
-              endsAt: Date.now() + 25000,
+              endsAt: Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS,
               status: 'active' as const,
             }
             : null);
@@ -1988,7 +1992,7 @@ export function Game() {
               isOpenBidding: false,
               bidders: gameState.players.filter((p) => !p.isBankrupt).map((p) => p.id),
               startedAt: Date.now(),
-              endsAt: Date.now() + 25000,
+              endsAt: Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS,
               status: 'active' as const,
             }
             : null;
@@ -2115,7 +2119,7 @@ export function Game() {
                   {player.inJail && <Lock className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" />}
                 </p>
                 {isActive && (
-                  <TurnCountdownPill resetKey={turnTimerKey} durationSeconds={60} variant="modern" />
+                  <TurnCountdownPill resetKey={turnTimerKey} durationSeconds={phaseDurationSeconds} variant="modern" />
                 )}
               </div>
 
@@ -2139,7 +2143,7 @@ export function Game() {
             </div>
           </div>
 
-          {isActive && <TurnCountdownBar resetKey={turnTimerKey} durationSeconds={60} />}
+          {isActive && <TurnCountdownBar resetKey={turnTimerKey} durationSeconds={phaseDurationSeconds} />}
         </div>
       );
     }
@@ -2183,7 +2187,7 @@ export function Game() {
                 </span>
               )}
               {isActive && (
-                <TurnCountdownPill resetKey={turnTimerKey} durationSeconds={60} variant="classic" />
+                <TurnCountdownPill resetKey={turnTimerKey} durationSeconds={phaseDurationSeconds} variant="classic" />
               )}
             </div>
             <div className="flex items-center justify-between gap-2 mt-0.5">
@@ -2208,7 +2212,7 @@ export function Game() {
         </div>
 
         {/* Decreasing Turn Timer Bar inside Active Player Profile */}
-        {isActive && <TurnCountdownBar resetKey={turnTimerKey} durationSeconds={60} />}
+        {isActive && <TurnCountdownBar resetKey={turnTimerKey} durationSeconds={phaseDurationSeconds} />}
       </div>
     );
   };
@@ -3462,7 +3466,7 @@ export function Game() {
         isMyTurn={isMyTurn}
         isSpectator={isSpectator}
         timerResetKey={turnTimerKey}
-        durationSeconds={60}
+        durationSeconds={phaseDurationSeconds}
         isActionPending={isMovePending}
         glassButtonClass={iphoneGlassBtn}
         onMinimize={() => setShowAuctionModal(false)}

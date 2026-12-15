@@ -313,6 +313,107 @@ export function Landing() {
               </p>
             </div>
 
+            <section id="editions" aria-labelledby="edition-picker-heading" className="space-y-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h2
+                  id="edition-picker-heading"
+                  className="font-['Lilita_One',sans-serif] text-lg tracking-wide text-white"
+                >
+                  Select Board Edition
+                </h2>
+                <span className="text-xs text-slate-300">
+                  {selectedEditionMeta.flag} {selectedEditionMeta.label} selected
+                </span>
+              </div>
+              <section aria-label="Country Editions" className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <h3 className="col-span-full text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                  Country Editions
+                </h3>
+                {WORLD_EDITIONS.filter((ed) => ed.category === 'country').map((ed) => (
+                  <button
+                    key={ed.id}
+                    type="button"
+                    aria-label={`Select ${ed.label}`}
+                    aria-pressed={edition === ed.id}
+                    title={EDITION_DESCRIPTIONS[ed.id]}
+                    onClick={() => handleSelectEdition(ed.id)}
+                    className={`rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition-colors ${
+                      edition === ed.id
+                        ? 'border-emerald-300 bg-emerald-400 text-slate-950'
+                        : 'border-white/15 bg-black/25 text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {ed.flag} {ed.label}
+                  </button>
+                ))}
+              </section>
+              <button
+                type="button"
+                aria-expanded={moreEditionsOpen}
+                aria-controls="more-editions"
+                onClick={() => setMoreEditionsOpen((open) => !open)}
+                className="flex w-full items-center justify-between rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-left text-xs font-bold text-white hover:bg-white/20"
+              >
+                More Editions
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`h-4 w-4 transition-transform ${moreEditionsOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+              <div id="more-editions" className="space-y-2.5" hidden={!moreEditionsOpen}>
+                {moreEditionsOpen && (
+                  <>
+                    <section aria-labelledby="home-city-editions" className="space-y-1.5">
+                      <h3 id="home-city-editions" className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        City Editions
+                      </h3>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {WORLD_EDITIONS.filter((ed) => ed.category === 'city').map((ed) => (
+                          <button
+                            key={ed.id}
+                            type="button"
+                            aria-label={`Select ${ed.label}`}
+                            aria-pressed={edition === ed.id}
+                            title={EDITION_DESCRIPTIONS[ed.id]}
+                            onClick={() => handleSelectEdition(ed.id)}
+                            className={`rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition-colors ${
+                              edition === ed.id
+                                ? 'border-emerald-300 bg-emerald-400 text-slate-950'
+                                : 'border-white/15 bg-black/25 text-white hover:bg-white/10'
+                            }`}
+                          >
+                            {ed.flag} {ed.label}
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                    <section aria-labelledby="home-classic-edition" className="space-y-1.5">
+                      <h3 id="home-classic-edition" className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        Classic Edition
+                      </h3>
+                      {WORLD_EDITIONS.filter((ed) => ed.category === 'classic').map((ed) => (
+                        <button
+                          key={ed.id}
+                          type="button"
+                          aria-label={`Select ${ed.label}`}
+                          aria-pressed={edition === ed.id}
+                          title={EDITION_DESCRIPTIONS[ed.id]}
+                          onClick={() => handleSelectEdition(ed.id)}
+                          className={`w-full rounded-xl border px-2.5 py-2 text-left text-xs font-bold transition-colors ${
+                            edition === ed.id
+                              ? 'border-emerald-300 bg-emerald-400 text-slate-950'
+                              : 'border-white/15 bg-black/25 text-white hover:bg-white/10'
+                          }`}
+                        >
+                          {ed.flag} {ed.label}
+                        </button>
+                      ))}
+                    </section>
+                  </>
+                )}
+              </div>
+            </section>
+
             {/* Primary Calls to Action */}
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
@@ -352,6 +453,18 @@ export function Landing() {
                 <a href="#editions" className="text-xs font-bold text-emerald-300 underline underline-offset-4">
                   Change edition
                 </a>
+              </div>
+
+              <div className="rounded-2xl overflow-hidden border border-white/15 bg-black/30 aspect-[16/9]">
+                <img
+                  src={`${assetBase}screenshots/classic-board.jpg`}
+                  alt="GREEDSTREET 2.5D browser board preview with dice, owned property cards, and player standings"
+                  width={1280}
+                  height={800}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-cover"
+                />
               </div>
 
               {/* Top Landmarks */}
@@ -525,101 +638,6 @@ export function Landing() {
               </div>
             ))}
           </div>
-        </section>
-
-        {/* E. World Editions */}
-        <section id="editions" aria-labelledby="editions-heading" className="scroll-mt-24 space-y-6">
-          <div className="space-y-1.5">
-            <h2
-              id="editions-heading"
-              className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
-            >
-              12 Playable World Board Editions
-            </h2>
-            <p className="text-sm text-slate-300 max-w-2xl">
-              Explore multi-city Country Editions (India selected by default), iconic City Editions, or Classic GREEDSTREET. Selecting an edition below updates your quick-start board.
-            </p>
-          </div>
-
-          {(() => {
-            const [countries, cities, classic] = (
-            [
-              { key: 'country', title: 'Country Editions' },
-              { key: 'city', title: 'City Editions' },
-              { key: 'classic', title: 'Classic Edition' },
-            ] as const
-          ).map((group) => (
-            <section key={group.key} aria-labelledby={`home-${group.key}-editions`} className="space-y-2.5">
-              <h3 id={`home-${group.key}-editions`} className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-amber-300">
-                {group.title}
-              </h3>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => {
-                  const boardSpaces = getBoardForEdition(ed.id);
-                  const highlight = [boardSpaces[1], boardSpaces[24], boardSpaces[39]]
-                    .filter(Boolean)
-                    .map((s) => s.name)
-                    .join(' • ');
-                  const isSelected = edition === ed.id;
-                  return (
-                    <div
-                      key={ed.id}
-                      className={`gs-surface rounded-[22px] p-4 border flex flex-col justify-between gap-3 transition-colors ${isSelected
-                        ? 'bg-emerald-950/50 border-emerald-400/70'
-                        : 'bg-[#141926]/90 border-white/15'
-                        }`}
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-['Fredoka',sans-serif] text-base font-bold text-white">
-                            {ed.flag} {ed.label}
-                          </span>
-                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/10 text-amber-200">
-                            {ed.id === 'indian' ? 'Default' : ed.subtitle}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-300 leading-relaxed">
-                          {EDITION_DESCRIPTIONS[ed.id]}
-                        </p>
-                        <p className="text-[11px] font-semibold text-emerald-300/95">
-                          Spaces: {highlight}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectEdition(ed.id)}
-                        className={`w-full py-1.5 rounded-full text-xs font-bold border transition-colors ${isSelected
-                          ? 'bg-emerald-400 text-slate-950 border-emerald-300'
-                          : 'bg-white/10 hover:bg-white/20 text-white border-white/15'
-                          }`}
-                      >
-                        {isSelected ? 'Selected Edition ✓' : `Select ${ed.label}`}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-            ));
-            return (
-              <>
-                {countries}
-                <button
-                  type="button"
-                  aria-expanded={moreEditionsOpen}
-                  aria-controls="more-editions"
-                  onClick={() => setMoreEditionsOpen((open) => !open)}
-                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-white/20 bg-white/10 px-4 py-3 text-left text-sm font-bold text-white hover:bg-white/20"
-                >
-                  <span>More Editions <span aria-hidden="true" className="ml-2 text-xs font-normal text-slate-300">City &amp; Classic</span></span>
-                  <ArrowRight aria-hidden="true" className={`h-4 w-4 ${moreEditionsOpen ? 'rotate-90' : ''}`} />
-                </button>
-                <div id="more-editions" className="space-y-6" hidden={!moreEditionsOpen}>
-                  {moreEditionsOpen && <>{cities}{classic}</>}
-                </div>
-              </>
-            );
-          })()}
         </section>
 
         {/* F. Genuine Gameplay Screenshots */}

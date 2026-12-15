@@ -295,6 +295,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       await expect(pageB.getByRole('button', { name: 'READY! (WAITING FOR ADMIN)' })).toBeVisible({ timeout: 15_000 });
       await pageA.getByRole('button', { name: /^READY UP$/i }).click();
       await expect(pageA.getByRole('button', { name: /START MATCH \(2\/2 READY\)/ })).toBeEnabled();
+      await expect(pageA.getByText(/Starting match in \d+s/i)).toHaveCount(0);
       if (visibility === 'Private') {
         await pageB.getByRole('button', { name: 'READY! (WAITING FOR ADMIN)' }).click();
         await expect(pageA.getByRole('button', { name: /START MATCH \(1\/2 READY\)/ })).toBeDisabled();

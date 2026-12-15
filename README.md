@@ -33,7 +33,7 @@ pnpm.cmd --filter @monopoly/frontend build
 
 The Chromium E2E workflow runs room and matchmaking tests against an isolated MQTT WebSocket relay instead of the public broker. To reproduce it locally, set `VITE_MQTT_BROKER_URL` to your test relay before running `pnpm --filter @monopoly/frontend test:e2e --project=chromium`.
 
-In friend rooms, every human player, including the host, must mark themselves ready before the match can start. Private-room guests enter the code and password; their display name comes from their profile or the game's guest-name picker.
+In friend rooms, every human player, including the host, must mark themselves ready before the host can manually start the match. Public and private friend rooms do not auto-start on a countdown. Private-room guests enter the code and password; their display name comes from their profile or the game's guest-name picker.
 
 ---
 

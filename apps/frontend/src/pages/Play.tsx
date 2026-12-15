@@ -71,7 +71,6 @@ export function Play() {
   const startingMatchRef = useRef(false);
   const [startingMatch, setStartingMatch] = useState(false);
   const [myReady, setMyReady] = useState<boolean>(false);
-  const [autoStartSeconds, setAutoStartSeconds] = useState<number | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [showCreateRoom, setShowCreateRoom] = useState<boolean>(false);
   const [roomVisibility, setRoomVisibility] = useState<'public' | 'private'>('public');
@@ -1181,51 +1180,9 @@ export function Play() {
     }
   };
 
-  const handleStartRef = useRef<() => Promise<void>>(handleStart);
-  handleStartRef.current = handleStart;
   const startDisabled = inOnlineQueue || startingMatch ||
     Boolean(roomCode && (peerStatus !== 'ready' || activeRoomMatchId || !allRoomMembersReady(roomMembers)));
   const waitingForReady = isHost && !activeRoomMatchId && !allRoomMembersReady(roomMembers);
-
-  const roomAllReady =
-    Boolean(roomCode) &&
-    roomMembers.length >= 2 &&
-    allRoomMembersReady(roomMembers);
-  const latestRoomReadyAt = roomAllReady
-    ? Math.max(...roomMembers.map((m) => m.readyAt || 0))
-    : 0;
-
-  // Auto-start synchronized 60s countdown (both Public & Private rooms) only when ALL joined players explicitly Ready Up
-  useEffect(() => {
-    if (!roomAllReady) {
-      setAutoStartSeconds(null);
-      return;
-    }
-    const syncStartAt = (latestRoomReadyAt || Date.now()) + 60_000;
-    let launched = false;
-    let interval: ReturnType<typeof setInterval> | null = null;
-
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((syncStartAt - Date.now()) / 1000));
-      setAutoStartSeconds(remaining);
-      if (remaining === 0 && !launched) {
-        launched = true;
-        if (interval) {
-          clearInterval(interval);
-          interval = null;
-        }
-        if (isHost) {
-          void handleStartRef.current();
-        }
-      }
-    };
-
-    interval = setInterval(tick, 500);
-    tick();
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [roomAllReady, latestRoomReadyAt, isHost]);
 
   return (
     <div className="relative min-h-[calc(100vh-64px)] py-4 pb-24 lg:pb-6 px-3 sm:px-4 overflow-x-hidden">
@@ -1824,13 +1781,8 @@ export function Play() {
                 {waitingForReady && (
                   <p className="text-xs font-semibold text-amber-200">Everyone, including the host, must be ready to start.</p>
                 )}
-                {autoStartSeconds !== null && autoStartSeconds > 0 && (
-                  <div className="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-extrabold text-center animate-pulse">
-                    All players ready! Starting match in {autoStartSeconds}s...
-                  </div>
-                )}
                 <p className="text-[10px] text-slate-400">
-                  Share the link for Private/Public rooms, or click Quick Online Match to play worldwide. Game auto-starts when all joined players are Ready.
+                  Share the link for Private/Public rooms, or click Quick Online Match to play worldwide. The host can start the match once everyone is ready.
                 </p>
               </div>
             ) : null}

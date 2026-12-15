@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Input, Modal } from '@monopoly/ui-components';
 import {
   formatMoney,
+  GAME_CONSTANTS,
   PropertyGroup,
   type Auction,
   type GameState,
@@ -94,7 +95,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
   isMyTurn,
   isSpectator = false,
   timerResetKey,
-  durationSeconds = 60,
+  durationSeconds = GAME_CONSTANTS.AUCTION_TIMEOUT_MS / 1000,
   isActionPending = false,
   glassButtonClass,
   onMinimize,

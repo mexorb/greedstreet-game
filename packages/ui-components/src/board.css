@@ -151,15 +151,6 @@
   z-index: 2;
 }
 
-/* Reverted Earlier Tilted Golden GREEDSTREET Logo */
-.center-brand-skyline {
-  width: clamp(48px, 13cqi, 112px);
-  height: auto;
-  display: block;
-  margin: 0 auto -3px;
-  pointer-events: none;
-}
-
 .center-brand-banner {
   position: relative;
   background: transparent;
