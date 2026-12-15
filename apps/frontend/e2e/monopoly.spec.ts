@@ -320,10 +320,30 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       await pageB.getByRole('button', { name: /Cool \(😎\)/i }).click();
       await expect(pageA.locator('.gs-emote-pill', { hasText: '😎' }).first()).toBeVisible();
 
-      await pageA.getByRole('button', { name: /^Roll Dice$/i }).first().click();
+      // Land on the first affordable street with a non-double roll so the guest gets the next turn.
+      const rolled = await pageA.evaluate(async (modulePath) => {
+        const { useGameStore } = await import(/* @vite-ignore */ modulePath);
+        const random = Math.random;
+        const dice = [0, 0.2];
+        Math.random = () => dice.shift() ?? random();
+        try {
+          return await useGameStore.getState().rollDice();
+        } finally {
+          Math.random = random;
+        }
+      }, '/src/store/gameStore.ts');
+      expect(rolled.status).toBe('committed');
       await expect.poll(async () => (await snapshot(pageA))?.version).toBeGreaterThan(initialState!.version);
       const hostState = await snapshot(pageA);
       await expect.poll(() => snapshot(pageB)).toEqual(hostState);
+      await pageA.getByRole('button', { name: /Buy now for/i }).click();
+      await pageA.getByRole('button', { name: /^End Turn$/i }).first().click();
+      await expect.poll(async () => (await snapshot(pageB))?.activePlayer).toBe(1);
+      const beforeGuestMove = await snapshot(pageB);
+      await pageB.getByRole('button', { name: /^Roll Dice$/i }).first().click();
+      await expect.poll(async () => (await snapshot(pageA))?.version).toBeGreaterThan(beforeGuestMove!.version);
+      const afterGuestMove = await snapshot(pageA);
+      await expect.poll(() => snapshot(pageB)).toEqual(afterGuestMove);
       await snap(pageB, `multiplayer-${visibility.toLowerCase()}.png`);
     } finally {
       await contextA.close();
