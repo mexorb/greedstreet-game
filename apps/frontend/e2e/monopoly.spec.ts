@@ -351,4 +351,31 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     }
     });
   }
+
+  test('Play Online shares queue membership and removes players who leave', async ({ browser }) => {
+    const hostContext = await browser.newContext({ serviceWorkers: 'block' });
+    const guestContext = await browser.newContext({ serviceWorkers: 'block' });
+    const hostPage = await hostContext.newPage();
+    const guestPage = await guestContext.newPage();
+    const hostName = `Queue A ${crypto.randomUUID().slice(0, 8)}`;
+    const guestName = `Queue B ${crypto.randomUUID().slice(0, 8)}`;
+    try {
+      for (const [page, name] of [[hostPage, hostName], [guestPage, guestName]] as const) {
+        await page.goto('/play');
+        await page.getByPlaceholder(/Your Name \(leave blank/).fill(name);
+        await page.getByRole('button', { name: /Play Online \(Quick Match\)/ }).click();
+        await expect(page.getByText('Queue Live', { exact: true })).toBeVisible({ timeout: 15_000 });
+      }
+      await expect(hostPage.getByText(guestName)).toBeVisible();
+      await expect(guestPage.getByText(hostName)).toBeVisible();
+      await guestPage.getByRole('button', { name: 'Leave Queue' }).click();
+      await expect(hostPage.getByText(guestName)).toHaveCount(0);
+    } finally {
+      for (const page of [guestPage, hostPage]) {
+        const leave = page.getByRole('button', { name: 'Leave Queue' });
+        if (await leave.isVisible()) await leave.click();
+      }
+      await Promise.all([hostContext.close(), guestContext.close()]);
+    }
+  });
 });
