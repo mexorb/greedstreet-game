@@ -46,6 +46,15 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     expect(primaryNav).toHaveTextContent(/FAQ/i);
     expect(screen.getAllByRole('link', { name: /PLAY NOW/i }).length).toBeGreaterThanOrEqual(2);
 
+    const moreEditions = screen.getByRole('button', { name: 'More Editions' });
+    expect(moreEditions).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Select London' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select Classic' })).not.toBeInTheDocument();
+    fireEvent.click(moreEditions);
+    expect(moreEditions).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Select London' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Select Classic' })).toBeVisible();
+
     // All 12 World Editions organized into Country, City & Classic categories
     for (const ed of [
       'India',

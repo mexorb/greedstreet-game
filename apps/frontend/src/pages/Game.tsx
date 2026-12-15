@@ -73,7 +73,7 @@ import {
 import { AuctionModal } from '../components/game/AuctionModal';
 import { TradeCenterModal } from '../components/game/TradeModals';
 import type { AISpeedMode } from './Settings';
-import { formatMoney, PropertyGroup, WORLD_EDITIONS, type BoardEdition, type GameState } from '@monopoly/shared';
+import { formatMoney, PropertyGroup, type GameState } from '@monopoly/shared';
 import { pickFunnyPlayerName } from '../services/localAI';
 import {
   playDiceRollSound,
@@ -345,9 +345,6 @@ export function Game() {
   const [gameAvatarError, setGameAvatarError] = useState<string | null>(null);
   const [prefPlayerName, setPrefPlayerName] = useState<string>(
     () => user?.username || localStorage.getItem('greedstreet_player_name') || ''
-  );
-  const [defaultEdition, setDefaultEdition] = useState<BoardEdition>(
-    () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'indian'
   );
   const [activeEmotes, setActiveEmotes] = useState<Record<string, { emoji: string; ts: number }>>({});
   const [rentPopPlayerId, setRentPopPlayerId] = useState<string | null>(null);
@@ -3981,7 +3978,7 @@ export function Game() {
               </label>
             </div>
 
-            {/* Default Player Name & Favorite World Edition (Synced with Menu Settings) */}
+            {/* Default Player Name */}
             <div className="space-y-2 rounded-2xl bg-black/20 border border-white/15 p-3">
               <div className="space-y-1">
                 <label className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
@@ -4003,42 +4000,6 @@ export function Game() {
                   placeholder={pickFunnyPlayerName()}
                   className="w-full px-3.5 py-1.5 rounded-full bg-black/30 border border-white/20 text-white text-xs focus:outline-none focus:border-amber-300"
                 />
-              </div>
-              <div className="space-y-1">
-                <span className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
-                  Favorite World Edition
-                </span>
-                <div className="space-y-1.5">
-                  {(
-                    [
-                      { key: 'country', label: 'Countries' },
-                      { key: 'city', label: 'Cities' },
-                      { key: 'classic', label: 'Classic' },
-                    ] as const
-                  ).map((group) => (
-                    <div key={group.key} className="flex flex-wrap items-center gap-1">
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 w-14 shrink-0">
-                        {group.label}
-                      </span>
-                      {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
-                        <button
-                          key={ed.id}
-                          type="button"
-                          onClick={() => {
-                            setDefaultEdition(ed.id);
-                            localStorage.setItem('greedstreet_edition', ed.id);
-                          }}
-                          className={`px-2 py-0.5 rounded-full font-['Fredoka',sans-serif] text-[11px] font-bold border transition-all ${defaultEdition === ed.id
-                            ? 'bg-sky-500 border-white text-white shadow'
-                            : 'bg-white/10 border-white/15 text-slate-200 hover:bg-white/20'
-                            }`}
-                        >
-                          {ed.flag} {ed.label}
-                        </button>
-                      ))}
-                    </div>
-                  ))}
-                </div>
               </div>
             </div>
 
@@ -4176,7 +4137,6 @@ export function Game() {
                   setReduceMotion(false);
                   setAutoFlipCards(true);
                   setAutoEndTurn(false);
-                  setDefaultEdition('indian');
                   setPrefPlayerName('');
                   localStorage.removeItem('greedstreet_muted');
                   localStorage.removeItem('greedstreet_ai_speed');
@@ -4184,7 +4144,6 @@ export function Game() {
                   localStorage.removeItem('greedstreet_reduce_motion');
                   localStorage.removeItem('greedstreet_autoflip');
                   localStorage.removeItem('greedstreet_auto_end_turn');
-                  localStorage.removeItem('greedstreet_edition');
                   localStorage.removeItem('greedstreet_player_name');
                 }}
                 className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5"

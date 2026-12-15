@@ -118,6 +118,7 @@ export function Play() {
     () => (typeof localStorage !== 'undefined' && (localStorage.getItem('greedstreet_edition') as BoardEdition)) || 'indian'
   );
   const [isEditionAccordionOpen, setIsEditionAccordionOpen] = useState<boolean>(false);
+  const [editionGroupsOpen, setEditionGroupsOpen] = useState({ country: true, city: false, classic: false });
   const [pendingLobbyAvatar, setPendingLobbyAvatar] = useState<{ index: number; dataUrl: string } | null>(null);
   const [lobbyAvatarError, setLobbyAvatarError] = useState<string | null>(null);
   const [openColorPickerIdx, setOpenColorPickerIdx] = useState<number | null>(null);
@@ -2122,18 +2123,26 @@ export function Play() {
                         [
                           { key: 'country', title: 'Country Editions' },
                           { key: 'city', title: 'City Editions' },
-                          { key: 'classic', title: 'Classic' },
+                          { key: 'classic', title: 'Classic Edition' },
                         ] as const
                       ).map((group) => (
                         <div key={group.key} className="space-y-1.5">
-                          <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-300/90">
+                          <button
+                            type="button"
+                            aria-expanded={editionGroupsOpen[group.key]}
+                            aria-controls={`edition-group-${group.key}`}
+                            onClick={() => setEditionGroupsOpen((open) => ({ ...open, [group.key]: !open[group.key] }))}
+                            className="flex w-full items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-300 hover:bg-white/10"
+                          >
                             {group.title}
-                          </span>
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                            {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
+                            <ChevronDown className={`h-4 w-4 ${editionGroupsOpen[group.key] ? 'rotate-180' : ''}`} aria-hidden />
+                          </button>
+                          <div id={`edition-group-${group.key}`} className={editionGroupsOpen[group.key] ? 'grid grid-cols-2 gap-2 sm:grid-cols-3' : undefined} hidden={!editionGroupsOpen[group.key]}>
+                            {editionGroupsOpen[group.key] && WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
                               <button
                                 key={ed.id}
                                 type="button"
+                                aria-pressed={boardEdition === ed.id}
                                 disabled={Boolean(roomCode && !isHost)}
                                 onClick={() => {
                                   setBoardEdition(ed.id);

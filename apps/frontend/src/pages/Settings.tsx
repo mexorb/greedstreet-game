@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Volume2, VolumeX, Sparkles, Globe2, Trash2, Save, RotateCcw, Check, Palette, Camera, Gauge, Zap } from 'lucide-react';
-import { WORLD_EDITIONS, type BoardEdition } from '@monopoly/shared';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { useAuth } from '../hooks/useAuth';
 import { useGameStore } from '../store/gameStore';
@@ -36,9 +35,6 @@ export function Settings() {
       setPlayerName(user.username);
     }
   }, [user?.username]);
-  const [defaultEdition, setDefaultEdition] = useState<BoardEdition>(
-    () => (localStorage.getItem('greedstreet_edition') as BoardEdition) || 'indian'
-  );
   const [aiSpeed, setAiSpeed] = useState<AISpeedMode>(
     () => (localStorage.getItem('greedstreet_ai_speed') as AISpeedMode) || 'slowest'
   );
@@ -75,7 +71,6 @@ export function Settings() {
     } else if (!user) {
       void guestLogin(cleanName).catch(() => {});
     }
-    localStorage.setItem('greedstreet_edition', defaultEdition);
     localStorage.setItem('greedstreet_ai_speed', aiSpeed);
     localStorage.setItem('greedstreet_animations', String(animationsEnabled));
     localStorage.setItem('greedstreet_reduce_motion', String(reduceMotion));
@@ -99,7 +94,6 @@ export function Settings() {
   const handleReset = () => {
     setMuted(false);
     setPlayerName(pickFunnyPlayerName());
-    setDefaultEdition('indian');
     setAiSpeed('slowest');
     setAnimationsEnabled(true);
     setReduceMotion(false);
@@ -107,7 +101,6 @@ export function Settings() {
     setAutoEndTurn(false);
     localStorage.removeItem('greedstreet_muted');
     localStorage.removeItem('greedstreet_player_name');
-    localStorage.removeItem('greedstreet_edition');
     localStorage.removeItem('greedstreet_ai_speed');
     localStorage.removeItem('greedstreet_animations');
     localStorage.removeItem('greedstreet_reduce_motion');
@@ -431,41 +424,6 @@ export function Settings() {
               className="w-full max-w-xs px-4 py-2 rounded-full bg-black/30 border border-white/20 text-white font-['Fredoka',sans-serif] text-sm focus:outline-none focus:border-amber-300"
               placeholder="Sir Tax Evader"
             />
-          </div>
-
-          <div className="space-y-2">
-            <label className="block font-['Fredoka',sans-serif] text-xs font-bold text-slate-300">
-              Favorite World Edition
-            </label>
-            <div className="space-y-2">
-              {(
-                [
-                  { key: 'country', label: 'Countries' },
-                  { key: 'city', label: 'Cities' },
-                  { key: 'classic', label: 'Classic' },
-                ] as const
-              ).map((group) => (
-                <div key={group.key} className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-16 shrink-0">
-                    {group.label}
-                  </span>
-                  {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
-                    <button
-                      key={ed.id}
-                      type="button"
-                      onClick={() => setDefaultEdition(ed.id)}
-                      className={`px-3 py-1 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border transition-all ${
-                        defaultEdition === ed.id
-                          ? 'bg-sky-500 border-white text-white shadow'
-                          : 'bg-black/25 border-white/15 text-slate-300 hover:bg-white/10'
-                      }`}
-                    >
-                      {ed.flag} {ed.label}
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </div>
           </div>
 
           <div className="space-y-2">

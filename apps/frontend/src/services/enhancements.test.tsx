@@ -190,14 +190,25 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     const panel = document.getElementById('step2-edition-panel');
     expect(panel).not.toBeNull();
-    expect(screen.getByText('Country Editions')).toBeInTheDocument();
-    expect(screen.getByText('City Editions')).toBeInTheDocument();
-    expect(screen.getAllByText('Classic').length).toBeGreaterThanOrEqual(2);
+    const country = screen.getByRole('button', { name: 'Country Editions' });
+    const city = screen.getByRole('button', { name: 'City Editions' });
+    const classic = screen.getByRole('button', { name: 'Classic Edition' });
+    expect(country).toHaveAttribute('aria-expanded', 'true');
+    expect(city).toHaveAttribute('aria-expanded', 'false');
+    expect(classic).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('Default')).toBeInTheDocument();
+    fireEvent.click(city);
+    fireEvent.click(classic);
+    fireEvent.click(screen.getByRole('button', { name: /^🇬🇧 London\b/i }));
+    expect(country).toHaveAttribute('aria-expanded', 'true');
+    expect(city).toHaveAttribute('aria-expanded', 'true');
+    expect(classic).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(document.getElementById('step2-edition-panel')).toBeNull();
+    fireEvent.click(trigger);
+    expect(screen.getByRole('button', { name: /^🇬🇧 London\b/i })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('provides all 20 human emotes with categorized animations and renders live pawn bubbles', () => {

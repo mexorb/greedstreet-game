@@ -63,7 +63,7 @@ const CORE_FEATURES = [
   },
   {
     icon: SlidersHorizontal,
-    title: '7 World Editions & House Rules',
+    title: '12 World Editions & House Rules',
     description:
       'Switch between Classic, India, London, Tokyo, New York, Dubai, and Paris boards and toggle Free Parking Jackpot, Jail Bail, or Tax modes.',
     accent: 'bg-rose-500/15 text-rose-300 border-rose-500/25',
@@ -86,7 +86,7 @@ const HOW_TO_PLAY_STEPS = [
   {
     step: '02',
     title: 'Pick a World Edition & Players',
-    body: 'Choose any of the 7 World Editions, customize player names, pawn colors, or profile photos, and toggle optional House Rules such as Free Parking Jackpot or $100 / $50 Jail Bail.',
+    body: 'Choose any of the 12 World Editions, customize player names, pawn colors, or profile photos, and toggle optional House Rules such as Free Parking Jackpot or $100 / $50 Jail Bail.',
   },
   {
     step: '03',
@@ -191,6 +191,7 @@ const FAQ_ITEMS = [
 ];
 
 export function Landing() {
+  const [moreEditionsOpen, setMoreEditionsOpen] = useState(false);
   const navigate = useNavigate();
   const { user, guestLogin } = useAuth();
   const startLocalGame = useGameStore((s) => s.startLocalGame);
@@ -310,39 +311,6 @@ export function Landing() {
               <p className="font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed">
                 Enter the world of GREEDSTREET, where strategy, negotiation and smart decisions determine who becomes the wealthiest player. Challenge friends, trade properties and build your empire.
               </p>
-            </div>
-
-            {/* Edition Filter Chips */}
-            <div className="space-y-2.5">
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Select Board Edition (Country, City &amp; Classic Maps)
-              </span>
-              <div className="space-y-1.5">
-                {([
-                  { key: 'country', label: 'Countries' },
-                  { key: 'city', label: 'Cities' },
-                  { key: 'classic', label: 'Classic' },
-                ] as const).map((group) => (
-                  <div key={group.key} className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-16 shrink-0">
-                      {group.label}
-                    </span>
-                    {WORLD_EDITIONS.filter((ed) => ed.category === group.key).map((ed) => (
-                      <button
-                        key={ed.id}
-                        type="button"
-                        onClick={() => handleSelectEdition(ed.id)}
-                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${edition === ed.id
-                          ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-sm'
-                          : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
-                          }`}
-                      >
-                        {ed.flag} {ed.label}
-                      </button>
-                    ))}
-                  </div>
-                ))}
-              </div>
             </div>
 
             {/* Primary Calls to Action */}
@@ -583,7 +551,8 @@ export function Landing() {
             </p>
           </div>
 
-          {(
+          {(() => {
+            const [countries, cities, classic] = (
             [
               { key: 'country', title: 'Country Editions' },
               { key: 'city', title: 'City Editions' },
@@ -641,7 +610,25 @@ export function Landing() {
                 })}
               </div>
             </div>
-          ))}
+            ));
+            return (
+              <>
+                {countries}
+                <button
+                  type="button"
+                  aria-expanded={moreEditionsOpen}
+                  aria-controls="more-editions"
+                  onClick={() => setMoreEditionsOpen((open) => !open)}
+                  className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-bold text-white hover:bg-white/20"
+                >
+                  More Editions
+                </button>
+                <div id="more-editions" className="space-y-6" hidden={!moreEditionsOpen}>
+                  {moreEditionsOpen && <>{cities}{classic}</>}
+                </div>
+              </>
+            );
+          })()}
         </section>
 
         {/* F. Genuine Gameplay Screenshots */}
