@@ -1,6 +1,6 @@
 // Serialization - Game state serialization for replay, sync, and storage
 
-import type { GameState, Move, Player, Property, Card, TradeOffer, Auction, RulesConfig, UUID, DiceRoll, CustomRule } from '@monopoly/shared';
+import type { GameState, Move, Player, Property, Card, TradeOffer, Auction, RulesConfig, DiceRoll, CustomRule } from '@monopoly/shared';
 import { GamePhase, PlayerAction, PropertyType, PropertyGroup, CardType, AIDifficulty, STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS } from '@monopoly/shared';
 
 /**
@@ -634,7 +634,7 @@ export function replayGame(replay: ReplayFile): GameState[] {
   let currentState = deserializeGameState(replay.initialState);
   states.push(currentState);
 
-  for (const move of replay.moves) {
+  for (let index = 0; index < replay.moves.length; index++) {
     // Apply move (would use GameEngine in practice)
     // This is a simplified version
     currentState = { ...currentState }; // Clone

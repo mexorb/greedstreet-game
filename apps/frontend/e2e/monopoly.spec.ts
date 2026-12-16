@@ -27,7 +27,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     request,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto('/');
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     await expect(page).toHaveTitle(/GREEDSTREET/i);
     await expect(page.getByRole('heading', { name: /GREEDSTREET/i }).first()).toBeVisible();
@@ -70,11 +70,32 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     expect(manifestRes.ok()).toBe(true);
   });
 
+  test('matches Instant Play button dimensions with the other home actions', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const hero = page.getByRole('region', { name: /GREEDSTREET/i }).filter({
+      has: page.getByRole('button', { name: /^How to Play$/i }),
+    });
+    const actions = [
+      hero.getByRole('link', { name: /^Play Now$/i }),
+      hero.getByRole('button', { name: /^How to Play$/i }),
+      hero.getByRole('button', { name: /^Quick Match vs AI$/i }),
+    ];
+    for (const width of [360, 390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const action of actions) await expect(action).toBeVisible();
+      const [play, rulebook, instant] = await Promise.all(actions.map((action) => action.boundingBox()));
+      expect(instant?.width).toBe(play?.width);
+      expect(instant?.height).toBe(play?.height);
+      expect(instant?.width).toBe(rulebook?.width);
+      expect(instant?.height).toBe(rulebook?.height);
+    }
+  });
+
   test('verifies /play header (no duplicate Play Now), Step 2 accordion, board artwork/edges, typography, human emotes & GIF preview', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto('/play');
+    await page.goto('/play', { waitUntil: 'domcontentloaded' });
 
     // Duplicate PLAY NOW removed from /play header
     await expect(page.locator('header a', { hasText: /PLAY NOW/i })).toHaveCount(0);
@@ -237,7 +258,13 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         await page.getByRole('button', { name: /^Start Match$/i }).click();
         await expect(page).toHaveURL(/\/game\//);
         await expect(page.getByText('MAYFAIR').first()).toBeVisible({ timeout: 10000 });
-        const profiles = await page.getByRole('region', { name: 'Player profiles' }).boundingBox();
+        const toggle = page.getByRole('button', { name: /^Show player profiles/ });
+        const profileRegion = page.getByRole('region', { name: 'Player profiles' });
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(profileRegion).toBeHidden();
+        await toggle.click();
+        await expect(page.getByRole('button', { name: /^Hide player profiles/ })).toHaveAttribute('aria-expanded', 'true');
+        const profiles = await profileRegion.boundingBox();
         const board = await page.locator('.monopoly-board-frame').boundingBox();
         expect(profiles).not.toBeNull();
         expect(board).not.toBeNull();

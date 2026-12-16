@@ -212,6 +212,8 @@ import { Board, Piece, CardDisplay, DicePair } from '@monopoly/ui-components';
 
 The browser app uses MQTT for rooms and Quick Match. The Socket.IO networking and modding packages are standalone workspace packages, retained for their package APIs; the browser app does not load them. Quick Match waits for the selected players to acknowledge the same game snapshot before launching. If startup times out, players can ready up again.
 
+Offline saves still use the existing IndexedDB schema, so older games and settings remain readable. The browser does not queue or replay offline moves. Older local avatars and cached avatar records remain readable for compatibility; new profiles use HTTPS image URLs.
+
 ---
 
 ## 🚀 Quick Start

@@ -78,13 +78,14 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
         ? [activeTrade]
         : [];
   const tradeHistory = gameState.tradeHistory ?? [];
+  const activeTradeId = activeTrade?.id;
 
   useEffect(() => {
     if (open) {
-      if (activeTrade?.id) setSelectedTradeId(activeTrade.id);
-      setTab(pendingTrades.length > 0 || activeTrade ? 'active' : initialTab);
+      if (activeTradeId) setSelectedTradeId(activeTradeId);
+      setTab(pendingTrades.length > 0 || activeTradeId ? 'active' : initialTab);
     }
-  }, [open, activeTrade?.id, pendingTrades.length, initialTab]);
+  }, [open, activeTradeId, pendingTrades.length, initialTab]);
 
   if (!open) return null;
 
@@ -286,7 +287,7 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                                   isLight ? 'text-slate-950' : 'text-white'
                                 }`}
                               >
-                                <span>{pr.name}</span>
+                                <span>{pr.name}{pr.isMortgaged ? ' (Mortgaged)' : ''}</span>
                                 <span className="text-[10px] opacity-85">{formatMoney(pr.price)}</span>
                               </span>
                             );
@@ -324,7 +325,7 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                                   isLight ? 'text-slate-950' : 'text-white'
                                 }`}
                               >
-                                <span>{pr.name}</span>
+                                <span>{pr.name}{pr.isMortgaged ? ' (Mortgaged)' : ''}</span>
                                 <span className="text-[10px] opacity-85">{formatMoney(pr.price)}</span>
                               </span>
                             );
@@ -336,6 +337,11 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                     </div>
                   </div>
 
+                  {[...offeredPropObjs, ...requestedPropObjs].some((property) => property.isMortgaged) && (
+                    <p className="rounded-xl border border-amber-400/40 bg-amber-950/30 p-2 text-xs text-amber-100">
+                      Mortgaged deeds stay mortgaged. The new owner pays transfer interest to the bank.
+                    </p>
+                  )}
                   {isSpectator || !isParticipant ? (
                     <div className="flex justify-end gap-2">
                       <Button variant="outline" onClick={onClose}>

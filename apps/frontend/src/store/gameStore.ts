@@ -68,7 +68,6 @@ export const PLAYER_COLOR_CATALOG: PlayerColorOption[] = [
 export const DEFAULT_PLAYER_COLORS = PLAYER_COLOR_CATALOG.map((c) => c.hex);
 
 export interface GameStateExtended extends GameState {
-  pendingMoves: Move[];
   optimisticState: GameState | null;
 }
 
@@ -245,7 +244,6 @@ function clearAITimer() {
 function toExtendedState(state: GameState): GameStateExtended {
   return {
     ...state,
-    pendingMoves: [],
     optimisticState: null,
   };
 }

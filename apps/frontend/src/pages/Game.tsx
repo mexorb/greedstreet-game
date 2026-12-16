@@ -65,6 +65,8 @@ import {
   type BoardRentAlert,
   type FlippedBoardCardType,
 } from '@monopoly/ui-components';
+import { PlayerPanel } from '../components/game/PlayerPanel';
+import { createGuestSyncRetry } from '../services/guestSyncRetry';
 import { AuctionModal } from '../components/game/AuctionModal';
 import { TradeCenterModal } from '../components/game/TradeModals';
 import { ClearSavesButton } from '../components/ClearSavesButton';
@@ -127,47 +129,6 @@ const GROUP_ORDER: Record<string, number> = {
   railroad: 9,
   utility: 10,
 };
-
-const TurnCountdownPill: React.FC<{
-  resetKey: string;
-  durationSeconds: number;
-  variant: 'classic' | 'modern';
-}> = React.memo(({ resetKey, durationSeconds, variant }) => {
-  const [sec, setSec] = useState(durationSeconds);
-  useEffect(() => {
-    setSec(durationSeconds);
-    const id = setInterval(() => {
-      setSec((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [resetKey, durationSeconds]);
-
-  return (
-    <span
-      className={`px-2 py-0.5 rounded-full text-[10px] font-black border border-white/40 ${sec <= 7
-        ? 'bg-rose-600 text-white animate-pulse'
-        : variant === 'classic'
-          ? 'bg-slate-950/60 text-amber-300'
-          : 'bg-amber-300 text-slate-950'
-        }`}
-    >
-      {sec}s
-    </span>
-  );
-});
-
-const TurnCountdownBar: React.FC<{
-  resetKey: string;
-  durationSeconds: number;
-}> = React.memo(({ resetKey, durationSeconds }) => (
-  <div className="relative z-10 w-full h-1.5 rounded-full bg-black/30 overflow-hidden border border-white/20">
-    <div
-      key={resetKey}
-      className="h-full w-full origin-left bg-gradient-to-r from-lime-300 via-amber-300 to-yellow-400 gs-timer-drain"
-      style={{ animationDuration: `${durationSeconds}s` }}
-    />
-  </div>
-));
 
 /** Isolated so typing chat messages never re-renders the Board or Player HUD */
 const TableChatForm: React.FC<{ onSend: (text: string) => void }> = React.memo(({ onSend }) => {
@@ -320,6 +281,7 @@ export function Game() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [flippedDeck, setFlippedDeck] = useState<FlippedBoardCardType | null>(null);
   const [ownedFilter, setOwnedFilter] = useState<'all' | 'buildable' | 'mortgaged'>('all');
+  const [showMobilePlayerProfiles, setShowMobilePlayerProfiles] = useState(false);
   const [feedExpanded, setFeedExpanded] = useState(false);
   const [feedTab, setFeedTab] = useState<'feed' | 'chat'>('feed');
   const [chatMessages, setChatMessages] = useState<
@@ -560,25 +522,11 @@ export function Game() {
   useEffect(() => {
     setActiveRoomCode(roomCode);
     if (!roomCode) return;
-    const retryDelays = [400, 900, 1800, 3600];
-    let syncTimer: ReturnType<typeof setTimeout> | null = null;
-    const stopSync = () => {
-      if (syncTimer !== null) clearTimeout(syncTimer);
-      syncTimer = null;
-    };
-    const requestGuestSync = () => {
-      if (syncTimer !== null || !navigator.onLine || isLocalRoomHost(roomCode) ||
-        useGameStore.getState().roomTransportStatus === 'room_ended') return;
-      const request = (attempt: number) => {
-        syncTimer = null;
-        if (!navigator.onLine || useGameStore.getState().roomTransportStatus === 'room_ended') return;
-        if (attempt < retryDelays.length) {
-          syncTimer = setTimeout(() => request(attempt + 1), retryDelays[attempt]);
-        }
-        broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
-      };
-      request(0);
-    };
+    const { start: requestGuestSync, stop: stopSync } = createGuestSyncRetry(
+      () => navigator.onLine && !isLocalRoomHost(roomCode) &&
+        useGameStore.getState().roomTransportStatus !== 'room_ended',
+      () => broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID }),
+    );
     const unsubscribe = openRoomChannel(
       roomCode,
       async (msg, envelope) => {
@@ -2084,189 +2032,6 @@ export function Game() {
   const iphoneGlassBtn =
     'bg-white/15 hover:bg-white/25 active:scale-[0.98] border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_6px_14px_rgba(0,0,0,0.22)] transition-transform';
 
-  const hexToRgba = (hex: string, alpha: number): string => {
-    const clean = (hex || '#38bdf8').replace('#', '');
-    if (clean.length !== 6) return `rgba(56, 189, 248, ${alpha})`;
-    const r = parseInt(clean.slice(0, 2), 16);
-    const g = parseInt(clean.slice(2, 4), 16);
-    const b = parseInt(clean.slice(4, 6), 16);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  };
-
-  const isLightHex = (hex: string): boolean => {
-    const clean = (hex || '#38bdf8').replace('#', '');
-    if (clean.length !== 6) return false;
-    const r = parseInt(clean.slice(0, 2), 16);
-    const g = parseInt(clean.slice(2, 4), 16);
-    const b = parseInt(clean.slice(4, 6), 16);
-    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.68;
-  };
-
-  const renderPlayerCard = (player: typeof currentPlayer, themeIdx: number) => {
-    const isActive = player.id === currentPlayerId;
-    const ownedProps = gameState.board.filter((p) => p.ownerId === player.id);
-    const ownedGroups = Array.from(
-      new Set(ownedProps.map((p) => p.group).filter(Boolean))
-    ) as PropertyGroup[];
-    const isModernProfile = uiProfile !== 'classic';
-    const useDarkInk = isLightHex(player.color);
-
-    if (isModernProfile) {
-      const modernCardBg =
-        uiProfile === 'cyber-neon'
-          ? `linear-gradient(135deg, ${hexToRgba(player.color, isActive ? 0.34 : 0.16)} 0%, rgba(4, 7, 16, 0.94) 76%)`
-          : uiProfile === 'royal-gold'
-            ? `linear-gradient(135deg, ${hexToRgba(player.color, isActive ? 0.36 : 0.18)} 0%, rgba(28, 20, 6, 0.92) 78%)`
-            : `linear-gradient(135deg, ${hexToRgba(player.color, isActive ? 0.36 : 0.18)} 0%, rgba(8, 12, 22, 0.92) 78%)`;
-      const cashPillClass =
-        uiProfile === 'royal-gold'
-          ? 'bg-amber-400/25 border-yellow-300/55 text-yellow-200'
-          : uiProfile === 'cyber-neon'
-            ? 'bg-cyan-500/20 border-cyan-300/55 text-cyan-200'
-            : uiProfile === 'cherry-pop'
-              ? 'bg-pink-500/25 border-pink-300/55 text-pink-100'
-              : 'bg-emerald-500/25 border-emerald-300/45 text-emerald-200';
-
-      return (
-        <div
-          key={player.id}
-          style={{
-            background: modernCardBg,
-            borderColor: hexToRgba(player.color, isActive ? 0.95 : 0.45),
-            boxShadow: isActive
-              ? `inset 0 1px 0 rgba(255,255,255,0.4), 0 8px 22px ${hexToRgba(player.color, 0.35)}`
-              : 'inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 14px rgba(0,0,0,0.28)',
-          }}
-          className={`gs-player-card relative overflow-visible flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl border-2 transition-colors ${player.isBankrupt ? 'opacity-45 grayscale' : ''
-            }`}
-        >
-          <div
-            className="absolute left-0 top-0 bottom-0 w-1.5 rounded-l-2xl"
-            style={{ backgroundColor: player.color }}
-          />
-          <div className="relative z-10 flex items-center gap-2.5 pl-1">
-            <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
-              <ProfileAvatar url={(player.id === localAvatarSeatId ? localAvatarImage : null) ?? player.avatarUrl} index={themeIdx} isAI={player.isAI} size={40} />
-              {rentPopPlayerId === player.id && (
-                <span className="absolute -top-3 -left-2 z-20 px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black shadow-lg border border-white">
-                  💧💰
-                </span>
-              )}
-              {isActive && (
-                <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-lime-400 border-2 border-slate-950" />
-              )}
-            </div>
-
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-1">
-                <p className="font-['Fredoka',sans-serif] font-bold text-sm text-white leading-tight truncate flex items-center gap-1.5">
-                  <span className="truncate">{player.name}</span>
-                  {player.isBankrupt && (
-                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-600/90 text-white border border-rose-300/50 flex-shrink-0">
-                      BANKRUPT
-                    </span>
-                  )}
-                  {player.inJail && <Lock className="w-3.5 h-3.5 text-amber-300 flex-shrink-0" />}
-                </p>
-                {isActive && (
-                  <TurnCountdownPill resetKey={turnTimerKey} durationSeconds={phaseDurationSeconds} variant="modern" />
-                )}
-              </div>
-
-              <div className="flex items-center justify-between gap-2 mt-1">
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-lg border font-['Fredoka',sans-serif] text-sm font-bold leading-none ${cashPillClass}`}>
-                  {formatMoney(player.money)}
-                </span>
-                {ownedGroups.length > 0 && (
-                  <div className="flex items-center gap-1">
-                    {ownedGroups.map((g) => (
-                      <span
-                        key={g}
-                        className="w-2.5 h-2.5 rounded-sm border border-white/70 shadow-sm"
-                        style={{ backgroundColor: GROUP_BADGE_COLORS[g] }}
-                        title={g}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {isActive && <TurnCountdownBar resetKey={turnTimerKey} durationSeconds={phaseDurationSeconds} />}
-        </div>
-      );
-    }
-
-    return (
-      <div
-        key={player.id}
-        style={{
-          background: `linear-gradient(135deg, ${hexToRgba(player.color, isActive ? 0.96 : 0.86)} 0%, ${hexToRgba(player.color, isActive ? 0.78 : 0.65)} 100%)`,
-          color: useDarkInk ? '#0f172a' : '#ffffff',
-        }}
-        className={`gs-player-card relative overflow-visible flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 transition-colors ${isActive
-          ? 'ring-2 ring-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_10px_26px_rgba(251,191,36,0.38)]'
-          : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_16px_rgba(0,0,0,0.3)] opacity-90'
-          } ${player.isBankrupt ? 'opacity-45 grayscale' : ''}`}
-      >
-        {/* Glossy top sheen */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2 rounded-t-2xl bg-gradient-to-b from-white/25 to-transparent" />
-
-        <div className="relative z-10 flex items-center gap-2.5">
-          <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
-            <ProfileAvatar url={(player.id === localAvatarSeatId ? localAvatarImage : null) ?? player.avatarUrl} index={themeIdx} isAI={player.isAI} size={42} />
-            {isActive && (
-              <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-lime-400 border-2 border-slate-950" />
-            )}
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-1">
-              <p className="font-extrabold text-sm leading-tight truncate drop-shadow-sm flex items-center gap-1.5">
-                <span
-                  className="inline-block w-3 h-3 rounded-full border-2 border-white shadow-[0_0_0_1px_#0f172a] flex-shrink-0"
-                  style={{ backgroundColor: player.color }}
-                  title="Pawn Color"
-                />
-                <span className="truncate">{player.name}</span>
-              </p>
-              {player.isBankrupt && (
-                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-600/90 text-white border border-rose-300/50 flex-shrink-0">
-                  BANKRUPT
-                </span>
-              )}
-              {isActive && (
-                <TurnCountdownPill resetKey={turnTimerKey} durationSeconds={phaseDurationSeconds} variant="classic" />
-              )}
-            </div>
-            <div className="flex items-center justify-between gap-2 mt-0.5">
-              <p className="text-base font-black leading-tight drop-shadow-sm">
-                {formatMoney(player.money)}
-              </p>
-              {ownedGroups.length > 0 && (
-                <div className="flex items-center gap-1">
-                  {ownedGroups.map((g) => (
-                    <span
-                      key={g}
-                      className="w-2.5 h-2.5 rounded-full border border-slate-950"
-                      style={{ backgroundColor: GROUP_BADGE_COLORS[g] }}
-                      title={g}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-          {player.inJail && <Lock className="w-4 h-4 text-amber-200 flex-shrink-0" />}
-        </div>
-
-        {/* Decreasing Turn Timer Bar inside Active Player Profile */}
-        {isActive && <TurnCountdownBar resetKey={turnTimerKey} durationSeconds={phaseDurationSeconds} />}
-      </div>
-    );
-  };
-
   boardHandlersRef.current = {
     onCollectRent: handleCollectRent,
     onFlippedDeckChange: handleFlippedDeckChange,
@@ -2433,8 +2198,31 @@ export function Game() {
             </div>
 
             {/* ALL Players on Left Side (Phone: 2-col, Tablet: 3/4-col, Desktop: vertical stack) */}
-            <div aria-label="Player profiles" role="region" className="order-2 lg:order-none grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-1 gap-2">
-              {gameState.players.map((p, idx) => renderPlayerCard(p, idx))}
+            <button type="button" className="order-2 lg:hidden rounded-xl border border-white/25 bg-slate-950/75 px-3 py-2 text-left text-xs font-bold"
+              onClick={() => setShowMobilePlayerProfiles((open) => !open)}
+              aria-expanded={showMobilePlayerProfiles} aria-controls="game-player-profiles">
+              {showMobilePlayerProfiles ? 'Hide player profiles' : 'Show player profiles'} · Turn: {currentPlayer.name}
+            </button>
+            <div id="game-player-profiles" aria-label="Player profiles" role="region"
+              className={`order-2 lg:order-none ${showMobilePlayerProfiles ? 'grid' : 'hidden'} grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid lg:grid-cols-1 gap-2`}>
+              {gameState.players.map((player, index) => (
+                <PlayerPanel
+                  key={player.id}
+                  player={player}
+                  themeIdx={index}
+                  isActive={player.id === currentPlayerId}
+                  isLocal={!isSpectator && player.id === localAvatarSeatId}
+                  ownedGroups={[...new Set(gameState.board.flatMap((property) =>
+                    property.ownerId === player.id && property.group ? [property.group] : []
+                  ))]}
+                  groupColors={GROUP_BADGE_COLORS}
+                  uiProfile={uiProfile}
+                  avatarUrl={(player.id === localAvatarSeatId ? localAvatarImage : null) ?? player.avatarUrl}
+                  rentPop={rentPopPlayerId === player.id}
+                  turnTimerKey={turnTimerKey}
+                  phaseDurationSeconds={phaseDurationSeconds}
+                />
+              ))}
             </div>
 
             {/* Live Feed & Player Chat Switcher */}
@@ -2719,6 +2507,7 @@ export function Game() {
                             Paid {formatMoney(debt.paidAmount)} / {formatMoney(debt.originalAmount)} • Cash{' '}
                             {formatMoney(debtor?.money ?? 0)}
                           </p>
+                          {canResolve && <p className="text-rose-100/85">Raise cash by selling buildings, mortgaging deeds, or trading.</p>}
                         </div>
                         {canResolve && (
                           <div className="flex flex-wrap items-center justify-center gap-1">

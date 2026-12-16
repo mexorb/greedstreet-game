@@ -141,7 +141,7 @@ function getAISpendableCash(state: GameState, aiPlayer: Player): number {
  * Dynamic AI decision for whether and how quickly to collect a pending 16s rent popup.
  */
 export function evaluateAIRentCollection(
-  state: GameState,
+  _state: GameState,
   aiOwner: Player,
   rentEv: RentEventRecord,
   speedMult = 1,

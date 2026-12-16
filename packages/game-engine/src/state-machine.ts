@@ -2,17 +2,13 @@
 
 import type {
   GameState,
-  GamePhase,
   PlayerAction,
   RulesConfig,
   Move,
   UUID,
-  DiceRoll,
   Player,
   Property,
   TradeOffer,
-  Auction,
-  Card,
   DebtObligation,
   FinancialParty,
   FinancialTransaction,
@@ -23,7 +19,6 @@ import {
   PlayerAction as PlayerActionEnum,
   PropertyType,
   GAME_CONSTANTS,
-  DEFAULT_RULES_CONFIG,
 } from '@monopoly/shared';
 import {
   generateUUID,
@@ -349,10 +344,10 @@ export class GameEngine {
         this.executeAuctionBid(state, move);
         break;
       case PlayerActionEnum.PAY_JAIL_BAIL:
-        this.executePayJailBail(state, move);
+        this.executePayJailBail(state);
         break;
       case PlayerActionEnum.USE_GET_OUT_OF_JAIL_FREE:
-        this.executeUseGetOutOfJailFree(state, move);
+        this.executeUseGetOutOfJailFree(state);
         break;
       case PlayerActionEnum.BUILD_HOUSE:
         this.executeBuildHouse(state, move);
@@ -1140,7 +1135,7 @@ export class GameEngine {
     );
   }
 
-  private executePayJailBail(state: GameState, move: Move): void {
+  private executePayJailBail(state: GameState): void {
     const player = state.players[state.currentPlayerIndex];
     if (!player.inJail) throw new NotInJailError(player.id, player.name);
 
@@ -1166,7 +1161,7 @@ export class GameEngine {
     }
   }
 
-  private executeUseGetOutOfJailFree(state: GameState, move: Move): void {
+  private executeUseGetOutOfJailFree(state: GameState): void {
     const player = state.players[state.currentPlayerIndex];
     if (!player.inJail) throw new NotInJailError(player.id, player.name);
     if (player.getOutOfJailFreeCards <= 0) throw new NoGetOutOfJailFreeCardError(player.id, player.name);
@@ -2439,17 +2434,6 @@ export class GameEngine {
       .filter(d => d.debtorId === player.id && d.status === 'active')
       .reduce((sum, d) => sum + d.remainingAmount, 0);
     player.netWorth = equity - activeOwed - queuedOwed;
-  }
-
-  private transferMoney(state: GameState, fromId: UUID, toId: UUID, amount: number): void {
-    this.applyFinancialTransfer(state, {
-      from: fromId,
-      to: toId,
-      amount,
-      reason: 'trade',
-      description: 'Direct transfer',
-      allowDebt: true,
-    });
   }
 
   /**

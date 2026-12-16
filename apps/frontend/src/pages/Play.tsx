@@ -29,7 +29,6 @@ import {
   broadcastRoomMessage,
   deleteRoom,
   joinOnlineQueue,
-  ONLINE_MATCH_START_TIMEOUT_MS,
   saveActiveRoomMatch,
   loadActiveRoomMatch,
   listActiveRoomMatches,
@@ -41,9 +40,9 @@ import {
   type RoomLobbyConfig,
   type RoomMeta,
 } from '../services/friendLobby';
+import { useQuickMatchCountdown } from '../hooks/useQuickMatchCountdown';
 import { saveGameOffline } from '../services/storage';
 import {
-  createLocalMatchState,
   DEFAULT_PLAYER_COLORS,
   PLAYER_COLOR_CATALOG,
   pickAvailablePlayerColor,
@@ -1006,87 +1005,11 @@ export function Play() {
     ? Math.max(...queueMembers.map((m) => m.readyAt || 0))
     : 0;
 
-  // Auto-start admin-less Online Queue with synchronized 60-second (1-minute) countdown when 2+ players are Ready
-  useEffect(() => {
-    if (!queueAllReady) {
-      setQueueCountdown(null);
-      return;
-    }
-    const session = queueSessionRef.current;
-    if (!session) return;
-    const syncStartAt = (latestQueueReadyAt || Date.now()) + 60_000;
-    const failStart = () => {
-      if (queueSessionRef.current !== session) return;
-      session.updateMember({ isReady: false, readyAt: undefined });
-      setQueueReady(false);
-      setQueueError('The match could not start because not all players connected. Ready up to try again.');
-    };
-    let launched = false;
-    let interval: ReturnType<typeof setInterval> | null = null;
-
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((syncStartAt - Date.now()) / 1000));
-      setQueueCountdown(remaining);
-      if (remaining === 0 && !launched) {
-        launched = true;
-        const membersSnapshot = queueMembersRef.current.slice(0, 6);
-        // Deterministic coordinator (no admin UI) creates the match once for everyone
-        const coordinator = [...membersSnapshot].sort((a, b) => a.id.localeCompare(b.id))[0];
-        if (coordinator?.id === TAB_CLIENT_ID) {
-          const matchCode = `QM-${generateRoomCode().slice(3)}`;
-          const matchPlayers: LocalPlayerConfig[] = membersSnapshot.map((m) => ({
-            name: m.name,
-            isAI: false,
-            color: m.color,
-            clientId: m.id,
-            avatarUrl: m.avatarUrl,
-          }));
-          const gameState = createLocalMatchState(matchPlayers, {
-            startingMoney,
-            freeParkingJackpot,
-            freeParkingJackpotAmount,
-            auctionOnDecline,
-            freeParkingCollectsTaxes,
-            incomeTaxMode,
-            bailAmount,
-            boardEdition,
-          });
-          const payload = {
-            gameId: gameState.id,
-            roomCode: matchCode,
-            gameState,
-            playerIds: membersSnapshot.map((m) => m.id),
-          };
-          void session.startMatch(payload).then((started) => {
-            if (queueSessionRef.current !== session) return;
-            if (started) enterQuickMatch(payload);
-            else failStart();
-          });
-        }
-      }
-      if (Date.now() >= syncStartAt + ONLINE_MATCH_START_TIMEOUT_MS + 5_000) {
-        if (interval) clearInterval(interval);
-        failStart();
-      }
-    };
-
-    interval = setInterval(tick, 500);
-    tick();
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [
-    queueAllReady,
-    latestQueueReadyAt,
-    enterQuickMatch,
-    startingMoney,
-    freeParkingJackpot,
-    freeParkingJackpotAmount,
-    auctionOnDecline,
-    freeParkingCollectsTaxes,
-    incomeTaxMode,
-    boardEdition,
-  ]);
+  useQuickMatchCountdown({
+    queueAllReady, latestQueueReadyAt, queueSessionRef, queueMembersRef, enterQuickMatch,
+    setQueueCountdown, setQueueReady, setQueueError, startingMoney, freeParkingJackpot,
+    freeParkingJackpotAmount, auctionOnDecline, freeParkingCollectsTaxes, incomeTaxMode, bailAmount, boardEdition,
+  });
 
   const handleToggleReady = () => {
     if (!roomCode || !joinedRoom || peerStatus !== 'ready' || startingMatchRef.current) return;

@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
-  ShieldAlert,
   RotateCcw,
   Sparkles,
 } from 'lucide-react';

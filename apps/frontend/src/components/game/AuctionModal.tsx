@@ -242,7 +242,7 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
           {isOpenBiddingPhase ? (
             <div className="rounded-2xl bg-white/5 border border-white/15 p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-bold uppercase tracking-wider text-slate-300">Live Bid Status</span>
+                <span className="font-bold uppercase tracking-wider text-slate-300">Highest bid</span>
                 {highBidder ? (
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.3)]">
                     <span
@@ -256,9 +256,10 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
                     </span>
                   </div>
                 ) : (
-                  <span className="font-black text-amber-300">No bids yet ($10 min)</span>
+                  <span className="font-black text-amber-300">No bids yet</span>
                 )}
               </div>
+              <p className="text-xs text-slate-200">Next minimum bid: <strong>{formatMoney(minNextBid)}</strong></p>
 
               <div className="flex flex-wrap gap-1.5">
                 {gameState.players

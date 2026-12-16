@@ -1,7 +1,7 @@
 // Rules Engine - Rule validation and custom rule processing
 
 import type { RulesConfig, CustomRule, GameState, Player, Property, UUID } from '@monopoly/shared';
-import { PropertyType, PropertyGroup, GamePhase, PlayerAction, GAME_CONSTANTS, DEFAULT_RULES_CONFIG } from '@monopoly/shared';
+import { PropertyType, DEFAULT_RULES_CONFIG } from '@monopoly/shared';
 import { validateRulesConfig as sharedValidateRulesConfig } from '@monopoly/shared';
 
 /**
@@ -200,7 +200,7 @@ export class RuleProcessor {
   /**
    * Apply rules for property purchase/auction
    */
-  applyPropertyRules(state: GameState, property: Property): boolean {
+  applyPropertyRules(_state: GameState, _property: Property): boolean {
     // No auctions rule
     if (this.registry.isEnabled('no-auctions')) {
       return false; // Don't auction
@@ -234,7 +234,7 @@ export class RuleProcessor {
   /**
    * Apply rules for dice rolls
    */
-  applyDiceRollRules(state: GameState, player: Player, diceRoll: { die1: number; die2: number; total: number }): void {
+  applyDiceRollRules(_state: GameState, player: Player, diceRoll: { die1: number; die2: number; total: number }): void {
     if (this.registry.isEnabled('snake-eyes-bonus') && diceRoll.die1 === 1 && diceRoll.die2 === 1) {
       player.money += 500;
     }
@@ -243,7 +243,7 @@ export class RuleProcessor {
   /**
    * Apply rules for trading
    */
-  canTradeAnytime(state: GameState): boolean {
+  canTradeAnytime(_state: GameState): boolean {
     return this.registry.isEnabled('property-trading-anytime');
   }
 

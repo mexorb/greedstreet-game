@@ -303,7 +303,7 @@ function MoreEditionsToggle({
   );
 }
 
-const HOME_ACTION_CLASS = "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-4 py-3 text-center font-['Plus_Jakarta_Sans',sans-serif] text-sm font-bold active:scale-[0.98] transition-all";
+const HOME_ACTION_CLASS = "inline-flex h-12 w-[min(100%,8.5rem)] sm:w-44 items-center justify-center gap-1.5 rounded-full border px-2 py-1 text-center font-['Plus_Jakarta_Sans',sans-serif] text-sm font-bold leading-tight active:scale-[0.98] transition";
 
 const EditionChip = memo(function EditionChip({
   id,
@@ -565,10 +565,10 @@ export function Landing() {
             </section>
 
             {/* Primary Calls to Action */}
-            <div className="grid grid-cols-2 items-stretch gap-3 pt-1">
+            <div className="flex flex-wrap items-stretch gap-3 pt-1">
               <Link
                 to="/play"
-                className={`${HOME_ACTION_CLASS} bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-lg`}
+                className={`${HOME_ACTION_CLASS} border-transparent bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-lg`}
               >
                 <Play className="w-4 h-4 fill-current" />
                 PLAY NOW
@@ -576,7 +576,7 @@ export function Landing() {
               <button
                 type="button"
                 onClick={() => setShowRulebook(true)}
-                className={`${HOME_ACTION_CLASS} bg-white/10 hover:bg-white/15 text-slate-100 border border-white/20`}
+                className={`${HOME_ACTION_CLASS} bg-white/10 hover:bg-white/15 text-slate-100 border-white/20`}
               >
                 <BookOpen className="w-4 h-4 text-amber-300" />
                 HOW TO PLAY
@@ -682,7 +682,7 @@ export function Landing() {
                 <button
                   type="button"
                   onClick={handleQuickMatch}
-                  className={`${HOME_ACTION_CLASS} bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg`}
+                  className={`${HOME_ACTION_CLASS} border-transparent bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg`}
                 >
                   Quick Match vs AI
                   <ArrowRight className="w-4 h-4" />
