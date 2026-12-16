@@ -38,4 +38,24 @@ describe('clearing offline saves', () => {
     await expect(clearSavedGames()).resolves.toBeUndefined();
     expect(clear.mock.calls).toEqual([['games'], ['games']]);
   });
+
+  it('discards pre-clear autosaves waiting for IndexedDB but allows later saves', async () => {
+    const clear = vi.fn().mockResolvedValue(undefined);
+    const put = vi.fn().mockResolvedValue(undefined);
+    type Connection = Awaited<ReturnType<typeof openDB>>;
+    let open!: (db: Connection) => void;
+    vi.mocked(openDB).mockReturnValue(new Promise<Connection>((resolve) => { open = resolve; }));
+    const { clearSavedGames, saveGameOffline } = await import('./storage');
+
+    const waitingSave = saveGameOffline('before', {});
+    const clearing = clearSavedGames();
+    const concurrentSave = saveGameOffline('during', {});
+    open({ clear, put } as unknown as Connection);
+    await Promise.all([waitingSave, clearing, concurrentSave]);
+    expect(put).not.toHaveBeenCalled();
+
+    await saveGameOffline('after', {});
+    expect(put).toHaveBeenCalledOnce();
+    expect(put).toHaveBeenCalledWith('games', expect.objectContaining({ id: 'after' }));
+  });
 });

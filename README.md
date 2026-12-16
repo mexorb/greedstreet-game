@@ -64,9 +64,9 @@ The browser game uses MQTT for rooms and matchmaking. The standalone Socket.IO n
 
 ## GitHub Pages
 
-The deployment workflow builds the frontend with a repository-relative base path. To host at `mohitwarke/greedstreet-game`, create or rename the GitHub repository to that owner and slug, enable Pages with **GitHub Actions**, and push to `master`. The expected Pages URL is:
+The deployment workflow builds the frontend with a repository-relative base path. For a fork, enable Pages with **GitHub Actions** and use your repository's Pages URL. The live game is:
 
-`https://mohitwarke.github.io/greedstreet-game/`
+[mexorb.github.io/greedstreet-game](https://mexorb.github.io/greedstreet-game/)
 
 Set `VITE_GOOGLE_CLIENT_ID` as an Actions variable only if Google sign-in is configured for the deployment. Set `VITE_MQTT_BROKER_URL` if the deployment should use a broker other than the configured default.
 

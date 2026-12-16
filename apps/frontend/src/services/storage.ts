@@ -125,11 +125,6 @@ export async function getAllGamesOffline(): Promise<Array<{ id: string; gameStat
   return db.getAll('games');
 }
 
-export async function deleteGameOffline(gameId: string): Promise<void> {
-  const db = await getDB();
-  await db.delete('games', gameId);
-}
-
 // Settings
 export async function setSetting(key: string, value: any): Promise<void> {
   const db = await getDB();

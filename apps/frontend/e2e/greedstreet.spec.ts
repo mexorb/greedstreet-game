@@ -180,7 +180,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     expect(manifestRes.ok()).toBe(true);
   });
 
-  test('matches Instant Play button dimensions with the other home actions', async ({ page }) => {
+  test('centers Instant Play without changing its button dimensions', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     const hero = page.getByRole('region', { name: /GREEDSTREET/i }).filter({
       has: page.getByRole('button', { name: /^How to Play$/i }),
@@ -198,6 +198,58 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       expect(instant?.height).toBe(play?.height);
       expect(instant?.width).toBe(rulebook?.width);
       expect(instant?.height).toBe(rulebook?.height);
+      const settings = await hero.getByLabel('Guest Display Name').boundingBox();
+      expect(settings).not.toBeNull();
+      expect(instant).not.toBeNull();
+      expect(Math.abs(instant!.x + instant!.width / 2 - settings!.x - settings!.width / 2)).toBeLessThan(1);
+    }
+  });
+
+  test('keeps long Chance and Community Chest content readable at desktop and mobile widths', async ({ page }) => {
+    await page.goto('/');
+    await page.getByLabel('Guest Display Name').fill('LongPlayerNameWithoutSpacesForWrapping');
+    await page.getByRole('button', { name: /^Quick Match vs AI$/i }).first().click();
+    await page.waitForURL(/\/game\//);
+    await expect(page.locator('.gs-board-frame')).toBeVisible();
+    const text = `Collect $1,250 after repairs. ${'VeryLongPropertyNameWithoutSpaces '.repeat(12)}End of card.`;
+    await page.evaluate(async ({ path, text }) => {
+      const { useGameStore }: typeof import('../src/store/gameStore') = await import(/* @vite-ignore */ path);
+      const { gameState } = useGameStore.getState();
+      if (!gameState) throw new Error('Expected a started local game');
+      useGameStore.setState({
+        gameState: {
+          ...gameState,
+          chanceDeck: [{ ...gameState.chanceDeck[0], text }],
+          communityChestDeck: [{ ...gameState.communityChestDeck[0], text }],
+        },
+      });
+    }, { path: GAME_STORE, text });
+    for (const width of [1280, 360]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const deck of ['CHANCE', 'COMMUNITY CHEST']) {
+        await page.locator('.center-deck').getByText(deck, { exact: true }).click();
+        const card = page.locator('.flipped-card-inplace');
+        const description = card.getByRole('region', { name: 'Card description' });
+        const close = card.getByRole('button', { name: 'Flip card back' });
+        const status = card.getByText('Resolved automatically');
+        await expect(card.getByText(deck, { exact: true })).toBeVisible();
+        await expect(description).toHaveText(text.trim());
+        await expect(description.locator('strong')).toHaveText('$1,250');
+        await expect(status).toBeVisible();
+        const closeBox = (await close.boundingBox())!;
+        const descriptionBox = (await description.boundingBox())!;
+        const statusBox = (await status.boundingBox())!;
+        expect(closeBox.width).toBeCloseTo(closeBox.height);
+        expect(closeBox.y + closeBox.height).toBeLessThan(descriptionBox.y);
+        expect(descriptionBox.y + descriptionBox.height).toBeLessThan(statusBox.y);
+        expect(await description.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
+          await description.evaluate((node) => node.clientWidth)
+        );
+        await description.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+        expect(await description.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+        await close.click();
+        await expect(card).toHaveCount(0);
+      }
     }
   });
 
@@ -456,6 +508,19 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     });
     const pageA = await contextA.newPage();
     const pageB = await contextB.newPage();
+    let remainingDroppedRequests = 0;
+    if (visibility === 'Private') {
+      await pageB.routeWebSocket(/^wss?:/, (socket) => {
+        const server = socket.connectToServer();
+        socket.onMessage((data) => {
+          if (remainingDroppedRequests > 0 && data.toString().includes('"type":"SYNC_REQUEST"')) {
+            remainingDroppedRequests--;
+            return;
+          }
+          server.send(data);
+        });
+      });
+    }
     const contextC = visibility === 'Public'
       ? await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
       : null;
@@ -614,6 +679,20 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       const afterGuestMove = await snapshot(pageA);
       await expect.poll(() => snapshot(pageB)).toEqual(afterGuestMove);
       await snap(pageB, `multiplayer-${visibility.toLowerCase()}.png`);
+      if (visibility === 'Private') {
+        // Lose the entire initial backoff burst. Host heartbeats must restart it.
+        remainingDroppedRequests = 5;
+        await pageB.reload();
+        await expect.poll(() => remainingDroppedRequests, { timeout: 15_000 }).toBe(0);
+        await expect.poll(
+          () => pageB.evaluate(async (modulePath) => {
+            const { useGameStore }: typeof import('../src/store/gameStore') = await import(/* @vite-ignore */ modulePath);
+            return useGameStore.getState().roomTransportStatus;
+          }, GAME_STORE),
+          { timeout: 15_000 },
+        ).toBe('connected');
+        await expect.poll(() => snapshot(pageB)).toEqual(afterGuestMove);
+      }
     } finally {
       await contextA.close();
       await contextB.close();

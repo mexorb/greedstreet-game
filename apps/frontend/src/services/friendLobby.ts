@@ -1103,17 +1103,33 @@ export function joinOnlineQueue(
     },
     startMatch: (payload) => {
       if (closed || !currentMember.isReady || cancelStart) return Promise.resolve(false);
+      const guests = payload.playerIds.filter((id) => id !== currentMember.id);
+      const readiness = new Map(guests.map((id) => [id, membersMap.get(id)?.readyAt]));
+      const guestsAreReady = () => guests.every((id) => {
+        const member = membersMap.get(id);
+        return member?.isReady && member.readyAt === readiness.get(id) &&
+          Date.now() - member.updatedAt <= ONLINE_QUEUE_TTL_MS;
+      });
+      if (!guests.length || !guestsAreReady()) return Promise.resolve(false);
       return new Promise<boolean>((resolve) => {
-        const awaiting = new Set(payload.playerIds.filter((id) => id !== currentMember.id));
+        const awaiting = new Set(guests);
         const offer: OnlineQueueStartMessage = {
           type: 'prepare',
           payload: { ...payload, gameState: stripLocalAvatarsForSync(payload.gameState) },
           expiresAt: Date.now() + ONLINE_MATCH_START_TIMEOUT_MS,
         };
         let finished = false;
+        let committing = false;
         const send = () => {
+          if (!committing && !guestsAreReady()) {
+            finish(false);
+            return;
+          }
           if (awaiting.size) publishStart(offer);
-          else publishStart({ type: 'commit', gameId: payload.gameId, hostId: currentMember.id }, () => finish(true));
+          else if (client?.connected && subscribed) {
+            committing = true;
+            publishStart({ type: 'commit', gameId: payload.gameId, hostId: currentMember.id }, () => finish(true));
+          }
         };
         const retry = setInterval(send, 750);
         const timeout = setTimeout(() => finish(false), ONLINE_MATCH_START_TIMEOUT_MS);

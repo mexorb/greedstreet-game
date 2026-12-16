@@ -566,8 +566,12 @@ export function Game() {
             if (msg.ts <= lastHostHeartbeatTsRef.current) return;
             lastHostHeartbeatTsRef.current = msg.ts;
             lastHostHeartbeatRef.current = Date.now();
-            if (store.roomTransportStatus === 'host_offline' || store.roomTransportStatus === 'reconnecting') {
-              setRoomTransportStatus('recovering');
+            if (
+              store.roomTransportStatus === 'recovering' ||
+              store.roomTransportStatus === 'host_offline' ||
+              store.roomTransportStatus === 'reconnecting'
+            ) {
+              if (store.roomTransportStatus !== 'recovering') setRoomTransportStatus('recovering');
               requestGuestSync();
             }
           }

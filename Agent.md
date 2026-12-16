@@ -32,7 +32,7 @@ Read **only** the file owning your task instead of scanning the whole monorepo:
 
 | Area | File Path | What Lives Here |
 | --- | --- | --- |
-| **Boards, Cards & World Editions** | `packages/shared/src/constants.ts` | 7 World Editions (`classic`, `indian`, `london`, `tokyo`, `newyork`, `dubai`, `paris`), `WORLD_EDITIONS`, `getBoardForEdition()`, Chance/Community Chest card definitions |
+| **Boards, Cards & World Editions** | `packages/shared/src/constants.ts` | 12 editions (six country, five city, and Classic), India default, `WORLD_EDITIONS`, `getBoardForEdition()`, Chance/Community Chest card definitions |
 | **Types & Rules Defaults** | `packages/shared/src/types.ts` | `GameState`, `Player`, `Property`, `RulesConfig` (`incomeTaxMode`, `freeParkingJackpotAmount`, `boardEdition`), `BoardEdition` |
 | **Rent, Net Worth & Setup** | `packages/shared/src/utils.ts` | `createInitialGameState`, `calculateRent`, `hasMonopoly`, `calculateNetWorth`, `formatMoney` |
 | **Game Rules Engine** | `packages/game-engine/src/state-machine.ts` | `GameEngine.applyMove` (Jail entry/exit, 3rd failed roll bail+move, doubles out of jail, configured taxes, railroad/utility card rent, even building/unmortgaged sets, trading/counter-offers) |

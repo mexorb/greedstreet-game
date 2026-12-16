@@ -63,14 +63,14 @@ const CORE_FEATURES = [
     icon: SlidersHorizontal,
     title: '12 World Editions & House Rules',
     description:
-      'Switch between Classic, India, London, Tokyo, New York, Dubai, and Paris boards and toggle Free Parking Jackpot, Jail Bail, or Tax modes.',
+      'Choose from six country boards, five city boards, or Classic, and toggle Free Parking Jackpot, Jail Bail, or Tax modes.',
     accent: 'bg-rose-500/15 text-rose-300 border-rose-500/25',
   },
   {
     icon: MessageSquare,
     title: 'Table Chat, Emotes & Built-In Rules',
     description:
-      'Chat with players and bots, trigger pawn emotes, upload custom avatars, switch Dark/Light/AMOLED modes, and check the Rule Book anytime.',
+      'Chat with players and bots, trigger pawn emotes, set an avatar with an HTTPS image URL, switch Dark/Light/AMOLED modes, and check the Rule Book anytime.',
     accent: 'bg-teal-500/15 text-teal-300 border-teal-500/25',
   },
 ];
@@ -679,14 +679,16 @@ export function Landing() {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleQuickMatch}
-                  className={`${HOME_ACTION_CLASS} border-transparent bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg`}
-                >
-                  Quick Match vs AI
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={handleQuickMatch}
+                    className={`${HOME_ACTION_CLASS} border-transparent bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg`}
+                  >
+                    Quick Match vs AI
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>

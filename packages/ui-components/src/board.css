@@ -377,6 +377,52 @@
   margin: 0 0 10px;
 }
 
+.flipped-card-inplace:is(.is-chest, .is-chance) .flipped-card-header {
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.flipped-card-inplace:is(.is-chest, .is-chance) .flipped-card-badge {
+  padding-inline: 8px;
+  line-height: 1.15;
+}
+
+.flipped-card-inplace:is(.is-chest, .is-chance) .flipped-card-close {
+  flex: 0 0 26px;
+  margin-left: auto;
+}
+
+.flipped-card-description {
+  max-height: 6em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.flipped-card-amount {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.flipped-card-inplace:is(.is-chest, .is-chance) .flipped-card-meta {
+  display: grid;
+  gap: 2px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.flipped-card-inplace:is(.is-chest, .is-chance) .flipped-card-meta > :last-child {
+  font-weight: 600;
+}
+
+.flipped-card-description:focus-visible,
+.flipped-card-inplace:is(.is-chest, .is-chance) .flipped-card-close:focus-visible {
+  outline: 2px solid #1e40af;
+  outline-offset: 2px;
+}
+
 /* Individual 2D-Readable Board Tiles */
 .gs-tile {
   position: relative;

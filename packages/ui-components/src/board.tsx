@@ -571,6 +571,9 @@ export const Board: React.FC<BoardProps> = React.memo(({
         ? (gameState.communityChestDiscard[gameState.communityChestDiscard.length - 1] ??
           gameState.communityChestDeck[0])
         : null;
+  const isDrawDeck = flippedDeck === 'chance' || flippedDeck === 'communityChest';
+  const drawDescription = activeDeckCard?.text ??
+    (flippedDeck === 'chance' ? 'Bank pays you dividend of $50' : 'Advance to GO (Collect $200)');
 
   const die1 = gameState.diceRoll?.die1 ?? 5;
   const die2 = gameState.diceRoll?.die2 ?? 4;
@@ -824,16 +827,19 @@ export const Board: React.FC<BoardProps> = React.memo(({
                 </button>
               </div>
 
-              <p className="flipped-card-rule-lead">
-                {flippedDeck === 'incomeTax'
-                  ? `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Income Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.incomeTaxAmount)} Income Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`
-                  : flippedDeck === 'luxuryTax'
-                    ? `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Luxury Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.luxuryTaxAmount)} Luxury Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`
-                    : activeDeckCard?.text ??
-                    (flippedDeck === 'chance'
-                      ? 'Bank pays you dividend of $50'
-                      : 'Advance to GO (Collect $200)')}
-              </p>
+              {isDrawDeck ? (
+                <div className="flipped-card-rule-lead flipped-card-description" role="region" aria-label="Card description" tabIndex={0}>
+                  {drawDescription.split(/(\$\d[\d,]*(?:\.\d{2})?)/).map((part, index) =>
+                    index % 2 === 0 ? part : <strong key={index} className="flipped-card-amount">{part}</strong>
+                  )}
+                </div>
+              ) : (
+                <p className="flipped-card-rule-lead">
+                  {flippedDeck === 'incomeTax'
+                    ? `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Income Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.incomeTaxAmount)} Income Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`
+                    : `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Luxury Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.luxuryTaxAmount)} Luxury Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`}
+                </p>
+              )}
 
               <div className="flipped-card-meta">
                 <span>
