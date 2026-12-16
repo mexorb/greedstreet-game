@@ -884,8 +884,14 @@ export interface OnlineQueueStartPayload {
 }
 
 const ONLINE_QUEUE_TTL_MS = 45 * 1000;
-const ONLINE_QUEUE_TOPIC_PREFIX = 'greedstreet/v1/online-queue';
-const ONLINE_QUEUE_START_TOPIC = 'greedstreet/v1/online-queue-start';
+const ONLINE_QUEUE_TOPIC_PREFIX = 'greedstreet/v1/online-queue-v2';
+const ONLINE_QUEUE_START_TOPIC = 'greedstreet/v1/online-queue-start-v2';
+export const ONLINE_MATCH_START_TIMEOUT_MS = 12_000;
+
+type OnlineQueueStartMessage =
+  | { type: 'prepare'; payload: OnlineQueueStartPayload; expiresAt: number }
+  | { type: 'ack'; gameId: string; memberId: string }
+  | { type: 'commit'; gameId: string; hostId: string };
 
 export function joinOnlineQueue(
   initialMember: Omit<OnlineQueueMember, 'updatedAt'>,
@@ -896,7 +902,7 @@ export function joinOnlineQueue(
   }
 ): {
   updateMember: (patch: Partial<Pick<OnlineQueueMember, 'name' | 'color' | 'avatarUrl' | 'isReady' | 'readyAt'>>) => void;
-  broadcastStart: (payload: OnlineQueueStartPayload) => void;
+  startMatch: (payload: OnlineQueueStartPayload) => Promise<boolean>;
   leave: () => void;
 } {
   let currentMember: OnlineQueueMember = { ...initialMember, updatedAt: Date.now() };
@@ -923,6 +929,17 @@ export function joinOnlineQueue(
   let subscribed = false;
   let closed = false;
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  let prepared: Extract<OnlineQueueStartMessage, { type: 'prepare' }> | null = null;
+  let confirmMember: ((message: Extract<OnlineQueueStartMessage, { type: 'ack' }>) => void) | null = null;
+  let cancelStart: (() => void) | null = null;
+
+  const publishStart = (message: OnlineQueueStartMessage, sent?: () => void) => {
+    if (!client?.connected || !subscribed || closed) return;
+    client.publish(ONLINE_QUEUE_START_TOPIC, JSON.stringify(message), { qos: 1 }, (error) => {
+      if (error) relayDebug('queue match publication failed', message.type);
+      else sent?.();
+    });
+  };
 
   const publishCurrent = () => {
     currentMember = { ...currentMember, updatedAt: Date.now() };
@@ -992,14 +1009,34 @@ export function joinOnlineQueue(
       const text = rawPayload.toString().trim();
       if (topic === ONLINE_QUEUE_START_TOPIC) {
         try {
-          const payload = JSON.parse(text) as OnlineQueueStartPayload;
-          if (payload?.gameId === payload?.gameState?.id && /^QM-[A-Z0-9]{4}$/.test(payload.roomCode) &&
-            Array.isArray(payload.gameState?.players) && Array.isArray(payload.playerIds) &&
-            currentMember.isReady && payload.playerIds.includes(currentMember.id)) {
+          const message = JSON.parse(text) as OnlineQueueStartMessage;
+          if (message?.type === 'ack') {
+            confirmMember?.(message);
+          } else if (message?.type === 'prepare') {
+            const { payload, expiresAt } = message;
+            const now = Date.now();
+            if (!currentMember.isReady || !payload || typeof payload.gameId !== 'string' ||
+              payload.gameId !== payload.gameState?.id || !/^QM-[A-Z0-9]{4}$/.test(payload.roomCode) ||
+              !Number.isFinite(expiresAt) || expiresAt <= now || expiresAt > now + ONLINE_MATCH_START_TIMEOUT_MS + 5_000 ||
+              !Array.isArray(payload.gameState.players) || !Array.isArray(payload.playerIds) ||
+              payload.playerIds.length < 2 || payload.playerIds.length > 6 ||
+              !payload.playerIds.includes(currentMember.id)) return;
+            const host = [...payload.playerIds].sort((a, b) => a.localeCompare(b))[0];
+            if (host === currentMember.id || host !== payload.gameState.hostClientId ||
+              !membersMap.get(host)?.isReady ||
+              !payload.gameState.players.some((player) => player.clientId === currentMember.id)) return;
+            if (prepared && prepared.expiresAt > now && prepared.payload.gameId !== payload.gameId) return;
+            prepared = message;
+            publishStart({ type: 'ack', gameId: payload.gameId, memberId: currentMember.id });
+          } else if (message?.type === 'commit' && currentMember.isReady && prepared &&
+            prepared.expiresAt >= Date.now() && prepared.payload.gameId === message.gameId &&
+            prepared.payload.gameState.hostClientId === message.hostId) {
+            const { payload } = prepared;
+            prepared = null;
             callbacks.onMatchStart({ ...payload, gameState: stripLocalAvatarsForSync(payload.gameState) });
           }
         } catch {
-          // ignore
+          relayDebug('invalid queue match message');
         }
         return;
       }
@@ -1034,6 +1071,8 @@ export function joinOnlineQueue(
   const leave = () => {
     if (closed) return;
     closed = true;
+    cancelStart?.();
+    prepared = null;
     if (heartbeatTimer) {
       clearInterval(heartbeatTimer);
       heartbeatTimer = null;
@@ -1065,20 +1104,46 @@ export function joinOnlineQueue(
 
   return {
     updateMember: (patch) => {
+      if (patch.isReady === false) {
+        prepared = null;
+        cancelStart?.();
+      }
       currentMember = { ...currentMember, ...patch, updatedAt: Date.now() };
       publishCurrent();
       emitQueue();
     },
-    broadcastStart: (payload) => {
-      if (client?.connected && subscribed) {
-        try {
-          client.publish(ONLINE_QUEUE_START_TOPIC, JSON.stringify({
-            ...payload, gameState: stripLocalAvatarsForSync(payload.gameState),
-          }), { qos: 1 });
-        } catch {
-          // ignore
+    startMatch: (payload) => {
+      if (closed || !currentMember.isReady || cancelStart) return Promise.resolve(false);
+      return new Promise<boolean>((resolve) => {
+        const awaiting = new Set(payload.playerIds.filter((id) => id !== currentMember.id));
+        const offer: OnlineQueueStartMessage = {
+          type: 'prepare',
+          payload: { ...payload, gameState: stripLocalAvatarsForSync(payload.gameState) },
+          expiresAt: Date.now() + ONLINE_MATCH_START_TIMEOUT_MS,
+        };
+        let finished = false;
+        const send = () => {
+          if (awaiting.size) publishStart(offer);
+          else publishStart({ type: 'commit', gameId: payload.gameId, hostId: currentMember.id }, () => finish(true));
+        };
+        const retry = setInterval(send, 750);
+        const timeout = setTimeout(() => finish(false), ONLINE_MATCH_START_TIMEOUT_MS);
+        function finish(started: boolean) {
+          if (finished) return;
+          finished = true;
+          clearInterval(retry);
+          clearTimeout(timeout);
+          confirmMember = null;
+          cancelStart = null;
+          resolve(started);
         }
-      }
+        cancelStart = () => finish(false);
+        confirmMember = (ack) => {
+          if (ack.gameId !== payload.gameId || !awaiting.delete(ack.memberId)) return;
+          if (!awaiting.size) send();
+        };
+        send();
+      });
     },
     leave,
   };

@@ -1,8 +1,39 @@
 // Utility Functions
 
-import type { UUID, LobbyCode, DiceRoll, Player, Property, GameState, RulesConfig } from './types';
+import type { UUID, LobbyCode, DiceRoll, Player, Property, GameState, RulesConfig, TradeOffer } from './types';
 import { GAME_CONSTANTS, PropertyType, PropertyGroup, getBoardForEdition, STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS, GamePhase } from './constants';
 import { DEFAULT_RULES_CONFIG } from './types';
+
+export function recordTradeHistory(state: GameState, trade: TradeOffer): void {
+  const history = (state.tradeHistory ??= []);
+  if (!history.some((entry) => entry.id === trade.id)) history.push({ ...trade });
+  if (history.length > 30) history.splice(0, history.length - 30);
+}
+
+export function getMortgageControl(state: GameState, property: Property, viewer: Player) {
+  const isOwner = property.ownerId === viewer.id;
+  const unmortgage = isOwner && property.isMortgaged;
+  const disabled = !isOwner || viewer.isAI || viewer.isBankrupt ||
+    state.players[state.currentPlayerIndex]?.id !== viewer.id;
+  const regularPhase = state.phase === GamePhase.PLAYING ||
+    state.phase === GamePhase.TURN_END || state.phase === GamePhase.TRADING;
+
+  if (unmortgage) {
+    const reservedRent = (state.rentEvents ?? [])
+      .filter((rent) => rent.visitorId === viewer.id && !rent.collected && !rent.expired)
+      .reduce((sum, rent) => sum + Math.max(0, rent.amount), 0);
+    const cost = Math.ceil(property.mortgageValue * (1 + state.rulesConfig.mortgageInterestRate));
+    return { unmortgage, disabled: disabled || !regularPhase || Math.max(0, viewer.money - reservedRent) < cost };
+  }
+
+  const groupHasBuildings = property.type === PropertyType.STREET && property.group &&
+    state.board.some((member) => member.group === property.group && member.houses > 0);
+  return {
+    unmortgage,
+    disabled: disabled || property.isMortgaged || property.houses > 0 ||
+      Boolean(groupHasBuildings) || (!regularPhase && state.phase !== GamePhase.JAIL_DECISION),
+  };
+}
 
 /**
  * Generate a cryptographically secure random UUID

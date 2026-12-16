@@ -46,7 +46,7 @@ In friend rooms, every human player, including the host, must mark themselves re
 | **Dynamic AI Players** | Unpredictable live Auction bidding (Human vs AI & AI vs AI), dynamic Trade negotiation & occasional Counter-Offers, autonomous mortgaging/selling/bankruptcy recovery, auto rent collection, and realistic human-like mistakes |
 | **Board & Audio Polish** | Spring-gliding pawn movement, 12-color interactive player pawn catalog, crisp white-halo 2.5D houses & bouncy hotels, classic GreedStreet corner/property icons (animated cartoon prisoner behind Jail bars, Go To Jail whistle officer, Free Parking coupe, Luxury Tax diamond ring, steam trains), stacked Community Chest & Chance decks, spinning shiny 3D dice, center-board `CHECK` button to reopen missed property popups, 16s `COLLECT RENT` popup (persists across turns & turns grey before closing), and soft low-fatigue WebAudio dice/gavel/note/card/tax SFX |
 | **Rooms, Auth & Persistence** | MQTT public/private friend lobbies with shareable invite links, Google Single Sign-On (SSO) + Guest login, IndexedDB game saves (`storage.ts`), and `localStorage` preferences |
-| **Profile Avatars** | Choose a PNG, JPEG, or WebP from your device (up to 5 MB), or paste a direct HTTPS image URL. Preview the image, then select **Apply Avatar**. Device images are saved as static thumbnails in this browser and are not sent to other players. HTTPS avatars, including GIFs, can be shared by URL. |
+| **Profile Avatars** | Paste a direct HTTPS image or GIF URL, preview it, then select **Apply Avatar**. Previously saved device images still display locally until replaced or reset. |
 
 ---
 
@@ -209,6 +209,8 @@ import { Board, Piece, CardDisplay, DicePair } from '@monopoly/ui-components';
 | `@monopoly/networking` | WebSocket communication | `MonopolyClient`, `MonopolyServer`, message schemas, event types |
 | `@monopoly/modding` | Plugin system | `PluginManager`, `PluginSandbox`, `IPluginAPI`, `PluginManifest` |
 | `@monopoly/ui-components` | React game UI | `Board`, `Piece`, `CardDisplay`, `DicePair`, `Button`, `Modal`, `Toast`, etc. |
+
+The browser app uses MQTT for rooms and Quick Match. The Socket.IO networking and modding packages are standalone workspace packages, retained for their package APIs; the browser app does not load them. Quick Match waits for the selected players to acknowledge the same game snapshot before launching. If startup times out, players can ready up again.
 
 ---
 

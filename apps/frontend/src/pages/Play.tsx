@@ -29,6 +29,7 @@ import {
   broadcastRoomMessage,
   deleteRoom,
   joinOnlineQueue,
+  ONLINE_MATCH_START_TIMEOUT_MS,
   saveActiveRoomMatch,
   loadActiveRoomMatch,
   listActiveRoomMatches,
@@ -36,11 +37,13 @@ import {
   type ActiveRoomMatch,
   type FriendLobbyMember,
   type OnlineQueueMember,
+  type OnlineQueueStartPayload,
   type RoomLobbyConfig,
   type RoomMeta,
 } from '../services/friendLobby';
 import { saveGameOffline } from '../services/storage';
 import {
+  createLocalMatchState,
   DEFAULT_PLAYER_COLORS,
   PLAYER_COLOR_CATALOG,
   pickAvailablePlayerColor,
@@ -89,6 +92,7 @@ export function Play() {
   const [queueReady, setQueueReady] = useState<boolean>(false);
   const [queueStatus, setQueueStatus] = useState<'connecting' | 'ready' | 'error'>('connecting');
   const [queueCountdown, setQueueCountdown] = useState<number | null>(null);
+  const [queueError, setQueueError] = useState<string | null>(null);
   const queueSessionRef = useRef<ReturnType<typeof joinOnlineQueue> | null>(null);
   const [onlineNameInput, setOnlineNameInput] = useState<string>(
     () =>
@@ -927,6 +931,7 @@ export function Play() {
   const handleQuickOnlineMatch = () => {
     if (roomCode) return;
     setRoomError(null);
+    setQueueError(null);
     if (inOnlineQueue) {
       handleLeaveOnlineQueue();
       return;
@@ -959,23 +964,14 @@ export function Play() {
       {
         onQueueChange: (members) => setQueueMembers(members),
         onStatus: (status) => setQueueStatus(status),
-        onMatchStart: async (payload) => {
-          if (!queueSessionRef.current) return;
-          queueSessionRef.current?.leave();
-          queueSessionRef.current = null;
-          setInOnlineQueue(false);
-          setQueueMembers([]);
-          setQueueCountdown(null);
-          await saveGameOffline(payload.gameState.id, payload.gameState);
-          setActiveRoomCode(payload.roomCode);
-          navigate(`/game/${payload.gameId}?room=${encodeURIComponent(payload.roomCode)}`);
-        },
+        onMatchStart: enterQuickMatch,
       }
     );
   };
 
   const handleToggleQueueReady = () => {
     if (!queueSessionRef.current || queueStatus !== 'ready') return;
+    setQueueError(null);
     const next = !queueReady;
     setQueueReady(next);
     queueSessionRef.current.updateMember({
@@ -986,6 +982,21 @@ export function Play() {
 
   const queueMembersRef = useRef<OnlineQueueMember[]>(queueMembers);
   queueMembersRef.current = queueMembers;
+  const enterQuickMatch = useCallback((payload: OnlineQueueStartPayload) => {
+    const session = queueSessionRef.current;
+    if (!session) return;
+    queueSessionRef.current = null;
+    session.leave();
+    setInOnlineQueue(false);
+    setQueueMembers([]);
+    setQueueReady(false);
+    setQueueCountdown(null);
+    if (payload.gameState.hostClientId === TAB_CLIENT_ID) markRoomHost(payload.roomCode, true);
+    useGameStore.getState().adoptOnlineMatch(payload.gameState);
+    saveActiveRoomMatch(payload.roomCode, payload.gameId);
+    setActiveRoomCode(payload.roomCode);
+    navigate(`/game/${payload.gameId}?room=${encodeURIComponent(payload.roomCode)}`);
+  }, [navigate, setActiveRoomCode]);
   const queueAllReady =
     inOnlineQueue &&
     queueStatus === 'ready' &&
@@ -1001,7 +1012,15 @@ export function Play() {
       setQueueCountdown(null);
       return;
     }
+    const session = queueSessionRef.current;
+    if (!session) return;
     const syncStartAt = (latestQueueReadyAt || Date.now()) + 60_000;
+    const failStart = () => {
+      if (queueSessionRef.current !== session) return;
+      session.updateMember({ isReady: false, readyAt: undefined });
+      setQueueReady(false);
+      setQueueError('The match could not start because not all players connected. Ready up to try again.');
+    };
     let launched = false;
     let interval: ReturnType<typeof setInterval> | null = null;
 
@@ -1010,24 +1029,19 @@ export function Play() {
       setQueueCountdown(remaining);
       if (remaining === 0 && !launched) {
         launched = true;
-        if (interval) {
-          clearInterval(interval);
-          interval = null;
-        }
-        const membersSnapshot = queueMembersRef.current;
+        const membersSnapshot = queueMembersRef.current.slice(0, 6);
         // Deterministic coordinator (no admin UI) creates the match once for everyone
         const coordinator = [...membersSnapshot].sort((a, b) => a.id.localeCompare(b.id))[0];
         if (coordinator?.id === TAB_CLIENT_ID) {
           const matchCode = `QM-${generateRoomCode().slice(3)}`;
-          markRoomHost(matchCode, true);
-          const matchPlayers: LocalPlayerConfig[] = membersSnapshot.slice(0, 6).map((m) => ({
+          const matchPlayers: LocalPlayerConfig[] = membersSnapshot.map((m) => ({
             name: m.name,
             isAI: false,
             color: m.color,
             clientId: m.id,
             avatarUrl: m.avatarUrl,
           }));
-          void startLocalGame(matchPlayers, {
+          const gameState = createLocalMatchState(matchPlayers, {
             startingMoney,
             freeParkingJackpot,
             freeParkingJackpotAmount,
@@ -1036,33 +1050,23 @@ export function Play() {
             incomeTaxMode,
             bailAmount,
             boardEdition,
-          }).then((gameId) => {
-            const createdState = useGameStore.getState().gameState;
-            const payload = createdState
-              ? {
-                  gameId,
-                  roomCode: matchCode,
-                  gameState: createdState,
-                  playerIds: membersSnapshot.slice(0, 6).map((m) => m.id),
-                }
-              : null;
-            if (payload && queueSessionRef.current) {
-              queueSessionRef.current.broadcastStart(payload);
-              setTimeout(() => {
-                queueSessionRef.current?.broadcastStart(payload);
-              }, 200);
-            }
-            // Wait 700ms so MQTT PUBLISH flushes to all other queued players before closing socket
-            setTimeout(() => {
-              queueSessionRef.current?.leave();
-              queueSessionRef.current = null;
-              setInOnlineQueue(false);
-              setQueueMembers([]);
-              setActiveRoomCode(matchCode);
-              navigate(`/game/${gameId}?room=${encodeURIComponent(matchCode)}`);
-            }, 700);
+          });
+          const payload = {
+            gameId: gameState.id,
+            roomCode: matchCode,
+            gameState,
+            playerIds: membersSnapshot.map((m) => m.id),
+          };
+          void session.startMatch(payload).then((started) => {
+            if (queueSessionRef.current !== session) return;
+            if (started) enterQuickMatch(payload);
+            else failStart();
           });
         }
+      }
+      if (Date.now() >= syncStartAt + ONLINE_MATCH_START_TIMEOUT_MS + 5_000) {
+        if (interval) clearInterval(interval);
+        failStart();
       }
     };
 
@@ -1074,7 +1078,7 @@ export function Play() {
   }, [
     queueAllReady,
     latestQueueReadyAt,
-    startLocalGame,
+    enterQuickMatch,
     startingMoney,
     freeParkingJackpot,
     freeParkingJackpotAmount,
@@ -1082,8 +1086,6 @@ export function Play() {
     freeParkingCollectsTaxes,
     incomeTaxMode,
     boardEdition,
-    setActiveRoomCode,
-    navigate,
   ]);
 
   const handleToggleReady = () => {
@@ -1369,11 +1371,16 @@ export function Play() {
                     <p className="text-xs font-extrabold text-emerald-300 text-center animate-pulse">
                       All players ready! Starting online match in {queueCountdown}s...
                     </p>
+                  ) : queueCountdown === 0 ? (
+                    <p role="status" className="text-xs font-bold text-emerald-300 text-center">
+                      Confirming match with the selected players...
+                    </p>
                   ) : (
                     <p className="text-[10px] text-slate-300">
                       Waiting for at least 2 players to Ready Up. No admin — match starts automatically for everyone!
                     </p>
                   )}
+                  {queueError && <p role="alert" className="text-xs text-rose-200">{queueError}</p>}
                 </div>
               ) : (
                 <p className="text-[11px] text-slate-400">

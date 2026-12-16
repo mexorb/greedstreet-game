@@ -48,7 +48,6 @@ import {
   Minus,
   Palette,
   Smile,
-  Trash2,
   MessageCircle,
   Send,
 } from 'lucide-react';
@@ -68,12 +67,12 @@ import {
 } from '@monopoly/ui-components';
 import { AuctionModal } from '../components/game/AuctionModal';
 import { TradeCenterModal } from '../components/game/TradeModals';
+import { ClearSavesButton } from '../components/ClearSavesButton';
 import type { AISpeedMode } from './Settings';
 import {
   formatMoney,
+  getMortgageControl,
   GAME_CONSTANTS,
-  getEmoteAnimationClass,
-  getEmoteLiveVariant,
   PropertyGroup,
   type GameState,
 } from '@monopoly/shared';
@@ -561,6 +560,25 @@ export function Game() {
   useEffect(() => {
     setActiveRoomCode(roomCode);
     if (!roomCode) return;
+    const retryDelays = [400, 900, 1800, 3600];
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
+    const stopSync = () => {
+      if (syncTimer !== null) clearTimeout(syncTimer);
+      syncTimer = null;
+    };
+    const requestGuestSync = () => {
+      if (syncTimer !== null || !navigator.onLine || isLocalRoomHost(roomCode) ||
+        useGameStore.getState().roomTransportStatus === 'room_ended') return;
+      const request = (attempt: number) => {
+        syncTimer = null;
+        if (!navigator.onLine || useGameStore.getState().roomTransportStatus === 'room_ended') return;
+        if (attempt < retryDelays.length) {
+          syncTimer = setTimeout(() => request(attempt + 1), retryDelays[attempt]);
+        }
+        broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
+      };
+      request(0);
+    };
     const unsubscribe = openRoomChannel(
       roomCode,
       async (msg, envelope) => {
@@ -571,9 +589,10 @@ export function Game() {
           curState?.hostClientId || loadRoomMeta(roomCode)?.hostClientId;
 
         if (msg.type === 'STATE_SYNC' && msg.senderTabId !== TAB_CLIENT_ID) {
-          if (msg.gameState.id !== gameId) return;
+          if (msg.gameState.id !== gameId || store.roomTransportStatus === 'room_ended') return;
           if (envelope.transportSender !== msg.senderTabId) return;
-          if (trustedHostId && msg.senderTabId !== trustedHostId) {
+          if (msg.senderTabId !== (trustedHostId ?? msg.gameState.hostClientId) ||
+            (msg.gameState.hostClientId && msg.gameState.hostClientId !== msg.senderTabId)) {
             return;
           }
           if (store.roomTransportStatus === 'host_offline' || store.roomTransportStatus === 'reconnecting') {
@@ -582,6 +601,7 @@ export function Game() {
           lastPeerSyncAtRef.current = Date.now();
           lastHostHeartbeatRef.current = Date.now();
           applyRemoteGameState(msg.gameState, msg.senderTabId);
+          stopSync();
           setRoomTransportStatus('connected');
           if (msg.gameState?.id) {
             saveActiveRoomMatch(roomCode, msg.gameState.id);
@@ -596,18 +616,20 @@ export function Game() {
             lastHostHeartbeatRef.current = Date.now();
             if (store.roomTransportStatus === 'host_offline' || store.roomTransportStatus === 'reconnecting') {
               setRoomTransportStatus('recovering');
-              broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
+              requestGuestSync();
             }
           }
         } else if (msg.type === 'ROOM_CLOSED' && msg.senderClientId !== TAB_CLIENT_ID) {
           if (trustedHostId && msg.senderClientId && msg.senderClientId !== trustedHostId) {
             return;
           }
+          stopSync();
           setRoomTransportStatus('room_ended');
         } else if (msg.type === 'SYNC_REQUEST' && msg.senderId !== TAB_CLIENT_ID) {
+          if (envelope.transportSender !== msg.senderId) return;
           lastPeerSyncAtRef.current = Date.now();
           const latest = useGameStore.getState().gameState;
-          if (latest && isLocalRoomHost(roomCode)) {
+          if (latest && latest.id === gameId && isLocalRoomHost(roomCode)) {
             broadcastRoomMessage(roomCode, {
               type: 'STATE_SYNC',
               gameState: latest,
@@ -771,10 +793,12 @@ export function Game() {
           const currStatus = useGameStore.getState().roomTransportStatus;
           if (currStatus === 'room_ended') return;
           if (status === 'error') {
+            stopSync();
             setRoomTransportStatus('reconnecting');
             return;
           }
           if (status === 'connecting') {
+            stopSync();
             setRoomTransportStatus('connecting');
             return;
           }
@@ -784,7 +808,7 @@ export function Game() {
             setRoomTransportStatus(
               amHost ? 'connected' : 'recovering'
             );
-            broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
+            requestGuestSync();
             const store = useGameStore.getState();
             if (store.isSpectator) {
               broadcastRoomMessage(roomCode, {
@@ -838,16 +862,18 @@ export function Game() {
     };
     const onOffline = () => {
       setIsOnline(false);
+      stopSync();
     };
     const requestSyncNow = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
+      requestGuestSync();
     };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     document.addEventListener('visibilitychange', requestSyncNow);
     return () => {
       clearInterval(heartbeatTimer);
+      stopSync();
       if (useGameStore.getState().isSpectator) {
         broadcastRoomMessage(roomCode, {
           type: 'SPECTATOR_LEAVE',
@@ -1492,19 +1518,13 @@ export function Game() {
   }, [gameState?.turn, gameState?.currentPlayerIndex, gameState?.phase, roomCode, muted]);
 
   // Trade offer arrival chime (targeted player only) & Bankruptcy sound
-  const prevTradeIdRef = useRef<string | null>(null);
+  const notifiedTradesRef = useRef(new Set<string>());
   useEffect(() => {
-    const tr = gameState?.activeTrade;
-    if (tr && tr.id !== prevTradeIdRef.current) {
-      prevTradeIdRef.current = tr.id;
-      const targetP = gameState?.players.find((p) => p.id === tr.toPlayerId);
-      if (targetP && !targetP.isAI && (!roomCode || !targetP.clientId || targetP.clientId === TAB_CLIENT_ID)) {
-        playTradeOfferSound(muted);
-      }
-    } else if (!tr) {
-      prevTradeIdRef.current = null;
-    }
-  }, [gameState?.activeTrade, gameState?.players, roomCode, muted]);
+    const offerId = activeTrade?.id;
+    if (!showTradeModal || !offerId || notifiedTradesRef.current.has(offerId)) return;
+    notifiedTradesRef.current.add(offerId);
+    playTradeOfferSound(muted);
+  }, [showTradeModal, activeTrade?.id, muted]);
 
   const prevBankruptCountRef = useRef<number>(0);
   useEffect(() => {
@@ -2127,23 +2147,6 @@ export function Game() {
           <div className="relative z-10 flex items-center gap-2.5 pl-1">
             <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
               <ProfileAvatar url={(player.id === localAvatarSeatId ? localAvatarImage : null) ?? player.avatarUrl} index={themeIdx} isAI={player.isAI} size={40} />
-              {activeEmotes[player.id] && (() => {
-                const em = activeEmotes[player.id];
-                return (
-                  <span
-                    key={`card-${em.ts}`}
-                    aria-hidden="true"
-                    className={`gs-emote-stage gs-live-${getEmoteLiveVariant(em.emoji)} pointer-events-none select-none`}
-                  >
-                    <span className={`gs-emote-pill ${getEmoteAnimationClass(em.emoji)}`}>
-                      {em.emoji}
-                    </span>
-                    <span className="gs-emote-fx gs-emote-fx-1" />
-                    <span className="gs-emote-fx gs-emote-fx-2" />
-                    <span className="gs-emote-fx gs-emote-fx-3" />
-                  </span>
-                );
-              })()}
               {rentPopPlayerId === player.id && (
                 <span className="absolute -top-3 -left-2 z-20 px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-black shadow-lg border border-white">
                   💧💰
@@ -2213,23 +2216,6 @@ export function Game() {
         <div className="relative z-10 flex items-center gap-2.5">
           <div className={`relative flex-shrink-0 transition-transform duration-300 ${rentPopPlayerId === player.id ? 'scale-125 -translate-y-1' : ''}`}>
             <ProfileAvatar url={(player.id === localAvatarSeatId ? localAvatarImage : null) ?? player.avatarUrl} index={themeIdx} isAI={player.isAI} size={42} />
-            {activeEmotes[player.id] && (() => {
-              const em = activeEmotes[player.id];
-              return (
-                <span
-                  key={`card-${em.ts}`}
-                  aria-hidden="true"
-                  className={`gs-emote-stage gs-live-${getEmoteLiveVariant(em.emoji)} pointer-events-none select-none`}
-                >
-                  <span className={`gs-emote-pill ${getEmoteAnimationClass(em.emoji)}`}>
-                    {em.emoji}
-                  </span>
-                  <span className="gs-emote-fx gs-emote-fx-1" />
-                  <span className="gs-emote-fx gs-emote-fx-2" />
-                  <span className="gs-emote-fx gs-emote-fx-3" />
-                </span>
-              );
-            })()}
             {isActive && (
               <span className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-lime-400 border-2 border-slate-950" />
             )}
@@ -2795,6 +2781,7 @@ export function Game() {
                     property={gameState.board.find((p) => p.id === selectedPropertyId)!}
                     gameState={gameState}
                     currentPlayer={currentPlayer}
+                    viewer={viewerPlayer}
                     isSpectator={isSpectator}
                     onClose={() => setShowPropertyDetail(false)}
                     onAction={handleActionClick}
@@ -2890,7 +2877,7 @@ export function Game() {
                     if (isSpectator) return;
                     if (pendingTradesList.length > 0) {
                       setTradeModalTab('active');
-                      setShowTradeModal(true, pendingTradesList[0]);
+                      setShowProposeTrade(true);
                     } else if (!viewerPlayer.isBankrupt) {
                       const firstOpponent = gameState.players.find(
                         (p) => p.id !== viewerPlayer.id && !p.isBankrupt
@@ -2922,7 +2909,7 @@ export function Game() {
                     type="button"
                     onClick={() => {
                       setTradeModalTab('active');
-                      setShowTradeModal(true, pendingTradesList[0]);
+                      setShowProposeTrade(true);
                     }}
                     className="w-full px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-300/50 text-amber-100 text-[11px] font-bold flex items-center justify-between gap-2 transition-colors"
                   >
@@ -3266,7 +3253,7 @@ export function Game() {
               if (isSpectator) return;
               if (pendingTradesList.length > 0) {
                 setTradeModalTab('active');
-                setShowTradeModal(true, pendingTradesList[0]);
+                setShowProposeTrade(true);
               } else if (!viewerPlayer.isBankrupt) {
                 const firstOpponent = gameState.players.find(
                   (p) => p.id !== viewerPlayer.id && !p.isBankrupt
@@ -3338,6 +3325,7 @@ export function Game() {
             ) : (
               <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                 {myPurchasedProps.map((prop) => {
+                  const mortgage = getMortgageControl(gameState, prop, viewerPlayer);
                   const barColor = prop.group ? GROUP_BADGE_COLORS[prop.group] : '#475569';
                   const useDarkText = prop.group ? GROUP_LIGHT_TEXT_SETS.has(prop.group) : false;
                   const isStreet = prop.houseCost > 0;
@@ -3417,20 +3405,21 @@ export function Game() {
                         {prop.houses === 0 && (
                           <button
                             type="button"
+                            disabled={mortgage.disabled}
                             onClick={() => {
                               playMortgageSound(muted);
-                              if (prop.isMortgaged) {
+                              if (mortgage.unmortgage) {
                                 unmortgageProperty(prop.id);
                               } else {
                                 mortgageProperty(prop.id);
                               }
                             }}
-                            className={`px-3 py-1.5 rounded-full border border-white/35 text-xs font-extrabold ${prop.isMortgaged
+                            className={`px-3 py-1.5 rounded-full border border-white/35 text-xs font-extrabold disabled:opacity-45 disabled:cursor-not-allowed ${mortgage.unmortgage
                               ? 'bg-sky-500/80 text-white'
                               : 'bg-rose-500/80 text-white'
                               }`}
                           >
-                            {prop.isMortgaged ? 'Unmortgage' : 'Mortgage'}
+                            {mortgage.unmortgage ? 'Unmortgage' : 'Mortgage'}
                           </button>
                         )}
                       </div>
@@ -4024,22 +4013,10 @@ export function Game() {
             )}
 
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  try {
-                    if (typeof indexedDB !== 'undefined') {
-                      indexedDB.deleteDatabase('greedstreet-game');
-                    }
-                  } catch {
-                    // ignore
-                  }
-                }}
+              <ClearSavesButton
+                label="Clear Saves"
                 className="py-2 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Clear Saves
-              </button>
+              />
               <button
                 type="button"
                 onClick={() => {

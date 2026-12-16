@@ -138,8 +138,8 @@ export function evaluateAIEmoteReactions(
   const newMoves = nextState.moveLog.slice(prevMovesLen);
   const prevTxLen = prevState?.transactions?.length ?? 0;
   const newTx = (nextState.transactions ?? []).slice(prevTxLen);
-  const prevTradeLen = prevState?.tradeHistory?.length ?? 0;
-  const newTradeEvents = (nextState.tradeHistory ?? []).slice(prevTradeLen);
+  const prevTradeIds = new Set(prevState?.tradeHistory?.map((trade) => trade.id));
+  const newTradeEvents = (nextState.tradeHistory ?? []).filter((trade) => !prevTradeIds.has(trade.id));
 
   for (const player of nextState.players) {
     if (!player.isAI) continue;

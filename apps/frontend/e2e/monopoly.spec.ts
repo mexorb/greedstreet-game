@@ -12,15 +12,6 @@ const TINY_GIF_BYTES = Buffer.from([
   0x44, 0x01, 0x00, 0x3b,
 ]);
 
-async function deviceAvatarFile(page: import('@playwright/test').Page) {
-  const raw = await page.evaluate(() => {
-    const canvas = document.createElement('canvas');
-    canvas.getContext('2d')!.fillRect(0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/png').split(',')[1];
-  });
-  return { name: 'avatar.png', mimeType: 'image/png', buffer: Buffer.from(raw, 'base64') };
-}
-
 async function snap(page: import('@playwright/test').Page, filename: string, fullPage = false) {
   if (!SCREENSHOT_DIR) return;
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -266,26 +257,51 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     }
   });
 
-  test('previews and persists a device profile image only after applying it', async ({ page }) => {
+  test('keeps legacy avatars readable but only applies verified HTTPS images', async ({ page }) => {
+    const localAvatar = `data:image/png;base64,${Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=', 'base64').toString('base64')}`;
+    const avatarUrl = 'https://example.com/settings-avatar.gif';
+    await page.route(avatarUrl, (route) => route.fulfill({ contentType: 'image/gif', body: TINY_GIF_BYTES }));
     await page.goto('/settings');
-    const picker = page.getByLabel('Choose a profile image from this device');
-    await picker.setInputFiles({ name: 'not-an-image.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
-    await expect(page.getByRole('alert')).toHaveText('Choose a PNG, JPEG, or WebP image.');
-    const file = await deviceAvatarFile(page);
+    await page.evaluate((avatar) => localStorage.setItem('greedstreet_avatar', avatar), localAvatar);
+    await page.reload();
+    await expect(page.locator('img[src^="data:image/png;base64,"]').first()).toBeVisible();
+    await expect(page.locator('input[type=file]')).toHaveCount(0);
+    const input = page.getByLabel('Avatar image URL');
     const apply = page.getByRole('button', { name: 'Apply Avatar' });
-    await picker.setInputFiles(file);
+    await input.fill('http://example.com/avatar.gif');
+    await expect(apply).toBeDisabled();
+    await input.fill(avatarUrl);
     await expect(apply).toBeEnabled();
-    await expect(page.getByAltText('Avatar preview')).toHaveJSProperty('naturalWidth', 96);
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(apply).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Reset to default' })).toHaveCount(0);
-    await picker.setInputFiles(file);
+    await expect(page.locator('img[src^="data:image/png;base64,"]').first()).toBeVisible();
+    await input.fill(avatarUrl);
     await apply.click();
     await page.reload();
-    await expect(page.locator('img[src^="data:image/png;base64,"]')).toBeVisible();
-    await page.goto('/play');
-    await page.getByRole('button', { name: /^Start Match$/i }).click();
-    await expect(page.locator('.board-pawn-marker img[src^="data:image/png;base64,"]')).toBeVisible();
+    await expect(page.locator(`img[src="${avatarUrl}"]`).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Reset to default' }).click();
+    await expect(page.locator(`img[src="${avatarUrl}"]`)).toHaveCount(0);
+  });
+
+  test('clears only offline saves after confirmation', async ({ page }) => {
+    await page.goto('/settings');
+    const counts = () => page.evaluate(async () => {
+      const { getAllGamesOffline, getSetting } = await import('/src/services/storage.ts');
+      return { games: (await getAllGamesOffline()).length, preference: await getSetting('clear-saves-test') };
+    });
+    await page.evaluate(async () => {
+      const { saveGameOffline, setSetting } = await import('/src/services/storage.ts');
+      await saveGameOffline('example', {});
+      await setSetting('clear-saves-test', 'keep');
+    });
+    const clear = page.getByRole('button', { name: 'Clear Saved Games' });
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await clear.click();
+    expect(await counts()).toEqual({ games: 1, preference: 'keep' });
+    page.once('dialog', (dialog) => dialog.accept());
+    await clear.click();
+    await expect(page.getByRole('status')).toHaveText('Offline saved games cleared.');
+    expect(await counts()).toEqual({ games: 0, preference: 'keep' });
   });
 
   for (const visibility of ['Public', 'Private'] as const) {
@@ -399,20 +415,16 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         const hostPawn = pageA.locator(`.board-pawn-marker img[src="${avatarUrl}"]`);
         await expect(hostPawn).toBeVisible();
         await expect.poll(() => hostPawn.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-        await pageB.getByLabel('Choose a profile image from this device').setInputFiles(await deviceAvatarFile(pageB));
-        await pageB.getByRole('button', { name: 'Apply Avatar' }).click();
-        const devicePawn = '.board-pawn-marker img[src^="data:image/png;base64,"]';
-        await expect(hostPawn).toHaveCount(0);
-        await expect(pageA.locator(devicePawn)).toHaveCount(0);
-        await expect(pageB.locator(devicePawn)).toBeVisible();
         await pageB.getByRole('button', { name: 'Reset to default' }).click();
+        await expect(hostPawn).toHaveCount(0);
         await pageB.keyboard.press('Escape');
         await expect(pageB.getByRole('dialog', { name: 'Game Settings' })).toBeHidden();
       }
 
       await pageA.getByRole('button', { name: /^Emotes$/i }).first().click({ timeout: 5000 });
       await pageA.getByRole('button', { name: /Haha \(😂\)/i }).click();
-      await expect(pageB.locator('.gs-emote-stage.gs-live-laugh .gs-emote-pill', { hasText: '😂' }).first()).toBeVisible();
+      await expect(pageB.locator('.board-pawn-marker .gs-emote-pill', { hasText: '😂' })).toBeVisible();
+      await expect(pageB.locator('.gs-player-card .gs-emote-pill')).toHaveCount(0);
       await pageB.getByRole('button', { name: /^Emotes$/i }).first().click({ timeout: 5000 });
       await pageB.getByRole('button', { name: /Cool \(😎\)/i }).click();
       await expect(pageA.locator('.gs-emote-pill', { hasText: '😎' }).first()).toBeVisible();
@@ -475,6 +487,53 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         if (await leave.isVisible()) await leave.click();
       }
       await Promise.all([hostContext.close(), guestContext.close()]);
+    }
+  });
+
+  test('Quick Match starts one game and synchronizes a move across two contexts', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const contexts = await Promise.all([
+      browser.newContext({ serviceWorkers: 'block' }),
+      browser.newContext({ serviceWorkers: 'block' }),
+    ]);
+    try {
+      const pages = await Promise.all(contexts.map((context) => context.newPage()));
+      const names = pages.map((_, index) => `Match ${index} ${crypto.randomUUID().slice(0, 8)}`);
+      await Promise.all(pages.map(async (page, index) => {
+        await page.goto('/play', { waitUntil: 'domcontentloaded' });
+        await page.getByPlaceholder(/Your Name \(leave blank/).fill(names[index]);
+        await page.getByRole('button', { name: /Play Online \(Quick Match\)/ }).click();
+        await expect(page.getByText('Queue Live', { exact: true })).toBeVisible({ timeout: 15_000 });
+        await expect(page.getByText(names[1 - index], { exact: false })).toBeVisible({ timeout: 20_000 });
+        await page.getByRole('button', { name: 'Ready Up' }).click();
+      }));
+      await Promise.all(pages.map((page) => expect(page).toHaveURL(/\/game\/[^?]+\?room=QM-/, { timeout: 80_000 })));
+      expect(pages[0].url()).toBe(pages[1].url());
+      const modulePath = '/src/store/gameStore.ts';
+      const snapshot = (page: typeof pages[number]) => page.evaluate(async (path) => {
+        const { useGameStore } = await import(/* @vite-ignore */ path);
+        const { gameState, roomTransportStatus, isMyTurn } = useGameStore.getState();
+        return {
+          version: gameState?.stateVersion,
+          players: gameState?.players.map((player) => player.name),
+          dice: gameState?.diceRoll?.total,
+          connected: roomTransportStatus === 'connected',
+          isMyTurn,
+        };
+      }, modulePath);
+      for (const page of pages) await expect.poll(async () => (await snapshot(page)).connected).toBe(true);
+      const initial = await Promise.all(pages.map(snapshot));
+      expect(initial[0].players).toEqual(initial[1].players);
+      expect(initial[0].players).toEqual(expect.arrayContaining(names));
+      expect(initial.filter((state) => state.isMyTurn)).toHaveLength(1);
+      const roller = pages[initial[0].isMyTurn ? 0 : 1];
+      await roller.getByRole('button', { name: /^Roll Dice$/i }).first().click();
+      for (const page of pages) await expect.poll(async () => (await snapshot(page)).dice).toBeGreaterThan(0);
+      const [a, b] = await Promise.all(pages.map(snapshot));
+      expect(b.dice).toBe(a.dice);
+      expect(b.version).toBe(a.version);
+    } finally {
+      await Promise.all(contexts.map((context) => context.close()));
     }
   });
 });

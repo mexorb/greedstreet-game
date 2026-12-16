@@ -18,6 +18,7 @@ import {
   cloneGameState,
   createInitialGameState,
   generateUUID,
+  recordTradeHistory,
 } from '@monopoly/shared';
 import { GameEngine, createRollDiceMove } from '@monopoly/game-engine';
 import { saveGameOffline, getGameOffline } from '../services/storage';
@@ -146,6 +147,7 @@ interface GameStore {
     players: LocalPlayerConfig[],
     rulesConfig?: Partial<RulesConfig>
   ) => Promise<UUID>;
+  adoptOnlineMatch: (state: GameState) => void;
   joinGame: (gameId: UUID, online?: boolean) => Promise<void>;
   leaveGame: () => void;
 
@@ -197,6 +199,11 @@ interface GameStore {
 let aiTimer: ReturnType<typeof setTimeout> | null = null;
 let aiTradeTimer: ReturnType<typeof setTimeout> | null = null;
 let saveOfflineTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function cancelPendingGameAutosave(): void {
+  if (saveOfflineTimer) clearTimeout(saveOfflineTimer);
+  saveOfflineTimer = null;
+}
 let diceRollTimer: ReturnType<typeof setTimeout> | null = null;
 const aiRentTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const aiSkippedRents = new Set<string>();
@@ -367,6 +374,21 @@ function buildPlayers(
   }));
 }
 
+export function createLocalMatchState(
+  playerConfigs: LocalPlayerConfig[],
+  rulesOverrides?: Partial<RulesConfig>,
+): GameState {
+  const rulesConfig = { ...DEFAULT_RULES_CONFIG, ...rulesOverrides };
+  const players = buildPlayers(playerConfigs, rulesConfig.startingMoney);
+  const state = createInitialGameState(generateUUID(), undefined, players, rulesConfig);
+  state.phase = GamePhase.PLAYING;
+  state.turn = 1;
+  state.hostClientId = TAB_CLIENT_ID;
+  state.hostPlayerId = (players.find((p) => p.clientId === TAB_CLIENT_ID) ??
+    players.find((p) => !p.isAI) ?? players[0])?.id;
+  return state;
+}
+
 export const useGameStore = create<GameStore>((set, get) => {
   const syncFromEngine = (engine: GameEngine, broadcast = true) => {
     const state = engine.getState() as GameState;
@@ -444,15 +466,14 @@ export const useGameStore = create<GameStore>((set, get) => {
       pendingTrades.find((t) => {
         if (t.status !== 'pending' || dismissedTradeIds.has(t.id)) return false;
         const target = state.players.find((p) => p.id === t.toPlayerId);
-        if (!target || target.isAI) return false;
-        if (activeRoomCode && target.clientId && target.clientId !== TAB_CLIENT_ID) return false;
+        if (!target || target.isAI || target.isBankrupt) return false;
+        if (activeRoomCode && target.clientId !== TAB_CLIENT_ID) return false;
         return !isExplicitSpectator;
       }) ?? null;
-    const resolvedFocusedTrade =
+    const resolvedFocusedTrade = relevantIncomingTrade ??
       (get().focusedTradeId
         ? pendingTrades.find((t) => t.id === get().focusedTradeId)
         : undefined) ??
-      relevantIncomingTrade ??
       state.activeTrade ??
       pendingTrades[0] ??
       null;
@@ -485,19 +506,15 @@ export const useGameStore = create<GameStore>((set, get) => {
       minimizedAuctionKey: inAuction ? get().minimizedAuctionKey : null,
       auctionOpenBidding: openBidding,
       auctionPassedPlayerIds: mergedPassed,
-      showTradeModal:
-        !isExplicitSpectator &&
-        (Boolean(relevantIncomingTrade) ||
-          (state.phase === GamePhase.TRADING &&
-            Boolean(state.activeTrade) &&
-            !dismissedTradeIds.has(state.activeTrade!.id))),
+      showTradeModal: Boolean(relevantIncomingTrade),
       activeTrade: resolvedFocusedTrade,
       connectionError: null,
     });
 
     // Debounce IndexedDB writes so rapid multiplayer/auction actions stay fluid
-    if (saveOfflineTimer) clearTimeout(saveOfflineTimer);
+    cancelPendingGameAutosave();
     saveOfflineTimer = setTimeout(() => {
+      saveOfflineTimer = null;
       saveGameOffline(state.id, state).catch(() => { });
     }, 650);
 
@@ -1108,24 +1125,18 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
 
     startLocalGame: async (playerConfigs, rulesOverrides) => {
+      const state = createLocalMatchState(playerConfigs, rulesOverrides);
+      get().adoptOnlineMatch(state);
+      return state.id;
+    },
+
+    adoptOnlineMatch: (initialState) => {
       clearAITimer();
       clearAIRentTimers();
       clearDiceRollTimer();
-      const rulesConfig: RulesConfig = {
-        ...DEFAULT_RULES_CONFIG,
-        ...rulesOverrides,
-      };
-      const gameId = generateUUID();
-      const players = buildPlayers(playerConfigs, rulesConfig.startingMoney);
-      const initialState = createInitialGameState(gameId, undefined, players, rulesConfig);
-      initialState.phase = GamePhase.PLAYING;
-      initialState.turn = 1;
-      initialState.hostClientId = TAB_CLIENT_ID;
-      initialState.hostPlayerId = players.find((p) => !p.isAI)?.id ?? players[0]?.id;
-
       const engine = new GameEngine(initialState);
       set({
-        currentGameId: gameId,
+        currentGameId: initialState.id,
         diceRolling: false,
         lastDiceRoll: null,
         minimizedAuctionKey: null,
@@ -1138,8 +1149,9 @@ export const useGameStore = create<GameStore>((set, get) => {
         aiTradeStatusMsg: null,
       });
       syncFromEngine(engine);
-      void saveGameOffline(gameId, engine.getState() as GameState).catch(() => { });
-      return gameId;
+      void saveGameOffline(initialState.id, initialState).catch((error) =>
+        console.warn('Unable to write the initial game save', error)
+      );
     },
 
     joinGame: async (gameId: UUID, online = false) => {
@@ -1910,10 +1922,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
       if (nextState.pendingTrades?.length) {
         const remaining: TradeOffer[] = [];
-        if (!nextState.tradeHistory) nextState.tradeHistory = [];
         for (const t of nextState.pendingTrades) {
           if (t.fromPlayerId === targetId || t.toPlayerId === targetId) {
-            nextState.tradeHistory.push({
+            recordTradeHistory(nextState, {
               ...t,
               status: 'invalid',
               invalidReason: `${target.name} declared bankruptcy`,
@@ -1972,7 +1983,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     setShowTradeModal: (show, trade = null) =>
       set((state) => {
         if (!show) {
-          const dismissedId = trade?.id ?? state.focusedTradeId ?? state.activeTrade?.id;
+          const dismissedId = trade?.id ?? (state.showTradeModal ? state.activeTrade?.id : null);
           const nextDismissed = dismissedId
             ? Array.from(new Set([...state.dismissedTradePopupIds, dismissedId])).slice(-30)
             : state.dismissedTradePopupIds;

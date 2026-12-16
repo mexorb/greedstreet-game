@@ -50,43 +50,70 @@ interface MonopolyDB extends DBSchema {
 const DB_NAME = 'greedstreet-game';
 const DB_VERSION = 1;
 
-let dbInstance: IDBPDatabase<MonopolyDB> | null = null;
+let dbConnection: Promise<IDBPDatabase<MonopolyDB>> | null = null;
+let saveGeneration = 0;
+let clearingGames: Promise<void> | null = null;
 
-async function getDB(): Promise<IDBPDatabase<MonopolyDB>> {
-  if (dbInstance) return dbInstance;
+function getDB(): Promise<IDBPDatabase<MonopolyDB>> {
+  if (dbConnection) return dbConnection;
 
-  dbInstance = await openDB<MonopolyDB>(DB_NAME, DB_VERSION, {
-    upgrade(db) {
-      // Games store
-      const gameStore = db.createObjectStore('games', { keyPath: 'id' });
-      gameStore.createIndex('by-last-synced', 'lastSynced');
-
-      // Lobbies store
-      db.createObjectStore('lobbies', { keyPath: 'id' });
-
-      // Replays store
-      db.createObjectStore('replays', { keyPath: 'id' });
-
-      // Settings store
-      db.createObjectStore('settings', { keyPath: 'key' });
-
-      // Plugins store
-      db.createObjectStore('plugins', { keyPath: 'id' });
-    },
+  let blocked = false;
+  const connection = new Promise<IDBPDatabase<MonopolyDB>>((resolve, reject) => {
+    const opening = openDB<MonopolyDB>(DB_NAME, DB_VERSION, {
+      blocked() {
+        blocked = true;
+        reject(new Error('Offline storage is blocked. Close other GREEDSTREET tabs and try again.'));
+      },
+      blocking(_currentVersion, _blockedVersion, event) {
+        (event.target as IDBDatabase).close();
+        if (dbConnection === connection) dbConnection = null;
+      },
+      terminated() {
+        if (dbConnection === connection) dbConnection = null;
+      },
+      upgrade(db) {
+        const gameStore = db.createObjectStore('games', { keyPath: 'id' });
+        gameStore.createIndex('by-last-synced', 'lastSynced');
+        db.createObjectStore('lobbies', { keyPath: 'id' });
+        db.createObjectStore('replays', { keyPath: 'id' });
+        db.createObjectStore('settings', { keyPath: 'key' });
+        db.createObjectStore('plugins', { keyPath: 'id' });
+      },
+    });
+    opening.then((db) => {
+      if (blocked) db.close();
+      else resolve(db);
+    }, reject);
+  }).catch((error) => {
+    if (dbConnection === connection) dbConnection = null;
+    throw error;
   });
-
-  return dbInstance;
+  dbConnection = connection;
+  return connection;
 }
 
 // Games
 export async function saveGameOffline(gameId: string, gameState: any, pendingMoves: any[] = []): Promise<void> {
+  if (clearingGames) return;
+  const generation = saveGeneration;
   const db = await getDB();
+  if (generation !== saveGeneration) return;
   await db.put('games', {
     id: gameId,
     gameState,
     lastSynced: Date.now(),
     pendingMoves,
   });
+}
+
+export function clearSavedGames(): Promise<void> {
+  if (clearingGames) return clearingGames;
+  saveGeneration++;
+  // A store transaction preserves preferences and avoids blocking on open connections.
+  clearingGames = getDB().then((db) => db.clear('games')).finally(() => {
+    clearingGames = null;
+  });
+  return clearingGames;
 }
 
 export async function getGameOffline(gameId: string): Promise<{ gameState: any; pendingMoves: any[] } | null> {

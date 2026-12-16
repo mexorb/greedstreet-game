@@ -8,7 +8,7 @@ import { GameEngine, createRollDiceMove, createEndTurnMove, serializeGameState, 
 import { Board, Modal, PropertyDetail } from '@monopoly/ui-components';
 import { AuctionModal } from '../components/game/AuctionModal';
 import { TradeCenterModal } from '../components/game/TradeModals';
-import { useGameStore } from './gameStore';
+import { createLocalMatchState, useGameStore } from './gameStore';
 import { useAuthStore } from './authStore';
 import {
   cachePlayerAvatar,
@@ -24,6 +24,8 @@ import {
   markRoomHost,
   openRoomChannel,
   closeRoomChannel,
+  joinOnlineQueue,
+  ONLINE_MATCH_START_TIMEOUT_MS,
   TAB_CLIENT_ID,
 } from '../services/friendLobby';
 import {
@@ -170,6 +172,72 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(screen.getByText('$2,000')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'BUY' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'MORTGAGE' })).toBeInTheDocument();
+  });
+
+  it('only lets the owner unmortgage a property and updates the deed from snapshots', async () => {
+    await useGameStore.getState().startLocalGame([
+      { name: 'Owner', isAI: false },
+      { name: 'Guest', isAI: false },
+    ]);
+    const state = useGameStore.getState().gameState!;
+    const [owner, guest] = state.players;
+    const property = { ...state.board[1], ownerId: owner.id, isMortgaged: true };
+    const onAction = vi.fn();
+    const deed = (viewer: typeof owner, isMortgaged: boolean) => React.createElement(PropertyDetail, {
+      property: { ...property, isMortgaged },
+      gameState: state,
+      currentPlayer: owner,
+      viewer,
+      onClose: vi.fn(),
+      onAction,
+    });
+    const { rerender } = render(deed(guest, true));
+    const mortgage = screen.getByRole('button', { name: 'MORTGAGE' });
+    expect(mortgage).toBeDisabled();
+    fireEvent.click(mortgage);
+    expect(onAction).not.toHaveBeenCalled();
+
+    rerender(deed(owner, true));
+    const unmortgage = screen.getByRole('button', { name: 'UNMORTGAGE' });
+    expect(unmortgage).toBeEnabled();
+    fireEvent.click(unmortgage);
+    expect(onAction).toHaveBeenCalledWith('unmortgageProperty', { propertyId: property.id });
+    rerender(deed(owner, false));
+    expect(screen.getByRole('button', { name: 'MORTGAGE' })).toBeEnabled();
+  });
+
+  it('opens trade prompts only for the room client responding, including counteroffers', async () => {
+    const store = useGameStore.getState();
+    await store.startLocalGame([
+      { name: 'Local', isAI: false, clientId: TAB_CLIENT_ID },
+      { name: 'Remote sender', isAI: false, clientId: 'remote-a' },
+      { name: 'Other guest', isAI: false, clientId: 'remote-b' },
+    ]);
+    store.setActiveRoomCode('TRDTEST');
+    const base = useGameStore.getState().gameState!;
+    const [local, sender, bystander] = base.players;
+    const offer = (id: string, fromPlayerId: string, toPlayerId: string) => ({
+      id, fromPlayerId, toPlayerId, status: 'pending' as const,
+      offeredMoney: 1, requestedMoney: 0, offeredProperties: [], requestedProperties: [],
+      offeredGetOutOfJailFree: 0, requestedGetOutOfJailFree: 0, createdAt: Date.now(),
+      expiresAt: Date.now() + 60_000,
+    });
+    const snapshot = (trade: ReturnType<typeof offer>, version: number) => store.applyRemoteGameState({
+      ...base, phase: GamePhase.TRADING, pendingTrades: [trade], activeTrade: trade,
+      stateVersion: (base.stateVersion ?? 0) + version,
+    });
+    snapshot(offer('unrelated', sender.id, bystander.id), 1);
+    expect(useGameStore.getState().showTradeModal).toBe(false);
+    snapshot(offer('outgoing', local.id, sender.id), 2);
+    expect(useGameStore.getState().showTradeModal).toBe(false);
+    const counter = offer('counter', sender.id, local.id);
+    snapshot(counter, 3);
+    expect(useGameStore.getState().showTradeModal).toBe(true);
+    expect(useGameStore.getState().activeTrade?.id).toBe(counter.id);
+    store.setShowTradeModal(false);
+    snapshot(counter, 4);
+    expect(useGameStore.getState().showTradeModal).toBe(false);
+    expect(useGameStore.getState().gameState?.pendingTrades).toHaveLength(1);
   });
 
   it('supports switching to all 7 World Editions', async () => {
@@ -1849,6 +1917,55 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(screen.getByText(/Spectator View/)).toBeTruthy();
     expect(screen.queryByText('ROLL DICE')).toBeNull();
     useGameStore.getState().setSpectatorMode(false);
+  });
+
+  it('commits Quick Match only after all selected seats acknowledge and times out otherwise', async () => {
+      vi.useFakeTimers();
+      const publishes: Array<{ topic: string; type: string }> = [];
+      const relay = Object.assign(new EventEmitter(), {
+        connected: true,
+        end: vi.fn(),
+        subscribe: (topics: string[], options: { qos: number }, callback: (
+          error: null, grants: { qos: number }[],
+        ) => void) => callback(null, topics.map(() => ({ qos: options.qos }))),
+        publish: (topic: string, raw: string, _options: object, callback?: (error?: Error) => void) => {
+          if (raw) publishes.push({ topic, type: JSON.parse(raw).type });
+          callback?.();
+        },
+      });
+      const connect = vi.spyOn(mqtt, 'connect').mockReturnValue(relay as unknown as ReturnType<typeof mqtt.connect>);
+      const peers = [TAB_CLIENT_ID, 'guest-1', 'guest-2'];
+      const session = joinOnlineQueue({
+        id: TAB_CLIENT_ID, name: 'Host', color: '#10B981', isReady: true, joinedAt: Date.now(),
+      }, { onQueueChange: vi.fn(), onMatchStart: vi.fn() });
+      const state = createLocalMatchState(peers.map((id) => ({ name: id, isAI: false, clientId: id })));
+      const payload = { gameId: state.id, roomCode: 'QM-TEST', gameState: state, playerIds: peers };
+      try {
+        relay.emit('connect');
+        const start = session.startMatch(payload);
+        const topic = publishes.find(({ type }) => type === 'prepare')!.topic;
+        const acknowledge = (memberId: string, gameId = payload.gameId) =>
+          relay.emit('message', topic, Buffer.from(JSON.stringify({ type: 'ack', gameId, memberId })));
+        acknowledge('guest-1');
+        acknowledge('guest-1');
+        acknowledge('guest-2', 'different-game');
+        await vi.advanceTimersByTimeAsync(800);
+        expect(publishes.filter(({ type }) => type === 'prepare')).toHaveLength(2);
+        expect(publishes.some(({ type }) => type === 'commit')).toBe(false);
+        acknowledge('guest-2');
+        await expect(start).resolves.toBe(true);
+        expect(publishes.filter(({ type }) => type === 'commit')).toHaveLength(1);
+
+        const nextState = createLocalMatchState(peers.map((id) => ({ name: id, isAI: false, clientId: id })));
+        const failed = session.startMatch({ ...payload, gameId: nextState.id, gameState: nextState });
+        await vi.advanceTimersByTimeAsync(ONLINE_MATCH_START_TIMEOUT_MS);
+        await expect(failed).resolves.toBe(false);
+        expect(publishes.filter(({ type }) => type === 'commit')).toHaveLength(1);
+      } finally {
+        session.leave();
+        connect.mockRestore();
+        vi.useRealTimers();
+      }
   });
 
   it('routes non-host P2P actions via host ACTION_REQUEST/ACTION_ACK and rejects unauthorized senders', async () => {

@@ -41,6 +41,7 @@ import {
   mergeRulesConfig,
   createInitialGameState,
   formatMoney,
+  recordTradeHistory,
 } from '@monopoly/shared';
 import { GameNotFoundError, InvalidGamePhaseError, NotYourTurnError, PlayerNotInGameError, PlayerBankruptError, InsufficientFundsError, PropertyNotFoundError, PropertyNotOwnedError, PropertyAlreadyOwnedError, PropertyMortgagedError, CannotMortgageWithHousesError, MustBuildEvenlyError, MaxHousesReachedError, MaxHotelsReachedError, InvalidTradeError, TradeNotFoundError, TradeExpiredError, TradeAlreadyResolvedError, AuctionNotFoundError, AuctionEndedError, InvalidBidError, NotInJailError, AlreadyRolledError, MustResolveJailFirstError, NoGetOutOfJailFreeCardError } from '@monopoly/shared';
 
@@ -1434,8 +1435,7 @@ export class GameEngine {
       const [replaced] = state.pendingTrades.splice(counterTargetIdx, 1);
       replaced.status = 'rejected';
       replaced.respondedAt = move.timestamp;
-      if (!state.tradeHistory) state.tradeHistory = [];
-      state.tradeHistory.push(replaced);
+      recordTradeHistory(state, replaced);
     }
 
     state.pendingTrades.push(trade);
@@ -1468,13 +1468,7 @@ export class GameEngine {
     if (state.pendingTrades) {
       state.pendingTrades = state.pendingTrades.filter(t => t.id !== trade.id);
     }
-    if (!state.tradeHistory) state.tradeHistory = [];
-    if (!state.tradeHistory.some(t => t.id === trade.id)) {
-      state.tradeHistory.push({ ...trade });
-      if (state.tradeHistory.length > 30) {
-        state.tradeHistory.splice(0, state.tradeHistory.length - 30);
-      }
-    }
+    recordTradeHistory(state, trade);
     state.activeTrade = state.pendingTrades?.[0] ?? undefined;
   }
 
@@ -1526,8 +1520,7 @@ export class GameEngine {
         t.status = 'invalid';
         t.invalidReason = invalidReason;
         t.respondedAt = Date.now();
-        if (!state.tradeHistory) state.tradeHistory = [];
-        state.tradeHistory.push({ ...t });
+        recordTradeHistory(state, t);
         if (state.activeTrade?.id === t.id) {
           state.activeTrade = undefined;
         }
@@ -1562,13 +1555,7 @@ export class GameEngine {
         t.status = 'expired';
         t.invalidReason = 'Trade offer expired';
         t.respondedAt = t.expiresAt;
-        if (!state.tradeHistory) state.tradeHistory = [];
-        if (!state.tradeHistory.some((h) => h.id === t.id)) {
-          state.tradeHistory.push({ ...t });
-          if (state.tradeHistory.length > 30) {
-            state.tradeHistory.splice(0, state.tradeHistory.length - 30);
-          }
-        }
+        recordTradeHistory(state, t);
         if (state.activeTrade?.id === t.id) {
           state.activeTrade = undefined;
         }
@@ -1976,8 +1963,7 @@ export class GameEngine {
           t.status = 'invalid';
           t.invalidReason = `${player.name} declared bankruptcy`;
           t.respondedAt = move.timestamp;
-          if (!state.tradeHistory) state.tradeHistory = [];
-          state.tradeHistory.push({ ...t });
+          recordTradeHistory(state, t);
         } else {
           surviving.push(t);
         }

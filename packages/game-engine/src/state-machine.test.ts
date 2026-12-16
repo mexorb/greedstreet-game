@@ -721,7 +721,13 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
     ).toThrow(/already rolled this turn/);
 
     // Accepting trade1 automatically invalidates incompatible trade2 (same propA no longer owned by p1)
-    const afterAccept = engine.applyMove({
+    const history = Array.from({ length: 30 }, (_, index) => ({
+      ...withTwoTrades.pendingTrades![0],
+      id: `old-trade-${index}`,
+      status: 'rejected' as const,
+    }));
+    const engineWithHistory = new GameEngine({ ...afterBonusRoll, tradeHistory: history });
+    const afterAccept = engineWithHistory.applyMove({
       playerId: p2.id,
       turn: 3,
       phase: GamePhase.TRADING,
@@ -729,6 +735,8 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
       data: { tradeId: trade1Id },
     });
     expect(afterAccept.pendingTrades?.length).toBe(0);
+    expect(afterAccept.tradeHistory).toHaveLength(30);
+    expect(afterAccept.tradeHistory?.[0].id).toBe('old-trade-2');
     expect(afterAccept.tradeHistory?.some((t) => t.id === trade1Id && t.status === 'accepted')).toBe(true);
     expect(afterAccept.tradeHistory?.some((t) => t.id === trade2Id && t.status === 'invalid' && Boolean(t.invalidReason))).toBe(true);
   });

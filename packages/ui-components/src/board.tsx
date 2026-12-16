@@ -13,6 +13,7 @@ import {
   PropertyGroup as PropertyGroupEnum,
   WORLD_EDITIONS,
   formatMoney,
+  getMortgageControl,
   getEmoteAnimationClass,
   getEmoteLiveVariant,
 } from '@monopoly/shared';
@@ -1088,6 +1089,7 @@ interface PropertyDetailProps {
   property: Property;
   gameState: GameState;
   currentPlayer: Player;
+  viewer?: Player;
   isSpectator?: boolean;
   onClose: () => void;
   onAction: (action: string, data?: unknown) => void;
@@ -1097,13 +1099,16 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
   property,
   gameState,
   currentPlayer,
+  viewer = currentPlayer,
   isSpectator = false,
   onClose,
   onAction,
 }) => {
   const owner = gameState.players.find((p) => p.id === property.ownerId);
-  const isOwner = owner?.id === currentPlayer.id;
-  const canBuy = !property.ownerId && currentPlayer.money >= property.price && property.price > 0;
+  const isOwner = owner?.id === viewer.id && viewer.id === currentPlayer.id && !viewer.isAI;
+  const canBuy = viewer.id === currentPlayer.id && !viewer.isAI &&
+    !property.ownerId && viewer.money >= property.price && property.price > 0;
+  const mortgage = getMortgageControl(gameState, property, viewer);
   const headerBg = property.group ? GROUP_COLORS[property.group] : '#1D6FB8';
   const headerText = property.group ? GROUP_TEXT_COLORS[property.group] : '#FFFFFF';
   const groupProps = property.group
@@ -1340,14 +1345,14 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
         <button
           type="button"
           className="deed-btn deed-btn-warning disabled:opacity-45"
-          disabled={!isOwner || property.houses > 0}
+          disabled={mortgage.disabled}
           onClick={() =>
-            onAction(property.isMortgaged ? 'unmortgageProperty' : 'mortgageProperty', {
+            onAction(mortgage.unmortgage ? 'unmortgageProperty' : 'mortgageProperty', {
               propertyId: property.id,
             })
           }
         >
-          {property.isMortgaged ? 'UNMORTGAGE' : 'MORTGAGE'}
+          {mortgage.unmortgage ? 'UNMORTGAGE' : 'MORTGAGE'}
         </button>
       </div>
       )}

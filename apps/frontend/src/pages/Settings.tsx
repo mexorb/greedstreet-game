@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Volume2, VolumeX, Sparkles, Globe2, Trash2, Save, RotateCcw, Check, Gauge, Zap } from 'lucide-react';
+import { Volume2, VolumeX, Sparkles, Globe2, Save, RotateCcw, Check, Gauge, Zap } from 'lucide-react';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
 import { useAuth } from '../hooks/useAuth';
 import { useGameStore } from '../store/gameStore';
@@ -8,6 +8,7 @@ import { TAB_CLIENT_ID } from '../services/friendLobby';
 import { useAppTheme, type AppThemeMode } from '../services/appTheme';
 import { getStoredAvatar } from '../services/avatar';
 import { AvatarEditor } from '../components/AvatarEditor';
+import { ClearSavesButton } from '../components/ClearSavesButton';
 import { pickFunnyPlayerName } from '../services/localAI';
 import {
   playPropertyNoteSound,
@@ -103,17 +104,6 @@ export function Settings() {
     localStorage.removeItem('greedstreet_autoflip');
     localStorage.removeItem('greedstreet_auto_end_turn');
     showToast('Settings reset to defaults');
-  };
-
-  const handleClearSavedGames = async () => {
-    try {
-      if (typeof indexedDB !== 'undefined') {
-        indexedDB.deleteDatabase('greedstreet-game');
-      }
-      showToast('Offline saved games cleared!');
-    } catch {
-      showToast('Unable to clear offline storage');
-    }
   };
 
   return (
@@ -432,14 +422,10 @@ export function Settings() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
-            <button
-              type="button"
-              onClick={handleClearSavedGames}
+            <ClearSavesButton
+              label="Clear Saved Games"
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-200 font-['Fredoka',sans-serif] text-xs font-bold transition-all"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Clear Saved Games
-            </button>
+            />
             <button
               type="button"
               onClick={handleReset}
