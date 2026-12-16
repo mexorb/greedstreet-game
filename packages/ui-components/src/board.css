@@ -919,6 +919,10 @@
   font-size: clamp(0.54rem, 0.8vw, 0.68rem);
 }
 
+.board-pawn-marker.has-emote {
+  z-index: 5;
+}
+
 .board-jail-bars-front {
   position: absolute;
   left: 3.46%;
@@ -1789,7 +1793,7 @@
   }
 }
 
-/* Live MS Teams-Style Pawn & Profile Emote Animations (GPU transform/opacity only) */
+/* Live pawn emotes */
 @keyframes gsEmoteStageLife {
   0% {
     opacity: 0;
@@ -1983,6 +1987,14 @@
   will-change: transform, opacity;
 }
 
+.gs-emote-stage.is-below-pawn {
+  top: calc(100% + 10px);
+}
+
+.gs-emote-stage.is-inset-left {
+  left: calc(50% + 14px);
+}
+
 .gs-emote-pill {
   position: relative;
   display: inline-flex;
@@ -1993,7 +2005,7 @@
   background: rgba(255, 255, 255, 0.96);
   border: 1.5px solid #0f172a;
   box-shadow: 0 6px 14px rgba(15, 23, 42, 0.42);
-  font-size: 0.95rem;
+  font-size: clamp(1.1rem, 2.4vw, 1.3rem);
   line-height: 1.1;
   will-change: transform, opacity;
 }
@@ -2121,8 +2133,11 @@
   .gs-emote-stage,
   .gs-emote-pill {
     animation: none !important;
-    transform: translate(-50%, -2px) scale(1);
     opacity: 1;
+  }
+
+  .gs-emote-pill {
+    transform: translateX(-50%);
   }
 
   .gs-emote-fx {

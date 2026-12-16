@@ -61,6 +61,7 @@ tools/               Shared ESLint and TypeScript configuration
 ```
 
 The browser game uses MQTT for rooms and matchmaking. The standalone Socket.IO networking and modding packages are not loaded by the browser app.
+In an active room, local audio and display-name settings do not restart state synchronization. Guests follow host snapshots; action acknowledgements are handled only by the intended guest.
 
 ## GitHub Pages
 

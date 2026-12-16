@@ -630,11 +630,9 @@ export function openRoomChannel(
       ['ROOM_META', 'LOBBY_ROSTER', 'ROOM_CONFIG', 'JOIN_REJECTED', 'ROOM_CLOSED', 'START_GAME', 'STATE_SYNC', 'ACTION_ACK'].includes(msg.type) &&
       (hostMode || sender !== trustedHostId)
     ) return;
-    if (msg.type === 'ACTION_ACK' && msg.targetClientId === TAB_CLIENT_ID) {
-      const resolver = pendingActionAcks.get(msg.requestId);
-      if (resolver) {
-        resolver(msg);
-      }
+    if (msg.type === 'ACTION_ACK') {
+      if (msg.targetClientId !== TAB_CLIENT_ID) return;
+      pendingActionAcks.get(msg.requestId)?.(msg);
     }
     listeners.forEach((fn) => fn(msg, envelope));
   };
@@ -805,6 +803,12 @@ function wireAvatar<T extends { avatarUrl?: string | null }>(value: T): T {
 }
 
 export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): boolean {
+  const session = activeRoomSession;
+  if (!session || session.roomCode !== roomCode || session.status !== 'ready' || !session.client?.connected) {
+    relayDebug('publish skipped: relay not ready', msg.type);
+    return false;
+  }
+
   let wireMsg: RoomSyncMessage = msg;
   if (msg.type === 'STATE_SYNC' || msg.type === 'START_GAME') {
     wireMsg = { ...msg, gameState: stripLocalAvatarsForSync(msg.gameState) };
@@ -828,11 +832,6 @@ export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): bo
     }
     // Replacing a shared URL with a device image removes the old URL for peers.
     wireMsg = { ...msg, avatarUrl: null, avatarCleared: true };
-  }
-  const session = activeRoomSession;
-  if (!session || session.roomCode !== roomCode || session.status !== 'ready' || !session.client?.connected) {
-    relayDebug('publish skipped: relay not ready', msg.type);
-    return false;
   }
   const env = { id: nextEnvelopeId(), sender: TAB_CLIENT_ID, payload: wireMsg };
   const payload = JSON.stringify(env);

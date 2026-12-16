@@ -865,7 +865,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
     },
 
-    setRoomTransportStatus: (status) => set({ roomTransportStatus: status }),
+    setRoomTransportStatus: (status) => {
+      if (get().roomTransportStatus !== status) set({ roomTransportStatus: status });
+    },
 
     registerSpectator: (spectator: SpectatorMember) => {
       const { engine, activeRoomCode } = get();

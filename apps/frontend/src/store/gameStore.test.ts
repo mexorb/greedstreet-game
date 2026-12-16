@@ -1995,20 +1995,24 @@ describe('Local GREEDSTREET GameStore & Board', () => {
         const { payload } = JSON.parse(raw);
         if (payload.type !== 'ACTION_REQUEST') return;
         const state = useGameStore.getState().gameState!;
-        const respond = (sender: string, turn: number) => relay.emit('message', topic, Buffer.from(JSON.stringify({
-          id: `ack-${sender}`, sender,
+        const respond = (sender: string, turn: number, targetClientId = payload.senderClientId) => relay.emit('message', topic, Buffer.from(JSON.stringify({
+          id: `ack-${sender}-${targetClientId}`, sender,
           payload: {
-            type: 'ACTION_ACK', requestId: payload.requestId, targetClientId: payload.senderClientId,
+            type: 'ACTION_ACK', requestId: payload.requestId, targetClientId,
             result: { status: 'committed' },
             gameState: { ...state, turn, stateVersion: (state.stateVersion ?? 0) + 1 },
           },
         })));
+        respond('host-device', 98, 'other-guest');
         respond('unrelated-client', 99);
         respond('host-device', 2);
       }),
     });
     const connect = vi.spyOn(mqtt, 'connect').mockReturnValue(relay as unknown as ReturnType<typeof mqtt.connect>);
-    const unsub = openRoomChannel('RMHOST', () => {}, { isHost: false });
+    const observedAcks: string[] = [];
+    const unsub = openRoomChannel('RMHOST', (message) => {
+      if (message.type === 'ACTION_ACK') observedAcks.push(message.targetClientId);
+    }, { isHost: false });
     relay.emit('connect');
     relay.emit('message', 'greedstreet/v1/rooms/RMHOST/events', Buffer.from(JSON.stringify({
       id: 'room-meta-test', sender: 'host-device', payload: {
@@ -2037,6 +2041,7 @@ describe('Local GREEDSTREET GameStore & Board', () => {
     );
     expect(res.status).toBe('committed');
     expect(useGameStore.getState().gameState?.turn).toBe(2);
+    expect(observedAcks).toEqual([TAB_CLIENT_ID]);
 
     connect.mockRestore();
     unsub();

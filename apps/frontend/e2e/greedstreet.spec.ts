@@ -446,6 +446,47 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     }
   });
 
+  test('keeps the animated pawn reaction visible on the top edge of the mobile board', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Quick Match vs AI$/i }).first().click();
+    const board = page.locator('.gs-board-grid');
+    await expect(board).toBeVisible();
+    await page.evaluate(async (path) => {
+      const { useGameStore }: typeof import('../src/store/gameStore') = await import(/* @vite-ignore */ path);
+      const { gameState } = useGameStore.getState();
+      if (!gameState) throw new Error('Expected a started local game');
+      useGameStore.setState({
+        gameState: {
+          ...gameState,
+          players: gameState.players.map((player, index) => index === 0 ? { ...player, position: 25 } : player),
+        },
+      });
+    }, GAME_STORE);
+
+    await page.getByRole('button', { name: /Send emote/i }).click();
+    await page.getByRole('button', { name: /Haha \(😂\)/i }).click();
+    const reaction = page.locator('.gs-emote-pill', { hasText: '😂' });
+    await expect(reaction).toHaveCount(1);
+    await expect(board.locator('.board-pawn-marker').locator(reaction)).toHaveCount(1);
+    const visibility = await reaction.evaluate((pill) => {
+      const stage = pill.closest('.gs-emote-stage')!;
+      for (const animation of stage.getAnimations({ subtree: true })) {
+        animation.pause();
+        animation.currentTime = 320;
+      }
+      const rect = pill.getBoundingClientRect();
+      const boardRect = pill.closest('.gs-board-grid')!.getBoundingClientRect();
+      return {
+        withinBoard: rect.top >= boardRect.top && rect.bottom <= boardRect.bottom,
+        animation: getComputedStyle(pill).animationName,
+        particles: stage.querySelectorAll('.gs-emote-fx').length,
+      };
+    });
+    expect(visibility).toEqual({ withinBoard: true, animation: 'gsLiveLaugh', particles: 3 });
+  });
+
   test('keeps legacy avatars readable but only applies verified HTTPS images', async ({ page }) => {
     const localAvatar = `data:image/png;base64,${Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=', 'base64').toString('base64')}`;
     const avatarUrl = 'https://example.com/settings-avatar.gif';
@@ -628,6 +669,24 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
           await page.route(avatarUrl, (route) => route.fulfill({ contentType: 'image/gif', body: TINY_GIF_BYTES }));
         }
         await pageB.getByRole('button', { name: /^Game settings$/i }).first().click({ timeout: 5000 });
+        const traceTransport = await pageB.evaluateHandle(async (modulePath) => {
+          const { useGameStore }: typeof import('../src/store/gameStore') = await import(/* @vite-ignore */ modulePath);
+          const statuses: string[] = [];
+          const unsubscribe = useGameStore.subscribe((state, previous) => {
+            if (state.roomTransportStatus !== previous.roomTransportStatus) statuses.push(state.roomTransportStatus);
+          });
+          return { statuses, unsubscribe };
+        }, GAME_STORE);
+        const sounds = pageB.getByRole('checkbox', { name: 'Sound Effects' });
+        const soundsWereOn = await sounds.isChecked();
+        await sounds.setChecked(!soundsWereOn);
+        await sounds.setChecked(soundsWereOn);
+        const transportChanges = await traceTransport.evaluate(({ statuses, unsubscribe }) => {
+          unsubscribe();
+          return statuses;
+        });
+        await traceTransport.dispose();
+        expect(transportChanges).toEqual([]);
         await pageB.getByLabel('Avatar image URL').fill(avatarUrl);
         await pageB.getByRole('button', { name: 'Apply Avatar' }).click();
         const hostPawn = pageA.locator(`.board-pawn-marker img[src="${avatarUrl}"]`);

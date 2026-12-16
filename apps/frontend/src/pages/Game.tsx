@@ -501,6 +501,11 @@ export function Game() {
   const setActiveRoomCode = useGameStore((s) => s.setActiveRoomCode);
   const setSpectatorMode = useGameStore((s) => s.setSpectatorMode);
   const applyRemoteGameState = useGameStore((s) => s.applyRemoteGameState);
+  const roomPreferences = useRef({ muted, prefPlayerName });
+
+  useEffect(() => {
+    roomPreferences.current = { muted, prefPlayerName };
+  }, [muted, prefPlayerName]);
 
   useEffect(() => {
     setSpectatorMode(spectatorQueryParam);
@@ -728,7 +733,7 @@ export function Game() {
           if (!chatEmoteLimiterRef.current.allow(`chat:${msg.senderId}`)) {
             return;
           }
-          playChatMessageSound(muted);
+          playChatMessageSound(roomPreferences.current.muted);
           setChatMessages((prev) => [
             ...prev.slice(-49),
             {
@@ -771,7 +776,7 @@ export function Game() {
                 type: 'SPECTATOR_JOIN',
                 spectator: {
                   id: TAB_CLIENT_ID,
-                  name: prefPlayerName || 'Spectator',
+                  name: roomPreferences.current.prefPlayerName || 'Spectator',
                   clientId: TAB_CLIENT_ID,
                   joinedAt: Date.now(),
                 },
@@ -843,7 +848,7 @@ export function Game() {
       unsubscribe();
       setActiveRoomCode(null);
     };
-  }, [gameId, roomCode, setActiveRoomCode, applyRemoteGameState, updatePlayerProfile, setRoomTransportStatus, prefPlayerName, muted]);
+  }, [gameId, roomCode, setActiveRoomCode, applyRemoteGameState, updatePlayerProfile, setRoomTransportStatus, triggerPlayerEmote]);
 
   // Automatic background sweep for expired pending trade offers (runs cleanly even without recipient click)
   useEffect(() => {

@@ -539,6 +539,22 @@ export const Board: React.FC<BoardProps> = React.memo(({
     return map;
   }, [gameState.players]);
 
+  const pawns = useMemo(() => {
+    const groups = new Map<number, number>();
+    const seated = gameState.players.filter((player) => !player.isBankrupt).map((player) => {
+      const position = animatedPositions?.[player.id] ?? player.position;
+      const group = position * 2 + (player.inJail ? 1 : 0);
+      const index = groups.get(group) ?? 0;
+      groups.set(group, index + 1);
+      return { player, position, group, index };
+    });
+    return seated.map(({ player, position, group, index }) => ({
+      player,
+      ...getTokenBoardPercent(position, player.inJail, index, groups.get(group) ?? 1),
+    }));
+  }, [gameState.players, animatedPositions]);
+  const activePosition = animatedPositions?.[currentPlayer.id] ?? currentPlayer.position;
+
   const tileClickRef = React.useRef<(property: Property) => void>(() => { });
   tileClickRef.current = (property: Property) => {
     const lower = property.name.toLowerCase();
@@ -857,9 +873,8 @@ export const Board: React.FC<BoardProps> = React.memo(({
 
         {/* 40 Board Spaces */}
         {placedSpaces.map(({ property, gridColumn, gridRow, edge }) => {
-          const activePos = animatedPositions?.[currentPlayer.id] ?? currentPlayer.position;
           const isStanding =
-            property.boardPosition === activePos ||
+            property.boardPosition === activePosition ||
             gameState.activeAuction?.propertyId === property.id;
           const tileOwner = property.ownerId ? playersById[property.ownerId] : undefined;
           return (
@@ -886,30 +901,15 @@ export const Board: React.FC<BoardProps> = React.memo(({
 
         {/* Persistent High-Contrast Smooth-Gliding Pawn Overlay (Zero unmount jitter!) */}
         <div className="board-tokens-overlay" aria-label="Player pawns">
-          {gameState.players
-            .filter((p) => !p.isBankrupt)
-            .map((player) => {
-              const pos = animatedPositions?.[player.id] ?? player.position;
-              const sameSpot = gameState.players.filter((other) => {
-                if (other.isBankrupt) return false;
-                const otherPos = animatedPositions?.[other.id] ?? other.position;
-                return otherPos === pos && other.inJail === player.inJail;
-              });
-              const stackIdx = Math.max(0, sameSpot.findIndex((o) => o.id === player.id));
-              const { xPct, yPct } = getTokenBoardPercent(
-                pos,
-                player.inJail,
-                stackIdx,
-                sameSpot.length
-              );
+          {pawns.map(({ player, xPct, yPct }) => {
               const isActive = player.id === currentPlayer.id;
               const textColor = getContrastTextColor(player.color);
+              const emote = activeEmotes?.[player.id];
 
               return (
                 <div
                   key={player.id}
-                  className={`board-pawn-marker ${isActive ? 'is-active' : ''} ${player.inJail ? 'is-in-jail' : ''
-                    }`}
+                  className={`board-pawn-marker ${isActive ? 'is-active' : ''} ${player.inJail ? 'is-in-jail' : ''} ${emote ? 'has-emote' : ''}`}
                   style={{
                     left: `${xPct}%`,
                     top: `${yPct}%`,
@@ -939,26 +939,22 @@ export const Board: React.FC<BoardProps> = React.memo(({
                       {player.name.charAt(0).toUpperCase()}
                     </span>
                   )}
-                  {activeEmotes?.[player.id] && (() => {
-                    const em = activeEmotes[player.id];
-                    const liveVariant = getEmoteLiveVariant(em.emoji);
-                    return (
+                  {emote && (
+                    <span
+                      key={emote.ts}
+                      className={`gs-emote-stage gs-live-${getEmoteLiveVariant(emote.emoji)} ${yPct < 10 ? 'is-below-pawn' : ''} ${xPct < 4 ? 'is-inset-left' : ''} select-none`}
+                    >
                       <span
-                        key={em.ts}
-                        className={`gs-emote-stage gs-live-${liveVariant} pointer-events-none select-none`}
+                        data-testid={`pawn-emote-${player.id}`}
+                        className={`gs-emote-pill ${getEmoteAnimationClass(emote.emoji)}`}
                       >
-                        <span
-                          data-testid={`pawn-emote-${player.id}`}
-                          className={`gs-emote-pill ${getEmoteAnimationClass(em.emoji)}`}
-                        >
-                          {em.emoji}
-                        </span>
-                        <span aria-hidden="true" className="gs-emote-fx gs-emote-fx-1" />
-                        <span aria-hidden="true" className="gs-emote-fx gs-emote-fx-2" />
-                        <span aria-hidden="true" className="gs-emote-fx gs-emote-fx-3" />
+                        {emote.emoji}
                       </span>
-                    );
-                  })()}
+                      <span aria-hidden="true" className="gs-emote-fx gs-emote-fx-1" />
+                      <span aria-hidden="true" className="gs-emote-fx gs-emote-fx-2" />
+                      <span aria-hidden="true" className="gs-emote-fx gs-emote-fx-3" />
+                    </span>
+                  )}
                 </div>
               );
             })}
