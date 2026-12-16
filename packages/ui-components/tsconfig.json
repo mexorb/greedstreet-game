@@ -1,5 +1,5 @@
 {
-  "extends": "@monopoly/tsconfig/react.json",
+  "extends": "@greedstreet/tsconfig/react.json",
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist"

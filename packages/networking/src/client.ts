@@ -1,7 +1,7 @@
 // Networking Client - Socket.io Client Wrapper
 
 import { io, Socket } from 'socket.io-client';
-import type { UUID, LobbyCode, GameState, Lobby, LobbyPlayer, Move, TradeOffer, Auction, Player } from '@monopoly/shared';
+import type { UUID, LobbyCode, GameState, Lobby, LobbyPlayer, Move, TradeOffer, Auction, Player } from '@greedstreet/shared';
 import {
   ClientToServerMessage,
   ServerToClientMessage,
@@ -62,7 +62,7 @@ export type ClientEventMap = {
 
 type EventHandler<T extends keyof ClientEventMap> = ClientEventMap[T];
 
-export class MonopolyClient {
+export class GreedStreetClient {
   private socket: Socket;
   private options: Required<ClientOptions>;
   private connectionInfo: ConnectionInfo;
@@ -319,11 +319,11 @@ export class MonopolyClient {
   // Lobby Operations
   // ============================================
 
-  async createLobby(name: string, isPrivate: boolean, maxPlayers: number, rulesConfig?: Partial<import('@monopoly/shared').RulesConfig>): Promise<Lobby> {
+  async createLobby(name: string, isPrivate: boolean, maxPlayers: number, rulesConfig?: Partial<import('@greedstreet/shared').RulesConfig>): Promise<Lobby> {
     return this.sendRequest<Lobby>(createCreateLobbyMessage({ name, isPrivate, maxPlayers, rulesConfig }));
   }
 
-  async joinLobby(code: LobbyCode, name: string, isAI?: boolean, aiDifficulty?: import('@monopoly/shared').AIDifficulty): Promise<Lobby> {
+  async joinLobby(code: LobbyCode, name: string, isAI?: boolean, aiDifficulty?: import('@greedstreet/shared').AIDifficulty): Promise<Lobby> {
     return this.sendRequest<Lobby>(createJoinLobbyMessage({ code, name, isAI, aiDifficulty }));
   }
 
@@ -396,9 +396,9 @@ export class MonopolyClient {
 // ============================================
 
 /**
- * React hook for using the Monopoly client
+ * React hook for using the GREEDSTREET networking client
  * Usage:
- * const { client, connectionState, lobby, gameState, createLobby, joinLobby, ... } = useMonopolyClient(url);
+ * const { client, connectionState, lobby, gameState, createLobby, joinLobby, ... } = useGreedStreetClient(url);
  */
 export function createClientHook() {
   // This would be implemented in the frontend package with React

@@ -6,7 +6,7 @@ import {
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
-import type { Property, Player, GameState, PropertyGroup, UUID, BoardEdition } from '@monopoly/shared';
+import type { Property, Player, GameState, PropertyGroup, UUID, BoardEdition } from '@greedstreet/shared';
 import {
   PropertyType as PropertyTypeEnum,
   PropertyGroup as PropertyGroupEnum,
@@ -15,7 +15,7 @@ import {
   getMortgageControl,
   getEmoteAnimationClass,
   getEmoteLiveVariant,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 import { PlaceCornerGraphic } from './landmarkArt';
 import {
   CubeDice3D,
@@ -352,7 +352,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
       <button
         type="button"
         onClick={() => onSelect(property)}
-        className={`monopoly-tile is-corner corner-${pos} ${pos === 10 ? 'is-jail-corner' : ''} ${highlighted ? 'is-highlighted' : ''
+        className={`gs-tile is-corner corner-${pos} ${pos === 10 ? 'is-jail-corner' : ''} ${highlighted ? 'is-highlighted' : ''
           } ${isStanding ? 'is-standing' : ''}`}
       >
         {pos === 0 && (
@@ -400,7 +400,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
     <button
       type="button"
       onClick={() => onSelect(property)}
-      className={`monopoly-tile edge-${edge} ${property.isMortgaged ? 'is-mortgaged' : ''} ${highlighted ? 'is-highlighted' : ''
+      className={`gs-tile edge-${edge} ${property.isMortgaged ? 'is-mortgaged' : ''} ${highlighted ? 'is-highlighted' : ''
         } ${isStanding ? 'is-standing' : ''}`}
     >
       {/* Bold Color Header with Crisp Wobble 2.5D Mini Houses / Hotel */}
@@ -581,10 +581,10 @@ export const Board: React.FC<BoardProps> = React.memo(({
   ) : null;
 
   return (
-    <div className={`monopoly-board-frame theme-${boardTheme}`}>
-      <div className={`monopoly-board-grid ${hasAnyPrisoner ? 'has-jail-prisoners' : ''}`}>
+    <div className={`gs-board-frame theme-${boardTheme}`}>
+      <div className={`gs-board-grid ${hasAnyPrisoner ? 'has-jail-prisoners' : ''}`}>
         {/* Center Mint-Cream Felt matching Reference Screenshot */}
-        <div className="monopoly-center">
+        <div className="gs-board-center">
           {/* Top-Left Tilted Blue Community Chest Card (Logo + Name) */}
           <button
             type="button"
@@ -859,7 +859,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
           return (
             <div
               key={property.id}
-              className="monopoly-grid-cell"
+              className="gs-grid-cell"
               style={{ gridColumn, gridRow }}
             >
               <BoardTile
@@ -1191,7 +1191,7 @@ export const PropertyDetail: React.FC<PropertyDetailProps> = ({
               Set Progress: {owner ? `${ownerGroupCount}/${groupProps.length} Owned` : `0/${groupProps.length} Unowned`}
             </span>
             {hasMonopolySet && property.type === PropertyTypeEnum.STREET && (
-              <span className="text-emerald-700 font-black">2× MONOPOLY!</span>
+              <span className="text-emerald-700 font-black">2× FULL SET!</span>
             )}
           </div>
         )}

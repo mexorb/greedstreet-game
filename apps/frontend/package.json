@@ -1,5 +1,5 @@
 {
-  "name": "@monopoly/frontend",
+  "name": "@greedstreet/frontend",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -22,10 +22,10 @@
     "clean": "rm -rf dist node_modules .vite"
   },
   "dependencies": {
-    "@monopoly/game-engine": "workspace:*",
-    "@monopoly/rules-engine": "workspace:*",
-    "@monopoly/shared": "workspace:*",
-    "@monopoly/ui-components": "workspace:*",
+    "@greedstreet/game-engine": "workspace:*",
+    "@greedstreet/rules-engine": "workspace:*",
+    "@greedstreet/shared": "workspace:*",
+    "@greedstreet/ui-components": "workspace:*",
     "@tanstack/react-query": "^5.17.0",
     "clsx": "^2.1.0",
     "date-fns": "^3.3.0",
@@ -40,8 +40,8 @@
     "zustand": "^4.5.0"
   },
   "devDependencies": {
-    "@monopoly/eslint-config": "workspace:*",
-    "@monopoly/tsconfig": "workspace:*",
+    "@greedstreet/eslint-config": "workspace:*",
+    "@greedstreet/tsconfig": "workspace:*",
     "@playwright/test": "^1.42.0",
     "@storybook/addon-essentials": "^7.6.17",
     "@storybook/addon-interactions": "^7.6.17",

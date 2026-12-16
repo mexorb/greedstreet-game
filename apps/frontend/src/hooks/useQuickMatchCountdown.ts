@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from 'react';
-import type { BoardEdition, RulesConfig } from '@monopoly/shared';
+import type { BoardEdition, RulesConfig } from '@greedstreet/shared';
 import { generateRoomCode, ONLINE_MATCH_START_TIMEOUT_MS, TAB_CLIENT_ID,
   type OnlineQueueMember, type OnlineQueueStartPayload, type joinOnlineQueue } from '../services/friendLobby';
 import { createLocalMatchState, type LocalPlayerConfig } from '../store/gameStore';

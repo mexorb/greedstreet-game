@@ -1,7 +1,7 @@
 // Storage Service - IndexedDB wrapper for offline-first support
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 
-interface MonopolyDB extends DBSchema {
+interface SavedGamesDB extends DBSchema {
   games: {
     key: string;
     value: {
@@ -49,16 +49,16 @@ interface MonopolyDB extends DBSchema {
 const DB_NAME = 'greedstreet-game';
 const DB_VERSION = 1;
 
-let dbConnection: Promise<IDBPDatabase<MonopolyDB>> | null = null;
+let dbConnection: Promise<IDBPDatabase<SavedGamesDB>> | null = null;
 let saveGeneration = 0;
 let clearingGames: Promise<void> | null = null;
 
-function getDB(): Promise<IDBPDatabase<MonopolyDB>> {
+function getDB(): Promise<IDBPDatabase<SavedGamesDB>> {
   if (dbConnection) return dbConnection;
 
   let blocked = false;
-  const connection = new Promise<IDBPDatabase<MonopolyDB>>((resolve, reject) => {
-    const opening = openDB<MonopolyDB>(DB_NAME, DB_VERSION, {
+  const connection = new Promise<IDBPDatabase<SavedGamesDB>>((resolve, reject) => {
+    const opening = openDB<SavedGamesDB>(DB_NAME, DB_VERSION, {
       blocked() {
         blocked = true;
         reject(new Error('Offline storage is blocked. Close other GREEDSTREET tabs and try again.'));

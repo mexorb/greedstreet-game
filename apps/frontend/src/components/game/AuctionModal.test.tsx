@@ -10,7 +10,7 @@ import {
   type GameState,
   type Player,
   type Property,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 
 const player: Player = {
   id: 'player-1',

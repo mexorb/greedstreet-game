@@ -22,7 +22,7 @@ import {
   getBoardForEdition,
   formatMoney,
   type BoardEdition,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 import { useGameStore } from '../store/gameStore';
 import { useAuth } from '../hooks/useAuth';
 import { getStoredAvatar } from '../services/avatar';
@@ -54,7 +54,7 @@ const CORE_FEATURES = [
   },
   {
     icon: Building2,
-    title: 'Monopoly Sets, Houses & Hotels',
+    title: 'Property Sets, Buildings & Hotels',
     description:
       'Own full color groups to double unimproved street rent and build evenly up to 4 Houses and a Hotel within Bank supply rules.',
     accent: 'bg-violet-500/15 text-violet-300 border-violet-500/25',
@@ -998,7 +998,7 @@ export function Landing() {
                 Settings
               </Link>
               <a
-                href="https://github.com/mexorb/greedstreet-game"
+                href="https://github.com/mohitwarke/greedstreet-game"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 hover:text-white transition-colors"

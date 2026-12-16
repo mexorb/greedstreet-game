@@ -1,5 +1,5 @@
 import { memo, useState, type ReactNode } from 'react';
-import { PlayerAvatar } from '@monopoly/ui-components';
+import { PlayerAvatar } from '@greedstreet/ui-components';
 import { parseAvatarUrl } from '../services/avatar';
 
 type Props = {

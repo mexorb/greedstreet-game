@@ -18,12 +18,12 @@ import {
   getEmoteLiveVariant,
   type GameState,
   type Player,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 import {
   Board,
   COUNTRY_LANDMARK_ART_MAP,
   PlaceCornerGraphic,
-} from '@monopoly/ui-components';
+} from '@greedstreet/ui-components';
 import { Layout } from '../components/shared/Layout';
 import { Play } from '../pages/Play';
 import { Settings } from '../pages/Settings';

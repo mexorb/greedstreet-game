@@ -1,8 +1,8 @@
 // Modding System - Plugin Manifest
 
 import { z } from 'zod';
-import type { UUID, PluginType, PluginPermission } from '@monopoly/shared';
-import { PluginType as PluginTypeEnum } from '@monopoly/shared';
+import type { UUID, PluginType, PluginPermission } from '@greedstreet/shared';
+import { PluginType as PluginTypeEnum } from '@greedstreet/shared';
 
 /**
  * Plugin Manifest Schema (Zod)

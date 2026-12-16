@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
-import { formatMoney, type Player, type PropertyGroup } from '@monopoly/shared';
+import { formatMoney, type Player, type PropertyGroup } from '@greedstreet/shared';
 import { ProfileAvatar } from '../ProfileAvatar';
 
 interface PlayerPanelProps {

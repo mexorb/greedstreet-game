@@ -6,7 +6,7 @@ import {
   type FinancialTransaction,
   type Player,
   type Property,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 import { buildContextualCashEvents } from './cashEvents';
 
 const players: Player[] = [

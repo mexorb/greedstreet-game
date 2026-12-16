@@ -56,7 +56,7 @@ module.exports = {
       {
         groups: ['builtin', 'external', 'internal', 'parent', 'sibling', 'index'],
         pathGroups: [
-          { pattern: '@monopoly/**', group: 'internal' },
+          { pattern: '@greedstreet/**', group: 'internal' },
           { pattern: '@/**', group: 'internal' },
         ],
         pathGroupsExcludedImportTypes: ['builtin'],

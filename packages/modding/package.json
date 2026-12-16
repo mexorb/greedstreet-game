@@ -1,5 +1,5 @@
 {
-  "name": "@monopoly/modding",
+  "name": "@greedstreet/modding",
   "version": "0.0.0",
   "private": true,
   "main": "./src/index.ts",
@@ -21,19 +21,19 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@monopoly/shared": "workspace:*",
+    "@greedstreet/shared": "workspace:*",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "@monopoly/game-engine": "workspace:*",
-    "@monopoly/rules-engine": "workspace:*",
+    "@greedstreet/game-engine": "workspace:*",
+    "@greedstreet/rules-engine": "workspace:*",
     "isolated-vm": "^4.5.0",
     "zod": "^3.22.4"
   },
   "devDependencies": {
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
-    "@monopoly/eslint-config": "workspace:*",
-    "@monopoly/tsconfig": "workspace:*",
+    "@greedstreet/eslint-config": "workspace:*",
+    "@greedstreet/tsconfig": "workspace:*",
     "typescript": "^5.3.3",
     "vitest": "^1.2.0"
   }

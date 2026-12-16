@@ -7,7 +7,7 @@ import {
   PropertyType,
   createInitialGameState,
   generateUUID,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 import { GameEngine } from './state-machine';
 import {
   createAuctionBidMove,

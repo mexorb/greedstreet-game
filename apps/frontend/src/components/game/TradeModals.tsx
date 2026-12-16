@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeftRight, Inbox, Send } from 'lucide-react';
-import { Button, Input, Modal } from '@monopoly/ui-components';
+import { Button, Input, Modal } from '@greedstreet/ui-components';
 import { ProfileAvatar } from '../ProfileAvatar';
 import {
   formatMoney,
@@ -9,7 +9,7 @@ import {
   type Player,
   type TradeOffer,
   type UUID,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 
 interface TradeCenterModalProps {
   open: boolean;

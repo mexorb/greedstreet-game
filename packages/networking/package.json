@@ -1,5 +1,5 @@
 {
-  "name": "@monopoly/networking",
+  "name": "@greedstreet/networking",
   "version": "0.0.0",
   "private": true,
   "main": "./src/index.ts",
@@ -20,15 +20,15 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@monopoly/game-engine": "workspace:*",
-    "@monopoly/shared": "workspace:*",
+    "@greedstreet/game-engine": "workspace:*",
+    "@greedstreet/shared": "workspace:*",
     "socket.io": "^4.7.4",
     "socket.io-client": "^4.7.4",
     "zod": "^3.22.4"
   },
   "devDependencies": {
-    "@monopoly/eslint-config": "workspace:*",
-    "@monopoly/tsconfig": "workspace:*",
+    "@greedstreet/eslint-config": "workspace:*",
+    "@greedstreet/tsconfig": "workspace:*",
     "typescript": "^5.3.3",
     "vitest": "^1.2.0"
   }

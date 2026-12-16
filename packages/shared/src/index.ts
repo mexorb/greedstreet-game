@@ -1,4 +1,4 @@
-// Shared types, constants, and utilities for Monopoly Game
+// Shared types, constants, and utilities for GREEDSTREET
 
 export * from './constants';
 export * from './types';

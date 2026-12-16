@@ -1,5 +1,5 @@
 {
-  "name": "@monopoly/ui-components",
+  "name": "@greedstreet/ui-components",
   "version": "0.0.0",
   "private": true,
   "main": "./src/index.ts",
@@ -19,8 +19,8 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@monopoly/shared": "workspace:*",
-    "@monopoly/game-engine": "workspace:*",
+    "@greedstreet/shared": "workspace:*",
+    "@greedstreet/game-engine": "workspace:*",
     "framer-motion": "^11.0.0",
     "lucide-react": "^0.330.0",
     "react": "^18.2.0",
@@ -28,8 +28,8 @@
     "zustand": "^4.5.0"
   },
   "devDependencies": {
-    "@monopoly/eslint-config": "workspace:*",
-    "@monopoly/tsconfig": "workspace:*",
+    "@greedstreet/eslint-config": "workspace:*",
+    "@greedstreet/tsconfig": "workspace:*",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "typescript": "^5.3.3",

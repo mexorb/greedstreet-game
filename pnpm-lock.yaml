@@ -29,16 +29,16 @@ importers:
 
   apps/frontend:
     dependencies:
-      '@monopoly/game-engine':
+      '@greedstreet/game-engine':
         specifier: workspace:*
         version: link:../../packages/game-engine
-      '@monopoly/rules-engine':
+      '@greedstreet/rules-engine':
         specifier: workspace:*
         version: link:../../packages/rules-engine
-      '@monopoly/shared':
+      '@greedstreet/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@monopoly/ui-components':
+      '@greedstreet/ui-components':
         specifier: workspace:*
         version: link:../../packages/ui-components
       '@tanstack/react-query':
@@ -78,10 +78,10 @@ importers:
         specifier: ^4.5.0
         version: 4.5.7(@types/react@18.3.32)(react@18.3.1)
     devDependencies:
-      '@monopoly/eslint-config':
+      '@greedstreet/eslint-config':
         specifier: workspace:*
         version: link:../../packages/eslint-config
-      '@monopoly/tsconfig':
+      '@greedstreet/tsconfig':
         specifier: workspace:*
         version: link:../../tools/tsconfig
       '@playwright/test':
@@ -189,17 +189,17 @@ importers:
 
   packages/game-engine:
     dependencies:
-      '@monopoly/shared':
+      '@greedstreet/shared':
         specifier: workspace:*
         version: link:../shared
       zod:
         specifier: ^3.22.4
         version: 3.25.76
     devDependencies:
-      '@monopoly/eslint-config':
+      '@greedstreet/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
-      '@monopoly/tsconfig':
+      '@greedstreet/tsconfig':
         specifier: workspace:*
         version: link:../../tools/tsconfig
       typescript:
@@ -211,13 +211,13 @@ importers:
 
   packages/modding:
     dependencies:
-      '@monopoly/game-engine':
+      '@greedstreet/game-engine':
         specifier: workspace:*
         version: link:../game-engine
-      '@monopoly/rules-engine':
+      '@greedstreet/rules-engine':
         specifier: workspace:*
         version: link:../rules-engine
-      '@monopoly/shared':
+      '@greedstreet/shared':
         specifier: workspace:*
         version: link:../shared
       isolated-vm:
@@ -233,10 +233,10 @@ importers:
         specifier: ^3.22.4
         version: 3.25.76
     devDependencies:
-      '@monopoly/eslint-config':
+      '@greedstreet/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
-      '@monopoly/tsconfig':
+      '@greedstreet/tsconfig':
         specifier: workspace:*
         version: link:../../tools/tsconfig
       '@types/react':
@@ -254,10 +254,10 @@ importers:
 
   packages/networking:
     dependencies:
-      '@monopoly/game-engine':
+      '@greedstreet/game-engine':
         specifier: workspace:*
         version: link:../game-engine
-      '@monopoly/shared':
+      '@greedstreet/shared':
         specifier: workspace:*
         version: link:../shared
       socket.io:
@@ -270,10 +270,10 @@ importers:
         specifier: ^3.22.4
         version: 3.25.76
     devDependencies:
-      '@monopoly/eslint-config':
+      '@greedstreet/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
-      '@monopoly/tsconfig':
+      '@greedstreet/tsconfig':
         specifier: workspace:*
         version: link:../../tools/tsconfig
       typescript:
@@ -285,20 +285,20 @@ importers:
 
   packages/rules-engine:
     dependencies:
-      '@monopoly/game-engine':
+      '@greedstreet/game-engine':
         specifier: workspace:*
         version: link:../game-engine
-      '@monopoly/shared':
+      '@greedstreet/shared':
         specifier: workspace:*
         version: link:../shared
       zod:
         specifier: ^3.22.4
         version: 3.25.76
     devDependencies:
-      '@monopoly/eslint-config':
+      '@greedstreet/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
-      '@monopoly/tsconfig':
+      '@greedstreet/tsconfig':
         specifier: workspace:*
         version: link:../../tools/tsconfig
       typescript:
@@ -310,10 +310,10 @@ importers:
 
   packages/shared:
     devDependencies:
-      '@monopoly/eslint-config':
+      '@greedstreet/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
-      '@monopoly/tsconfig':
+      '@greedstreet/tsconfig':
         specifier: workspace:*
         version: link:../../tools/tsconfig
       typescript:
@@ -328,10 +328,10 @@ importers:
 
   packages/ui-components:
     dependencies:
-      '@monopoly/game-engine':
+      '@greedstreet/game-engine':
         specifier: workspace:*
         version: link:../game-engine
-      '@monopoly/shared':
+      '@greedstreet/shared':
         specifier: workspace:*
         version: link:../shared
       framer-motion:
@@ -350,10 +350,10 @@ importers:
         specifier: ^4.5.0
         version: 4.5.7(@types/react@18.3.32)(react@18.3.1)
     devDependencies:
-      '@monopoly/eslint-config':
+      '@greedstreet/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
-      '@monopoly/tsconfig':
+      '@greedstreet/tsconfig':
         specifier: workspace:*
         version: link:../../tools/tsconfig
       '@types/react':

@@ -19,14 +19,14 @@ import type {
   PlayerAction,
   AIDifficulty,
   LobbyStatus,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 import {
   GamePhase as GamePhaseEnum,
   PlayerAction as PlayerActionEnum,
   LobbyStatus as LobbyStatusEnum,
   AIDifficulty as AIDifficultyEnum,
   GAME_CONSTANTS,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 
 // ============================================
 // Zod Schemas for Validation

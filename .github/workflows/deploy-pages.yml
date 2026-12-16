@@ -43,7 +43,7 @@ jobs:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
           VITE_MQTT_BROKER_URL: ${{ vars.VITE_MQTT_BROKER_URL }}
-        run: pnpm --filter @monopoly/frontend build
+        run: pnpm --filter @greedstreet/frontend build
 
       - name: Add SPA 404 fallback for client routes
         run: cp apps/frontend/dist/index.html apps/frontend/dist/404.html

@@ -1,10 +1,10 @@
 {
-  "extends": "@monopoly/tsconfig/library.json",
+  "extends": "@greedstreet/tsconfig/library.json",
   "compilerOptions": {
     "baseUrl": ".",
     "paths": {
-      "@monopoly/shared": ["../shared/src/index.ts"],
-      "@monopoly/game-engine": ["../game-engine/src/index.ts"]
+      "@greedstreet/shared": ["../shared/src/index.ts"],
+      "@greedstreet/game-engine": ["../game-engine/src/index.ts"]
     }
   },
   "include": ["src/**/*"],

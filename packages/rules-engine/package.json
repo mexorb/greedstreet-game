@@ -1,5 +1,5 @@
 {
-  "name": "@monopoly/rules-engine",
+  "name": "@greedstreet/rules-engine",
   "version": "0.0.0",
   "private": true,
   "main": "./src/index.ts",
@@ -21,13 +21,13 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@monopoly/shared": "workspace:*",
-    "@monopoly/game-engine": "workspace:*",
+    "@greedstreet/shared": "workspace:*",
+    "@greedstreet/game-engine": "workspace:*",
     "zod": "^3.22.4"
   },
   "devDependencies": {
-    "@monopoly/eslint-config": "workspace:*",
-    "@monopoly/tsconfig": "workspace:*",
+    "@greedstreet/eslint-config": "workspace:*",
+    "@greedstreet/tsconfig": "workspace:*",
     "typescript": "^5.3.3",
     "vitest": "^1.2.0"
   }

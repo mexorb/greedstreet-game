@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import type { GameState } from '@monopoly/shared';
-import { GamePhase } from '@monopoly/shared';
+import type { GameState } from '@greedstreet/shared';
+import { GamePhase } from '@greedstreet/shared';
 import {
   MAX_CHAT_LENGTH,
   MAX_ROOM_PAYLOAD_BYTES,

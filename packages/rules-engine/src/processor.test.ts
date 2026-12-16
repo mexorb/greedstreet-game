@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_RULES_CONFIG, GamePhase, createInitialGameState, generateUUID } from '@monopoly/shared';
+import { DEFAULT_RULES_CONFIG, GamePhase, createInitialGameState, generateUUID } from '@greedstreet/shared';
 import { BUILTIN_HOUSE_RULES } from './builtin';
 import { createRuleProcessor } from './processor';
 

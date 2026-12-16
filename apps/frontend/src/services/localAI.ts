@@ -10,7 +10,7 @@ import {
   type GameState,
   type Player,
   type UUID,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 
 const AI_NAME_POOL = [
   'Aarav',
@@ -797,7 +797,7 @@ const AI_PERSONALITY_LINES = {
     trade: [
       () => `Bring cash. Lots of cash. Then we talk.`,
       () => `I don't do charity trades, only power moves.`,
-      () => `If it doesn't give me a monopoly, I'm hitting decline.`,
+      () => `If it doesn't complete a color set, I'm hitting decline.`,
     ],
     joke: [
       () => `How do I sleep at night with three hotels? On a giant pile of title deeds. 😎`,

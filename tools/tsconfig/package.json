@@ -1,5 +1,5 @@
 {
-  "name": "@monopoly/tsconfig",
+  "name": "@greedstreet/tsconfig",
   "version": "0.0.0",
   "private": true,
   "exports": {

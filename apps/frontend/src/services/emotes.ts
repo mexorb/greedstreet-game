@@ -6,7 +6,7 @@ import {
   type EmoteOption,
   type GameState,
   type Player,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 
 export { HUMAN_EMOTES, getEmoteAnimationClass, type EmoteOption };
 

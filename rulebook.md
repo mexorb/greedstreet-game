@@ -2,7 +2,7 @@
 
 ## OBJECTIVE
 
-Update my existing GreedStreet game to follow the complete official Hasbro Classic GreedStreet ruleset, using the latest 2025 Refreshed Classic edition as the target reference.
+Update my existing GREEDSTREET game to follow the complete official GREEDSTREET ruleset defined in this document. Treat these project rules, not an external board-game edition, as the implementation target.
 
 Do not redesign or rebuild the existing game.
 
@@ -12,7 +12,7 @@ Additionally, create a complete, accessible Rule Book inside the game containing
 
 The game engine and Rule Book must always agree.
 
-Use official Hasbro documentation for edition-specific details. Where a detail cannot be verified, flag it rather than inventing a rule.
+Where a GREEDSTREET rule is not defined here, flag it as unresolved rather than importing an external edition's rule or inventing one.
 
 ---
 
@@ -27,7 +27,7 @@ Use official Hasbro documentation for edition-specific details. Where a detail c
 - The player with the highest initial dice roll starts.
 - Ties are resolved by rerolling among tied players.
 - Play proceeds clockwise.
-- Starting banknote denominations must follow the selected edition's official instructions. Do not assume a denomination distribution merely because it totals $1,500.
+- Starting banknote denominations must follow the GREEDSTREET setup specification. Do not assume a denomination distribution merely because it totals $1,500.
 
 # 2. TURN AND DICE RULES
 
@@ -64,8 +64,8 @@ Implement the behavior of all 40 board spaces.
 - Utility: Purchase, auction, or utility rent.
 - Chance: Draw and execute a Chance card.
 - Community Chest: Draw and execute a Community Chest card.
-- Income Tax: Pay the configured edition's amount.
-- Luxury Tax: Pay the configured edition's amount.
+- Income Tax: Pay the amount configured for the GREEDSTREET match.
+- Luxury Tax: Pay the amount configured for the GREEDSTREET match.
 - Free Parking: No reward or penalty under standard rules.
 - Just Visiting: No action.
 - Go to Jail: Move directly to Jail without collecting GO salary.
@@ -86,7 +86,7 @@ When landing on an unowned property:
 
 The auction must not be skipped.
 
-Also implement official auction handling when the Bank has insufficient houses or hotels, following the selected edition's rules.
+Also implement GREEDSTREET's auction procedure when the Bank has insufficient houses or hotels.
 
 # 6. PROPERTY RENT
 
@@ -101,7 +101,7 @@ Rent must be calculated using the relevant Title Deed.
 
 ## Railroads
 
-Standard classic rent schedule:
+Official GREEDSTREET railroad rent schedule:
 
 | Railroads owned | Rent |
 |---|---:|
@@ -121,7 +121,7 @@ For Chance instructions to advance to the nearest railroad or utility, apply the
 
 - No rent on mortgaged properties.
 - Rent is paid to the property's owner.
-- Rent must be claimed within the selected edition's claim window.
+- Rent must be claimed within GREEDSTREET's configured claim window.
 - Players in Jail may collect rent.
 - Ownership of a complete color group doubles unimproved street rent only when all relevant conditions are satisfied.
 
@@ -143,7 +143,7 @@ For Chance instructions to advance to the nearest railroad or utility, apply the
 
 If no houses are available, additional construction must wait until houses return to the Bank.
 
-Hotel selling and conversion into houses must respect the available physical house supply and the edition's rules.
+Hotel selling and conversion into houses must respect the available physical house supply and GREEDSTREET's rules.
 
 Do not allow:
 - Uneven building.
@@ -168,7 +168,7 @@ Do not allow:
 - A player cannot build while a property in the relevant color group remains mortgaged.
 - Mortgaged properties may be traded subject to mortgage-transfer rules.
 - Unmortgaging requires payment of the mortgage principal plus applicable interest.
-- Apply the exact mortgage-transfer procedure in the selected Hasbro edition.
+- Apply the mortgage-transfer procedure defined by the GREEDSTREET ruleset.
 
 # 10. PROPERTY TRADING
 
@@ -201,7 +201,7 @@ A player enters Jail when:
 
 A player has three options:
 
-1. Pay the official $50 release fee.
+1. Pay the configured $50 release fee.
 2. Use a Get Out of Jail Free card.
 3. Attempt to roll doubles.
 
@@ -231,7 +231,7 @@ Distinguish between being sent to Jail and simply visiting the Jail space.
 
 # 12. CHANCE CARDS
 
-Implement all 16 Chance cards from the selected 2025 refreshed edition.
+Implement all 16 Chance cards defined by GREEDSTREET.
 
 Each card must have its exact instruction and effect.
 
@@ -263,7 +263,7 @@ For each card, implement:
 
 # 13. COMMUNITY CHEST CARDS
 
-Implement all 16 Community Chest cards from the selected edition.
+Implement all 16 Community Chest cards defined by GREEDSTREET.
 
 Support:
 
@@ -276,7 +276,7 @@ Support:
 - Building repairs.
 - Jail instructions.
 - Get Out of Jail Free.
-- Other official card effects.
+- Other effects defined by GREEDSTREET's card set.
 
 Every card must be individually represented and implemented.
 
@@ -284,7 +284,7 @@ Do not use randomly invented card descriptions or amounts.
 
 # 14. TAXES AND PAYMENTS
 
-For the configured classic US ruleset:
+For the configured GREEDSTREET US ruleset:
 
 - Income Tax: $200.
 - Luxury Tax: $100.
@@ -322,7 +322,7 @@ Support both types of bankruptcy.
 
 ## Owed to another player
 
-Transfer assets according to the selected edition's rules:
+Transfer assets according to GREEDSTREET's rules:
 
 - Remaining cash.
 - Properties.
@@ -338,7 +338,7 @@ Eliminate the bankrupt player.
 - Return buildings to the Bank.
 - Transfer properties and cash to the Bank.
 - Return Get Out of Jail Free cards to their decks.
-- Auction surrendered properties to remaining players according to the official rules.
+- Auction surrendered properties to remaining players according to GREEDSTREET's rules.
 - Eliminate the bankrupt player.
 
 The bankruptcy process must be atomic and must not duplicate assets or payments.
@@ -388,9 +388,9 @@ Each deck must:
 - Continue play with remaining active players.
 - The last surviving player wins.
 
-# 20. OFFICIAL RULES AND HOUSE RULES
+# 20. OFFICIAL GREEDSTREET RULES AND HOUSE RULES
 
-All official rules must be enabled by default.
+All official GREEDSTREET rules must be enabled by default.
 
 Optional house rules must be disabled by default:
 
@@ -400,7 +400,7 @@ Optional house rules must be disabled by default:
 - Player-to-player loans.
 - Rent immunity or grace periods.
 
-Never mix house rules into the official ruleset without explicit configuration.
+Never mix house rules into the official GREEDSTREET ruleset without explicit configuration.
 
 # 21. IN-GAME RULE BOOK — MANDATORY
 
@@ -424,7 +424,7 @@ Required features:
 - Card reference pages.
 - Mortgage explanations.
 - Trading and bankruptcy examples.
-- Official rules versus house rules.
+- Official GREEDSTREET rules versus house rules.
 - Mobile and desktop support.
 
 Players must be able to access the Rule Book during an active game without interrupting or resetting the game.
@@ -439,7 +439,7 @@ The game engine must not enforce a rule that is absent from the Rule Book.
 
 All financial values, card effects, rent calculations, restrictions, and payment rules must be consistent.
 
-If any rule is edition-dependent or cannot be verified from official documentation, clearly identify it as unverified and do not silently invent an implementation.
+If any GREEDSTREET rule is not defined in this document, clearly identify it as unresolved and do not silently invent an implementation.
 
 # 23. FINAL REQUIREMENT
 

@@ -1,7 +1,7 @@
 // Serialization - Game state serialization for replay, sync, and storage
 
-import type { GameState, Move, Player, Property, Card, TradeOffer, Auction, RulesConfig, DiceRoll, CustomRule } from '@monopoly/shared';
-import { GamePhase, PlayerAction, PropertyType, PropertyGroup, CardType, AIDifficulty, STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS } from '@monopoly/shared';
+import type { GameState, Move, Player, Property, Card, TradeOffer, Auction, RulesConfig, DiceRoll, CustomRule } from '@greedstreet/shared';
+import { GamePhase, PlayerAction, PropertyType, PropertyGroup, CardType, AIDifficulty, STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS } from '@greedstreet/shared';
 
 /**
  * Serialized Game State - Compact format for storage/transfer

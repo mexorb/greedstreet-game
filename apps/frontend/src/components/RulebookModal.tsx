@@ -20,7 +20,7 @@ import {
   STANDARD_COMMUNITY_CHEST_CARDS,
   formatMoney,
   type RulesConfig,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 
 interface RulebookModalProps {
   open: boolean;
@@ -122,7 +122,7 @@ function buildRuleSections(cfg: RulesConfig): RuleSection[] {
         'Complete unmortgaged color-group ownership is required before building houses or hotels.',
         cfg.mustBuildEvenly
           ? 'Even Building Enforced: houses must be added and sold evenly across all properties in the color group.'
-          : 'Uneven Building Enabled: houses may be built on individual properties in your monopoly.',
+          : 'Uneven Building Enabled: houses may be built on individual properties in a color set.',
         `Hotels convert ${cfg.housesPerHotel} houses back to the Bank pool (max ${cfg.maxHouses} Houses / ${cfg.maxHotels} Hotels).`,
         'All buildings in a color group must be sold before mortgaging or trading any property in that group.',
         `Unmortgaging or acquiring a mortgaged deed in trade/bankruptcy charges ${interestPct}% interest (rounded up).`,

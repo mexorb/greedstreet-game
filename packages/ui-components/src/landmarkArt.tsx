@@ -1,5 +1,5 @@
 import React from 'react';
-import { PropertyType, type BoardEdition, type Property } from '@monopoly/shared';
+import { PropertyType, type BoardEdition, type Property } from '@greedstreet/shared';
 import { CITY_LANDMARK_PATHS } from './cityLandmarks';
 
 export type CountryEditionId = 'indian' | 'usa' | 'uk' | 'japan' | 'uae' | 'france';

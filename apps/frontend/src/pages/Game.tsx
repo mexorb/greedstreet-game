@@ -64,7 +64,7 @@ import {
   type BoardThemeId,
   type BoardRentAlert,
   type FlippedBoardCardType,
-} from '@monopoly/ui-components';
+} from '@greedstreet/ui-components';
 import { PlayerPanel } from '../components/game/PlayerPanel';
 import { createGuestSyncRetry } from '../services/guestSyncRetry';
 import { AuctionModal } from '../components/game/AuctionModal';
@@ -77,7 +77,7 @@ import {
   GAME_CONSTANTS,
   PropertyGroup,
   type GameState,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 import { buildContextualCashEvents } from '../utils/cashEvents';
 import { pickFunnyPlayerName } from '../services/localAI';
 import {
@@ -229,11 +229,15 @@ export function Game() {
   const [requestProps, setRequestProps] = useState<string[]>([]);
   const [muted, setMuted] = useState(() => localStorage.getItem('greedstreet_muted') === 'true');
   const [uiProfile, setUiProfile] = useState<
-    'monopoly-modern' | 'classic' | 'royal-gold' | 'cyber-neon' | 'emerald-mint' | 'cherry-pop'
+    'greedstreet-modern' | 'classic' | 'royal-gold' | 'cyber-neon' | 'emerald-mint' | 'cherry-pop'
   >(() => {
     const saved = localStorage.getItem('greedstreet_ui_profile');
+    if (saved === 'monopoly-modern') {
+      localStorage.setItem('greedstreet_ui_profile', 'greedstreet-modern');
+      return 'greedstreet-modern';
+    }
     if (
-      saved === 'monopoly-modern' ||
+      saved === 'greedstreet-modern' ||
       saved === 'classic' ||
       saved === 'royal-gold' ||
       saved === 'cyber-neon' ||
@@ -250,14 +254,14 @@ export function Game() {
   const [showThemeModal, setShowThemeModal] = useState(false);
 
   const selectUiProfile = (
-    next: 'monopoly-modern' | 'classic' | 'royal-gold' | 'cyber-neon' | 'emerald-mint' | 'cherry-pop'
+    next: 'greedstreet-modern' | 'classic' | 'royal-gold' | 'cyber-neon' | 'emerald-mint' | 'cherry-pop'
   ) => {
     setUiProfile(next);
     localStorage.setItem('greedstreet_ui_profile', next);
   };
 
   const uiProfileShortLabel =
-    uiProfile === 'monopoly-modern'
+    uiProfile === 'greedstreet-modern'
       ? 'Luxe'
       : uiProfile === 'royal-gold'
         ? 'Gold'
@@ -2227,7 +2231,7 @@ export function Game() {
 
             {/* Live Feed & Player Chat Switcher */}
             <div
-              className={`gs-surface order-5 lg:order-none pb-20 lg:pb-2.5 mb-0 rounded-2xl p-2.5 transition-colors ${uiProfile === 'monopoly-modern'
+              className={`gs-surface order-5 lg:order-none pb-20 lg:pb-2.5 mb-0 rounded-2xl p-2.5 transition-colors ${uiProfile === 'greedstreet-modern'
                 ? 'bg-slate-900/75 border border-white/30 shadow-lg'
                 : 'bg-gradient-to-br from-indigo-950/90 to-slate-900/95 border border-white/20 shadow-lg'
                 }`}
@@ -2348,7 +2352,7 @@ export function Game() {
                             onClick={() => {
                               if (relatedProp) handlePropertyClick(relatedProp);
                             }}
-                            className={`w-full text-left flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border transition-colors ${relatedProp ? 'cursor-pointer hover:bg-white/15' : 'cursor-default'} ${uiProfile === 'monopoly-modern'
+                            className={`w-full text-left flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border transition-colors ${relatedProp ? 'cursor-pointer hover:bg-white/15' : 'cursor-default'} ${uiProfile === 'greedstreet-modern'
                               ? 'bg-slate-950/35 border-white/20'
                               : 'bg-white/5 border-white/10'
                               }`}
@@ -2775,7 +2779,7 @@ export function Game() {
 
             {/* GREEDSTREET Title-Deed OWNED CARDS (Lightweight High-FPS Cards) */}
             <div
-              className={`gs-surface rounded-2xl p-3 transition-colors ${uiProfile === 'monopoly-modern'
+              className={`gs-surface rounded-2xl p-3 transition-colors ${uiProfile === 'greedstreet-modern'
                 ? 'bg-slate-900/75 border border-white/30 shadow-lg'
                 : 'bg-slate-900/85 border border-white/25 shadow-lg'
                 }`}
@@ -3377,8 +3381,8 @@ export function Game() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {[
                   {
-                    id: 'monopoly-modern' as const,
-                    title: 'Monopoly Luxe',
+                    id: 'greedstreet-modern' as const,
+                    title: 'GREEDSTREET Luxe',
                     desc: 'Title-Deed Owned Cards, cash-bill badges & live ticker',
                   },
                   {

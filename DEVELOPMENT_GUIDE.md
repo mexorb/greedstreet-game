@@ -1,222 +1,56 @@
-# GREEDSTREET — Development Setup Guide
+# GREEDSTREET Development Guide
 
-> **Note (Current Browser-Only Mode)**: `apps/frontend` runs completely in the browser with no Docker, PostgreSQL, or backend server needed! For fast install/dev/test/build steps see [Agent.md](./Agent.md).
+GREEDSTREET is a browser-only game. The frontend and game engine run locally; gameplay does not require Docker, a database, or an application backend. Room play uses MQTT.
 
-> Full optional stack guide below (if running future backend/worker services).
+## Requirements
 
----
+- Node.js 20 or newer
+- pnpm 8.15 or newer
 
-## Prerequisites (Install Once)
+## Install and run
 
-| Tool | Version | Install Command |
-|------|---------|-----------------|
-| Node.js | 20+ | Download from [nodejs.org](https://nodejs.org/) |
-| pnpm | 8.15.0 | `npm install -g pnpm@8.15.0` |
-| Docker Desktop | Latest | Download from [docker.com](https://docker.com/) |
-| Git | Latest | Download from [git-scm.com](https://git-scm.com/) |
-
----
-
-## Quick Start (TL;DR)
+From the repository root (for example, `C:\greedstreet-game` on Windows):
 
 ```powershell
-# 1. Navigate to project
-cd C:\monopoly-game
-
-# 2. Start databases (PostgreSQL + Redis)
-pnpm docker:up
-
-# 3. Install all dependencies
-pnpm install
-
-# 4. Build all packages
-pnpm build
-
-# 4. Setup frontend environment
-cd apps\frontend
-copy .env.example .env.local
-cd ..\..
-
-# 5. Start frontend dev server
-cd apps\frontend
-pnpm dev
+pnpm.cmd install --ignore-scripts
+pnpm.cmd --filter @greedstreet/frontend dev -- --host 127.0.0.1 --port 5173
 ```
 
-Then open **http://localhost:3000** in your browser.
+Open `http://127.0.0.1:5173/`. Use `pnpm.cmd` in Windows PowerShell. `--ignore-scripts` skips the unused native `isolated-vm` build in the standalone modding package.
 
----
-
-## Detailed Steps
-
-### Step 1: Open Terminal in Project Folder
+## Checks
 
 ```powershell
-cd C:\monopoly-game
+pnpm.cmd --filter @greedstreet/frontend lint
+pnpm.cmd --filter @greedstreet/frontend typecheck
+pnpm.cmd --filter @greedstreet/frontend test
+pnpm.cmd --filter @greedstreet/game-engine test
+pnpm.cmd --filter @greedstreet/frontend build
 ```
 
-### Step 2: Start Databases (PostgreSQL + Redis)
+For browser end-to-end tests, install Chromium once and run:
 
 ```powershell
-pnpm docker:up
+pnpm.cmd --filter @greedstreet/frontend exec playwright install chromium
+pnpm.cmd --filter @greedstreet/frontend exec playwright test --project=chromium
 ```
 
-This starts:
-- **PostgreSQL** on port 5432 (database)
-- **Redis** on port 6379 (caching/sessions)
+Room and Quick Match tests need a WebSocket-accessible MQTT broker. Set `VITE_MQTT_BROKER_URL` to use an isolated test broker.
 
-Verify with: `docker ps` - should show 2 containers running.
+## Workspace map
 
-### Step 3: Install All Dependencies
+- `apps/frontend`: React, Vite, user interface, local persistence, and browser tests.
+- `packages/shared`: common game types, constants, and utilities.
+- `packages/game-engine`: game state machine and move validation.
+- `packages/rules-engine`: custom rule definitions and processing.
+- `packages/ui-components`: board, deeds, and reusable UI components.
+- `packages/networking`: standalone Socket.IO client/server package.
+- `packages/modding`: standalone plugin API and sandbox package.
 
-```powershell
-pnpm install
-```
+The browser app currently uses MQTT for multiplayer rooms. The Socket.IO networking and modding packages are standalone and are not loaded by the browser app.
 
-Installs packages for all workspace packages:
-- `@monopoly/shared`
-- `@monopoly/game-engine`
-- `@monopoly/rules-engine`
-- `@monopoly/networking`
-- `@monopoly/modding`
-- `@monopoly/ui-components`
-- `@monopoly/frontend`
+## Public deployment
 
-### Step 4: Build All Packages
+The GitHub Pages workflow builds the frontend for the repository-relative path. Configure Pages to use **GitHub Actions** and publish the `master` branch. For the planned `mohitwarke/greedstreet-game` repository, the expected site URL is `https://mohitwarke.github.io/greedstreet-game/`.
 
-```powershell
-pnpm build
-```
-
-Compiles TypeScript for all shared packages so the frontend can import them.
-
-### Step 5: Set Up Frontend Environment
-
-```powershell
-cd apps\frontend
-copy .env.example .env.local
-cd ..\..
-```
-
-Creates your local environment file with:
-- `VITE_API_URL=http://localhost:4000/api`
-- `VITE_SOCKET_URL=http://localhost:4000`
-
-### Step 6: Start Frontend Development Server
-
-```powershell
-cd apps\frontend
-pnpm dev
-```
-
-You should see:
-```
-VITE v5.x.x ready in xxx ms
-➜  Local:   http://localhost:3000/
-```
-
-Open **http://localhost:3000** in your browser.
-
----
-
-## What You'll See
-
-1. **Landing Page** - Click "Start Playing Free" or "Sign Up"
-2. **Register/Login** - Create an account
-3. **Lobby List** - Create or join a game lobby
-4. **Game Board** - Full Monopoly board with dice, pieces, properties
-
----
-
-## Common Commands Cheat Sheet
-
-| Command | Description |
-|---------|-------------|
-| `pnpm dev` | Start all dev servers |
-| `pnpm build` | Build all packages for production |
-| `pnpm test` | Run all tests |
-| `pnpm lint` | Check code style |
-| `pnpm typecheck` | Check TypeScript types |
-| `pnpm docker:up` | Start PostgreSQL + Redis |
-| `pnpm docker:down` | Stop databases |
-| `pnpm db:studio` | Open Prisma database UI |
-| `pnpm format` | Format code with Prettier |
-
----
-
-## Troubleshooting
-
-### "Port 3000 already in use"
-```powershell
-# Find and kill process on port 3000
-netstat -ano | findstr :3000
-taskkill /PID <PID> /F
-```
-
-### "Module not found" errors
-```powershell
-# Reinstall and rebuild
-pnpm install
-pnpm build
-```
-
-### Docker not starting
-- Make sure Docker Desktop is running
-- Check: `docker ps` should show containers
-
-### Database connection issues
-```powershell
-# Restart databases
-pnpm docker:down
-pnpm docker:up
-```
-
----
-
-## Project Structure
-
-```
-greedstreet-game/
-├── apps/
-│   ├── frontend/          # React + Vite + Tailwind (THIS GUIDE)
-│   ├── backend/           # Fastify + Prisma + Socket.io (TODO)
-│   └── ai-worker/         # AI computation service (TODO)
-├── packages/
-│   ├── shared/            # Types, constants, utils, errors
-│   ├── game-engine/       # Core game logic, state machine
-│   ├── rules-engine/      # Custom rules, DSL, built-in rules
-│   ├── networking/        # WebSocket protocol, client, server
-│   ├── modding/           # Plugin system, sandbox, API
-│   └── ui-components/     # React components (Board, Dice, Cards, etc.)
-├── docker/
-│   └── docker-compose.yml # PostgreSQL + Redis
-└── DEVELOPMENT_GUIDE.md   # THIS FILE
-```
-
----
-
-## Next Steps After Running
-
-1. **Create a lobby** - Click "Create Lobby", set name, invite friends with the 6-character code
-2. **Add AI players** - In lobby, click "Add AI" to test against bots (4 difficulty levels)
-3. **Start game** - Host clicks "Start Game"
-4. **Play!** - Roll dice, buy properties, trade, build houses, win!
-
----
-
-## Need Help?
-
-- Check browser console (F12) for errors
-- Check terminal for error messages
-- Read `README.md` and `ARCHITECTURE.md` for more details
-- Check `PROJECT_PLAN.md` for project status
-
----
-
-## Keeping Plans Updated
-
-Yes! I maintain a `fix-plan.md` in `/memories/session/` that tracks:
-- ✅ Completed high-priority fixes
-- 📋 Remaining medium/low priority tasks
-- 🔄 Progress on each item
-
-The plan is updated after each significant change to the codebase.
+Google sign-in requires `VITE_GOOGLE_CLIENT_ID`. `VITE_MQTT_BROKER_URL` can override the default room broker.

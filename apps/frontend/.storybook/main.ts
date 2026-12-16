@@ -22,12 +22,12 @@ const config: StorybookConfig = {
         ...config.resolve,
         alias: {
           ...config.resolve?.alias,
-          '@monopoly/shared': '/packages/shared/src',
-          '@monopoly/game-engine': '/packages/game-engine/src',
-          '@monopoly/rules-engine': '/packages/rules-engine/src',
-          '@monopoly/networking': '/packages/networking/src',
-          '@monopoly/modding': '/packages/modding/src',
-          '@monopoly/ui-components': '/packages/ui-components/src',
+          '@greedstreet/shared': '/packages/shared/src',
+          '@greedstreet/game-engine': '/packages/game-engine/src',
+          '@greedstreet/rules-engine': '/packages/rules-engine/src',
+          '@greedstreet/networking': '/packages/networking/src',
+          '@greedstreet/modding': '/packages/modding/src',
+          '@greedstreet/ui-components': '/packages/ui-components/src',
         },
       },
     };

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Input, Modal } from '@monopoly/ui-components';
+import { Input, Modal } from '@greedstreet/ui-components';
 import {
   formatMoney,
   GAME_CONSTANTS,
@@ -8,7 +8,7 @@ import {
   type GameState,
   type Player,
   type UUID,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 
 const AUCTION_GROUP_COLORS: Record<PropertyGroup, string> = {
   [PropertyGroup.BROWN]: '#8B4513',

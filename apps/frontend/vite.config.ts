@@ -38,10 +38,10 @@ export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom'],
     alias: {
-      '@monopoly/shared': path.resolve(__dirname, '../../packages/shared/src'),
-      '@monopoly/game-engine': path.resolve(__dirname, '../../packages/game-engine/src'),
-      '@monopoly/rules-engine': path.resolve(__dirname, '../../packages/rules-engine/src'),
-      '@monopoly/ui-components': path.resolve(__dirname, '../../packages/ui-components/src'),
+      '@greedstreet/shared': path.resolve(__dirname, '../../packages/shared/src'),
+      '@greedstreet/game-engine': path.resolve(__dirname, '../../packages/game-engine/src'),
+      '@greedstreet/rules-engine': path.resolve(__dirname, '../../packages/rules-engine/src'),
+      '@greedstreet/ui-components': path.resolve(__dirname, '../../packages/ui-components/src'),
     },
   },
   server: {

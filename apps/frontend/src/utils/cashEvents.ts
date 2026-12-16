@@ -1,4 +1,4 @@
-import { formatMoney, type FinancialTransaction, type Player, type Property } from '@monopoly/shared';
+import { formatMoney, type FinancialTransaction, type Player, type Property } from '@greedstreet/shared';
 
 export interface FloatingCashEvent {
   id: string;

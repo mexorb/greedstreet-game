@@ -243,11 +243,11 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     // Verify all 4 board edges have properly anchored upright landmark SVGs inside tiles
     const edgeCheck = await page.evaluate(() => {
       const checkEdge = (edgeClass: string) => {
-        const tiles = Array.from(document.querySelectorAll(`.monopoly-tile.${edgeClass} .tile-corner-place-art`));
+        const tiles = Array.from(document.querySelectorAll(`.gs-tile.${edgeClass} .tile-corner-place-art`));
         return {
           count: tiles.length,
           allInBounds: tiles.every((svg) => {
-            const tile = svg.closest('.monopoly-tile');
+            const tile = svg.closest('.gs-tile');
             if (!tile) return false;
             const tr = tile.getBoundingClientRect();
             const sr = svg.getBoundingClientRect();
@@ -375,7 +375,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         await toggle.click();
         await expect(page.getByRole('button', { name: /^Hide player profiles/ })).toHaveAttribute('aria-expanded', 'true');
         const profiles = await profileRegion.boundingBox();
-        const board = await page.locator('.monopoly-board-frame').boundingBox();
+        const board = await page.locator('.gs-board-frame').boundingBox();
         expect(profiles).not.toBeNull();
         expect(board).not.toBeNull();
         expect(profiles!.y + profiles!.height).toBeLessThan(board!.y);

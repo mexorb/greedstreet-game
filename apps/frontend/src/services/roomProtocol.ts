@@ -1,4 +1,4 @@
-import type { GameState, Move, MoveActionResult, SpectatorMember } from '@monopoly/shared';
+import type { GameState, Move, MoveActionResult, SpectatorMember } from '@greedstreet/shared';
 import { parseAvatarUrl } from './avatar';
 
 /**

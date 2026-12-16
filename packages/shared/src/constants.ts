@@ -138,7 +138,7 @@ export enum PlayerAction {
 export const DICE_SIDES = 6;
 export const DOUBLES_MAX = 3; // 3 doubles = go to jail
 
-// GREEDSTREET Classic Monopoly Board Layout (0-indexed)
+// GREEDSTREET 40-space board layout (0-indexed)
 export const STANDARD_BOARD = [
   { position: 0, name: 'GO', landmark: 'Collect $200', type: PropertyType.SPECIAL, group: null, price: 0, rent: [0, 0, 0, 0, 0, 0] },
   { position: 1, name: 'SUNSET AVE', landmark: 'Brown District', type: PropertyType.STREET, group: PropertyGroup.BROWN, price: 60, rent: [2, 10, 30, 90, 160, 250], houseCost: 50 },

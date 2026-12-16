@@ -6,12 +6,12 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@monopoly/shared': path.resolve(__dirname, '../../packages/shared/src'),
-      '@monopoly/game-engine': path.resolve(__dirname, '../../packages/game-engine/src'),
-      '@monopoly/rules-engine': path.resolve(__dirname, '../../packages/rules-engine/src'),
-      '@monopoly/networking': path.resolve(__dirname, '../../packages/networking/src'),
-      '@monopoly/modding': path.resolve(__dirname, '../../packages/modding/src'),
-      '@monopoly/ui-components': path.resolve(__dirname, '../../packages/ui-components/src'),
+      '@greedstreet/shared': path.resolve(__dirname, '../../packages/shared/src'),
+      '@greedstreet/game-engine': path.resolve(__dirname, '../../packages/game-engine/src'),
+      '@greedstreet/rules-engine': path.resolve(__dirname, '../../packages/rules-engine/src'),
+      '@greedstreet/networking': path.resolve(__dirname, '../../packages/networking/src'),
+      '@greedstreet/modding': path.resolve(__dirname, '../../packages/modding/src'),
+      '@greedstreet/ui-components': path.resolve(__dirname, '../../packages/ui-components/src'),
     },
   },
   test: {

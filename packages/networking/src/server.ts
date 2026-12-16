@@ -2,7 +2,7 @@
 
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
-import type { UUID, LobbyCode, GameState, Lobby, LobbyPlayer, Move, TradeOffer, Auction, RulesConfig } from '@monopoly/shared';
+import type { UUID, LobbyCode, GameState, Lobby, LobbyPlayer, Move, TradeOffer, Auction, RulesConfig } from '@greedstreet/shared';
 import {
   ClientToServerMessage,
   ServerToClientMessage,
@@ -31,9 +31,9 @@ import {
   getUserRoom,
   GLOBAL_ROOM,
 } from './protocol';
-import { generateUUID, generateLobbyCode, LobbyStatus, GamePhase, PlayerAction } from '@monopoly/shared';
-import { GameEngine } from '@monopoly/game-engine';
-import { LobbyNotFoundError, LobbyCodeInvalidError, LobbyFullError, LobbyNotJoinableError, NotLobbyHostError, GameAlreadyInProgressError, NotEnoughPlayersError, GameNotFoundError, InvalidGamePhaseError, NotYourTurnError, PlayerNotInGameError } from '@monopoly/shared';
+import { generateUUID, generateLobbyCode, LobbyStatus, GamePhase, PlayerAction } from '@greedstreet/shared';
+import { GameEngine } from '@greedstreet/game-engine';
+import { LobbyNotFoundError, LobbyCodeInvalidError, LobbyFullError, LobbyNotJoinableError, NotLobbyHostError, GameAlreadyInProgressError, NotEnoughPlayersError, GameNotFoundError, InvalidGamePhaseError, NotYourTurnError, PlayerNotInGameError } from '@greedstreet/shared';
 
 export interface ServerOptions {
   httpServer: HttpServer;
@@ -55,10 +55,10 @@ export interface ServerDependencies {
   // Auth
   verifyToken: (token: string) => Promise<{ userId: UUID; username: string } | null>;
   // AI
-  createAIPlayer: (difficulty: import('@monopoly/shared').AIDifficulty) => Promise<import('@monopoly/shared').Player>;
+  createAIPlayer: (difficulty: import('@greedstreet/shared').AIDifficulty) => Promise<import('@greedstreet/shared').Player>;
 }
 
-export class MonopolyServer {
+export class GreedStreetServer {
   private io: Server;
   private dependencies: ServerDependencies;
   private lobbies: Map<UUID, Lobby> = new Map();
@@ -248,7 +248,7 @@ export class MonopolyServer {
     return lobby;
   }
 
-  private async handleJoinLobby(socket: Socket, user: { userId: UUID; username: string }, payload: { code: LobbyCode; name: string; isAI?: boolean; aiDifficulty?: import('@monopoly/shared').AIDifficulty }): Promise<Lobby> {
+  private async handleJoinLobby(socket: Socket, user: { userId: UUID; username: string }, payload: { code: LobbyCode; name: string; isAI?: boolean; aiDifficulty?: import('@greedstreet/shared').AIDifficulty }): Promise<Lobby> {
     const lobby = await this.dependencies.getLobbyByCode(payload.code);
     if (!lobby) throw new LobbyCodeInvalidError(payload.code);
     if (lobby.status !== LobbyStatus.WAITING) throw new LobbyNotJoinableError(lobby.id, 'Lobby is not accepting players');

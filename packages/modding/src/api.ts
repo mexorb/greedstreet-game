@@ -1,7 +1,7 @@
 // Modding System - Plugin API Definitions
 
-import type { UUID, GameState, Player, Property, Card, DiceRoll, TradeOffer, Auction, RulesConfig, CustomRule } from '@monopoly/shared';
-import { PropertyType, PropertyGroup, GamePhase, PlayerAction, AIDifficulty } from '@monopoly/shared';
+import type { UUID, GameState, Player, Property, Card, DiceRoll, TradeOffer, Auction, RulesConfig, CustomRule } from '@greedstreet/shared';
+import { PropertyType, PropertyGroup, GamePhase, PlayerAction, AIDifficulty } from '@greedstreet/shared';
 
 /**
  * Plugin API Version

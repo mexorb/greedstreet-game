@@ -1,6 +1,6 @@
 # GREEDSTREET — Architecture Document
 
-> **Current Reality**: `apps/frontend` runs **100% browser-only** using `@monopoly/shared`, `@monopoly/game-engine`, `@monopoly/rules-engine`, and `@monopoly/ui-components` with IndexedDB persistence (`apps/backend` and `apps/ai-worker` are unimplemented future blueprints). See [Agent.md](./Agent.md) for the exact live file map.
+> **Current Reality**: `apps/frontend` runs **100% browser-only** using `@greedstreet/shared`, `@greedstreet/game-engine`, `@greedstreet/rules-engine`, and `@greedstreet/ui-components` with IndexedDB persistence (`apps/backend` and `apps/ai-worker` are unimplemented future blueprints). See [Agent.md](./Agent.md) for the exact live file map.
 
 ## Project Overview
 A web-based, real-time multiplayer GreedStreet game with:

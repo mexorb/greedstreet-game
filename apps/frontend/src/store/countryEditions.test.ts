@@ -9,12 +9,12 @@ import {
   getBoardForEdition,
   createInitialGameState,
   type BoardEdition,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 import {
   GameEngine,
   serializeGameState,
   deserializeGameState,
-} from '@monopoly/game-engine';
+} from '@greedstreet/game-engine';
 import {
   Board,
   BOARD_THEMES,
@@ -23,7 +23,7 @@ import {
   PlaceCornerGraphic,
   STREET_BOARD_POSITIONS,
   resolveCountryLandmarkKey,
-} from '@monopoly/ui-components';
+} from '@greedstreet/ui-components';
 import { useGameStore } from './gameStore';
 import {
   TAB_CLIENT_ID,

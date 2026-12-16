@@ -35,7 +35,7 @@ jobs:
           pnpm test
 
       - name: Install Playwright Chromium
-        run: pnpm --filter @monopoly/frontend exec playwright install --with-deps chromium
+        run: pnpm --filter @greedstreet/frontend exec playwright install --with-deps chromium
 
       - name: Start isolated MQTT WebSocket relay
         run: |
@@ -49,7 +49,7 @@ jobs:
       - name: Run Playwright Chromium E2E tests
         env:
           VITE_MQTT_BROKER_URL: ws://127.0.0.1:9001/mqtt
-        run: pnpm --filter @monopoly/frontend test:e2e --project=chromium
+        run: pnpm --filter @greedstreet/frontend test:e2e --project=chromium
 
       - name: Show relay logs on failure
         if: failure()

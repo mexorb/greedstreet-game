@@ -1,8 +1,8 @@
 // Rules Engine - Rule validation and custom rule processing
 
-import type { RulesConfig, CustomRule, GameState, Player, Property, UUID } from '@monopoly/shared';
-import { PropertyType, DEFAULT_RULES_CONFIG } from '@monopoly/shared';
-import { validateRulesConfig as sharedValidateRulesConfig } from '@monopoly/shared';
+import type { RulesConfig, CustomRule, GameState, Player, Property, UUID } from '@greedstreet/shared';
+import { PropertyType, DEFAULT_RULES_CONFIG } from '@greedstreet/shared';
+import { validateRulesConfig as sharedValidateRulesConfig } from '@greedstreet/shared';
 
 /**
  * Rule Registry - Manages custom rules

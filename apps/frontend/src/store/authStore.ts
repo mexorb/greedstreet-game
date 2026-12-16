@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import type { User, AuthTokens } from '@monopoly/shared';
-import { createUUID } from '@monopoly/shared';
+import type { User, AuthTokens } from '@greedstreet/shared';
+import { createUUID } from '@greedstreet/shared';
 import { api } from '../services/api';
 
 interface AuthState {
@@ -24,7 +24,7 @@ interface AuthState {
   clearError: () => void;
 }
 
-const STORAGE_KEY = 'monopoly-auth';
+const STORAGE_KEY = 'monopoly-auth'; // Retained so existing local auth sessions remain readable.
 
 export const useAuthStore = create<AuthState>()(
   persist(

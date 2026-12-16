@@ -1,7 +1,7 @@
 // Rules Engine - Built-in Rules
 
-import type { CustomRule, RulesConfig, GameState, Player, Property, UUID } from '@monopoly/shared';
-import { PropertyType, PropertyGroup, GamePhase, PlayerAction, AIDifficulty, GAME_CONSTANTS, DEFAULT_RULES_CONFIG } from '@monopoly/shared';
+import type { CustomRule, RulesConfig, GameState, Player, Property, UUID } from '@greedstreet/shared';
+import { PropertyType, PropertyGroup, GamePhase, PlayerAction, AIDifficulty, GAME_CONSTANTS, DEFAULT_RULES_CONFIG } from '@greedstreet/shared';
 import { RuleDefinition, RuleTrigger, RuleEffect, RuleContext } from './registry';
 
 /**
@@ -618,7 +618,7 @@ export function getBuiltinRuleDefinition(ruleId: string): RuleDefinition | undef
 export const RULE_PRESETS = {
   standard: {
     name: 'Standard Rules',
-    description: 'Official Monopoly rules',
+    description: 'GREEDSTREET base rules',
     rules: [] as string[],
   },
   classic: {
@@ -637,7 +637,7 @@ export const RULE_PRESETS = {
     rules: ['no-auctions', 'trade-requires-approval', 'max-turns'] as string[],
   },
   speed: {
-    name: 'Speed Monopoly',
+    name: 'Speed GREEDSTREET',
     description: 'Fast-paced 30-minute game',
     rules: ['time-limit', 'wealth-victory', 'starting-money-bonus', 'random-starting-properties'] as string[],
     config: {

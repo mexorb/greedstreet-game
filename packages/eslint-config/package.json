@@ -1,5 +1,5 @@
 {
-  "name": "@monopoly/eslint-config",
+  "name": "@greedstreet/eslint-config",
   "version": "0.0.0",
   "private": true,
   "main": "index.js",

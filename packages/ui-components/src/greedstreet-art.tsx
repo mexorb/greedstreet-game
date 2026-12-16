@@ -502,7 +502,7 @@ export const MoneyBagSVG: React.FC<{ size?: number }> = ({ size = 28 }) => (
   </svg>
 );
 
-// Animated Funny Cartoon Prisoner Behind Jail Bars (OG Monopoly Vibe)
+// Animated cartoon prisoner behind jail bars.
 export const JailCartoonSVG: React.FC<{ size?: number; className?: string }> = ({
   size,
   className = '',
@@ -556,7 +556,7 @@ export const JailCartoonSVG: React.FC<{ size?: number; className?: string }> = (
   </svg>
 );
 
-// Classic OG Monopoly Police Officer Blowing Whistle ("GO TO JAIL")
+// Cartoon officer blowing a whistle beside the "Go to Jail" sign.
 export const GoToJailOfficerSVG: React.FC<{ size?: number; className?: string }> = ({
   size,
   className = '',
@@ -587,7 +587,7 @@ export const GoToJailOfficerSVG: React.FC<{ size?: number; className?: string }>
   </svg>
 );
 
-// Classic OG Monopoly Red Free Parking Coupe
+// Red coupe illustration for Free Parking.
 export const FreeParkingCarSVG: React.FC<{ size?: number; className?: string }> = ({
   size,
   className = '',
@@ -610,7 +610,7 @@ export const FreeParkingCarSVG: React.FC<{ size?: number; className?: string }> 
   </svg>
 );
 
-// Classic OG Monopoly Luxury Tax Diamond Ring
+// Diamond ring illustration for the luxury tax space.
 export const LuxuryTaxRingSVG: React.FC<{ size?: number; className?: string }> = ({
   size,
   className = '',

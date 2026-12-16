@@ -1,7 +1,7 @@
 // Rules Engine - Rule Processor
 
-import type { RulesConfig, CustomRule, GameState, Player, Property, UUID, Card, DiceRoll, TradeOffer, Auction } from '@monopoly/shared';
-import { PropertyType, PropertyGroup, GamePhase, PlayerAction, AIDifficulty, GAME_CONSTANTS, DEFAULT_RULES_CONFIG } from '@monopoly/shared';
+import type { RulesConfig, CustomRule, GameState, Player, Property, UUID, Card, DiceRoll, TradeOffer, Auction } from '@greedstreet/shared';
+import { PropertyType, PropertyGroup, GamePhase, PlayerAction, AIDifficulty, GAME_CONSTANTS, DEFAULT_RULES_CONFIG } from '@greedstreet/shared';
 import { RuleRegistry, RuleEngine, RuleDefinition, RuleTrigger, RuleEffect, RuleContext, CompiledRule } from './registry';
 
 /**

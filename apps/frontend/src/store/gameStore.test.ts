@@ -3,9 +3,9 @@ import mqtt from 'mqtt';
 import { EventEmitter } from 'node:events';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { AIDifficulty, GamePhase, PlayerAction, PropertyGroup, WORLD_EDITIONS, calculateRent } from '@monopoly/shared';
-import { GameEngine, createRollDiceMove, createEndTurnMove, serializeGameState, deserializeGameState } from '@monopoly/game-engine';
-import { Board, Modal, PropertyDetail } from '@monopoly/ui-components';
+import { AIDifficulty, GamePhase, PlayerAction, PropertyGroup, WORLD_EDITIONS, calculateRent } from '@greedstreet/shared';
+import { GameEngine, createRollDiceMove, createEndTurnMove, serializeGameState, deserializeGameState } from '@greedstreet/game-engine';
+import { Board, Modal, PropertyDetail } from '@greedstreet/ui-components';
 import { AuctionModal } from '../components/game/AuctionModal';
 import { TradeCenterModal } from '../components/game/TradeModals';
 import { createLocalMatchState, useGameStore } from './gameStore';
@@ -45,7 +45,7 @@ vi.mock('../services/storage', () => ({
   getGameOffline: vi.fn().mockResolvedValue(null),
 }));
 
-describe('Local Browser Monopoly GameStore & Board', () => {
+describe('Local GREEDSTREET GameStore & Board', () => {
   beforeEach(() => {
     useGameStore.getState().leaveGame();
   });
@@ -124,10 +124,10 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(screen.getByText('HARBOR RAIL')).toBeInTheDocument();
     expect(screen.getByText('GOLD TOWER')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ROLL DICE' })).toBeInTheDocument();
-    expect(container.querySelectorAll('.monopoly-tile')).toHaveLength(40);
+    expect(container.querySelectorAll('.gs-tile')).toHaveLength(40);
     expect(container.querySelector('.board-tokens-overlay')).toBeInTheDocument();
     expect(container.querySelectorAll('.board-pawn-marker')).toHaveLength(2);
-    expect(container.querySelectorAll('.monopoly-tile.is-standing').length).toBeGreaterThanOrEqual(1);
+    expect(container.querySelectorAll('.gs-tile.is-standing').length).toBeGreaterThanOrEqual(1);
 
     rerender(
       React.createElement(Board, {
@@ -657,13 +657,13 @@ describe('Local Browser Monopoly GameStore & Board', () => {
       code: 'GR-PVT1',
       name: 'Secret Table',
       visibility: 'private',
-      password: 'monopoly99',
+      password: 'greedstreet99',
       hostName: 'Priya',
       createdAt: Date.now(),
     });
     expect(loadRoomMeta('GR-PVT1')?.name).toBe('Secret Table');
     expect(verifyRoomPassword('GR-PVT1', 'wrong')).toBe(false);
-    expect(verifyRoomPassword('GR-PVT1', 'monopoly99')).toBe(true);
+    expect(verifyRoomPassword('GR-PVT1', 'greedstreet99')).toBe(true);
     vi.unstubAllGlobals();
   });
 
@@ -1744,7 +1744,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
     expect(useGameStore.getState().gameState?.board.find((p) => p.id === prop.id)?.ownerId).toBeNull();
     expect(useGameStore.getState().connectionError).toBeTruthy();
 
-    // Board renders debtResolutionOverlay inside .monopoly-center (not beside the board)
+    // Board renders debtResolutionOverlay inside .gs-board-center (not beside the board)
     const { container } = render(
       React.createElement(Board, {
         gameState: afterPass,
@@ -1752,7 +1752,7 @@ describe('Local Browser Monopoly GameStore & Board', () => {
         debtResolutionOverlay: React.createElement('div', null, 'Debt Resolution: Hero owes $100'),
       })
     );
-    const center = container.querySelector('.monopoly-center');
+    const center = container.querySelector('.gs-board-center');
     expect(center?.textContent).toContain('Debt Resolution: Hero owes $100');
   });
 

@@ -13,13 +13,13 @@ import type {
   FinancialParty,
   FinancialTransaction,
   TransactionReason,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 import {
   GamePhase as GamePhaseEnum,
   PlayerAction as PlayerActionEnum,
   PropertyType,
   GAME_CONSTANTS,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 import {
   generateUUID,
   rollDice,
@@ -37,8 +37,8 @@ import {
   createInitialGameState,
   formatMoney,
   recordTradeHistory,
-} from '@monopoly/shared';
-import { GameNotFoundError, InvalidGamePhaseError, NotYourTurnError, PlayerNotInGameError, PlayerBankruptError, InsufficientFundsError, PropertyNotFoundError, PropertyNotOwnedError, PropertyAlreadyOwnedError, PropertyMortgagedError, CannotMortgageWithHousesError, MustBuildEvenlyError, MaxHousesReachedError, MaxHotelsReachedError, InvalidTradeError, TradeNotFoundError, TradeExpiredError, TradeAlreadyResolvedError, AuctionNotFoundError, AuctionEndedError, InvalidBidError, NotInJailError, AlreadyRolledError, MustResolveJailFirstError, NoGetOutOfJailFreeCardError } from '@monopoly/shared';
+} from '@greedstreet/shared';
+import { GameNotFoundError, InvalidGamePhaseError, NotYourTurnError, PlayerNotInGameError, PlayerBankruptError, InsufficientFundsError, PropertyNotFoundError, PropertyNotOwnedError, PropertyAlreadyOwnedError, PropertyMortgagedError, CannotMortgageWithHousesError, MustBuildEvenlyError, MaxHousesReachedError, MaxHotelsReachedError, InvalidTradeError, TradeNotFoundError, TradeExpiredError, TradeAlreadyResolvedError, AuctionNotFoundError, AuctionEndedError, InvalidBidError, NotInJailError, AlreadyRolledError, MustResolveJailFirstError, NoGetOutOfJailFreeCardError } from '@greedstreet/shared';
 
 /**
  * Game Engine Class - Handles all game logic and state transitions
@@ -465,7 +465,7 @@ export class GameEngine {
       `Rolled ${diceRoll.die1}+${diceRoll.die2} (${diceRoll.total}${diceRoll.isDouble ? ', Doubles!' : ''})`
     );
 
-    // Handle jail turn according to Official Monopoly Rulebook
+    // Resolve jail turns using the GREEDSTREET rule configuration.
     if (player.inJail) {
       state.doublesCount = 0;
       if (state.rulesConfig.doubleRollGetsOutOfJail !== false && diceRoll.isDouble) {

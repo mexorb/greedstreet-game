@@ -1,7 +1,7 @@
 // Modding System - Secure Plugin Sandbox
 
 import ivm = require('isolated-vm');
-import type { UUID, PluginPermission, GameState, Player, Property } from '@monopoly/shared';
+import type { UUID, PluginPermission, GameState, Player, Property } from '@greedstreet/shared';
 import type { PluginManifest } from './manifest';
 
 import { validateManifest, checkCompatibility, CURRENT_API_VERSION } from './manifest';

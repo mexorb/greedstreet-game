@@ -9,7 +9,7 @@ import type {
   TradeOffer,
   Auction,
   RulesConfig,
-} from '@monopoly/shared';
+} from '@greedstreet/shared';
 import {
   AIDifficulty,
   GamePhase,
@@ -19,8 +19,8 @@ import {
   createInitialGameState,
   generateUUID,
   recordTradeHistory,
-} from '@monopoly/shared';
-import { GameEngine, createRollDiceMove } from '@monopoly/game-engine';
+} from '@greedstreet/shared';
+import { GameEngine, createRollDiceMove } from '@greedstreet/game-engine';
 import { saveGameOffline, getGameOffline } from '../services/storage';
 import { useAuthStore } from './authStore';
 import {

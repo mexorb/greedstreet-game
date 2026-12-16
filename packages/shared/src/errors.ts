@@ -1,13 +1,13 @@
 // Custom Error Classes
 
-export class MonopolyError extends Error {
+export class GameError extends Error {
   public readonly code: string;
   public readonly statusCode: number;
   public readonly details?: Record<string, unknown>;
 
   constructor(code: string, message: string, statusCode: number = 400, details?: Record<string, unknown>) {
     super(message);
-    this.name = 'MonopolyError';
+    this.name = 'GameError';
     this.code = code;
     this.statusCode = statusCode;
     this.details = details;
@@ -16,35 +16,35 @@ export class MonopolyError extends Error {
 }
 
 // Game Errors
-export class GameNotFoundError extends MonopolyError {
+export class GameNotFoundError extends GameError {
   constructor(gameId: string) {
     super('GAME_NOT_FOUND', `Game ${gameId} not found`, 404, { gameId });
     this.name = 'GameNotFoundError';
   }
 }
 
-export class GameAlreadyStartedError extends MonopolyError {
+export class GameAlreadyStartedError extends GameError {
   constructor(gameId: string) {
     super('GAME_ALREADY_STARTED', `Game ${gameId} has already started`, 400, { gameId });
     this.name = 'GameAlreadyStartedError';
   }
 }
 
-export class GameNotStartedError extends MonopolyError {
+export class GameNotStartedError extends GameError {
   constructor(gameId: string) {
     super('GAME_NOT_STARTED', `Game ${gameId} has not started yet`, 400, { gameId });
     this.name = 'GameNotStartedError';
   }
 }
 
-export class GameEndedError extends MonopolyError {
+export class GameEndedError extends GameError {
   constructor(gameId: string) {
     super('GAME_ENDED', `Game ${gameId} has already ended`, 400, { gameId });
     this.name = 'GameEndedError';
   }
 }
 
-export class InvalidGamePhaseError extends MonopolyError {
+export class InvalidGamePhaseError extends GameError {
   constructor(gameId: string, currentPhase: string, expectedPhase: string) {
     super(
       'INVALID_GAME_PHASE',
@@ -56,7 +56,7 @@ export class InvalidGamePhaseError extends MonopolyError {
   }
 }
 
-export class NotYourTurnError extends MonopolyError {
+export class NotYourTurnError extends GameError {
   constructor(
     gameId: string,
     playerId: string,
@@ -78,14 +78,14 @@ export class NotYourTurnError extends MonopolyError {
   }
 }
 
-export class PlayerNotInGameError extends MonopolyError {
+export class PlayerNotInGameError extends GameError {
   constructor(gameId: string, playerId: string) {
     super('PLAYER_NOT_IN_GAME', `Player ${playerId} is not in game ${gameId}`, 404, { gameId, playerId });
     this.name = 'PlayerNotInGameError';
   }
 }
 
-export class PlayerBankruptError extends MonopolyError {
+export class PlayerBankruptError extends GameError {
   constructor(playerId: string, playerName?: string) {
     super(
       'PLAYER_BANKRUPT',
@@ -97,7 +97,7 @@ export class PlayerBankruptError extends MonopolyError {
   }
 }
 
-export class InsufficientFundsError extends MonopolyError {
+export class InsufficientFundsError extends GameError {
   constructor(playerId: string, required: number, available: number, playerName?: string) {
     const label = playerName ?? 'Player';
     super(
@@ -110,21 +110,21 @@ export class InsufficientFundsError extends MonopolyError {
   }
 }
 
-export class PropertyNotFoundError extends MonopolyError {
+export class PropertyNotFoundError extends GameError {
   constructor(propertyId: string) {
     super('PROPERTY_NOT_FOUND', `Property ${propertyId} not found`, 404, { propertyId });
     this.name = 'PropertyNotFoundError';
   }
 }
 
-export class PropertyNotOwnedError extends MonopolyError {
+export class PropertyNotOwnedError extends GameError {
   constructor(propertyId: string) {
     super('PROPERTY_NOT_OWNED', `Property ${propertyId} is not owned`, 400, { propertyId });
     this.name = 'PropertyNotOwnedError';
   }
 }
 
-export class PropertyAlreadyOwnedError extends MonopolyError {
+export class PropertyAlreadyOwnedError extends GameError {
   constructor(propertyId: string, ownerId: string) {
     super(
       'PROPERTY_ALREADY_OWNED',
@@ -136,7 +136,7 @@ export class PropertyAlreadyOwnedError extends MonopolyError {
   }
 }
 
-export class PropertyMortgagedError extends MonopolyError {
+export class PropertyMortgagedError extends GameError {
   constructor(propertyId: string, propertyName?: string) {
     super(
       'PROPERTY_MORTGAGED',
@@ -148,7 +148,7 @@ export class PropertyMortgagedError extends MonopolyError {
   }
 }
 
-export class CannotMortgageWithHousesError extends MonopolyError {
+export class CannotMortgageWithHousesError extends GameError {
   constructor(propertyId: string, propertyName?: string) {
     super(
       'CANNOT_MORTGAGE_WITH_HOUSES',
@@ -160,98 +160,98 @@ export class CannotMortgageWithHousesError extends MonopolyError {
   }
 }
 
-export class MustBuildEvenlyError extends MonopolyError {
+export class MustBuildEvenlyError extends GameError {
   constructor(group: string) {
     super('MUST_BUILD_EVENLY', `Must build evenly across ${group} properties`, 400, { group });
     this.name = 'MustBuildEvenlyError';
   }
 }
 
-export class MaxHousesReachedError extends MonopolyError {
+export class MaxHousesReachedError extends GameError {
   constructor() {
     super('MAX_HOUSES_REACHED', 'Maximum number of houses reached', 400);
     this.name = 'MaxHousesReachedError';
   }
 }
 
-export class MaxHotelsReachedError extends MonopolyError {
+export class MaxHotelsReachedError extends GameError {
   constructor() {
     super('MAX_HOTELS_REACHED', 'Maximum number of hotels reached', 400);
     this.name = 'MaxHotelsReachedError';
   }
 }
 
-export class InvalidTradeError extends MonopolyError {
+export class InvalidTradeError extends GameError {
   constructor(message: string, details?: Record<string, unknown>) {
     super('INVALID_TRADE', message, 400, details);
     this.name = 'InvalidTradeError';
   }
 }
 
-export class TradeNotFoundError extends MonopolyError {
+export class TradeNotFoundError extends GameError {
   constructor(tradeId: string) {
     super('TRADE_NOT_FOUND', `Trade ${tradeId} not found`, 404, { tradeId });
     this.name = 'TradeNotFoundError';
   }
 }
 
-export class TradeExpiredError extends MonopolyError {
+export class TradeExpiredError extends GameError {
   constructor(tradeId: string) {
     super('TRADE_EXPIRED', `Trade ${tradeId} has expired`, 400, { tradeId });
     this.name = 'TradeExpiredError';
   }
 }
 
-export class TradeAlreadyResolvedError extends MonopolyError {
+export class TradeAlreadyResolvedError extends GameError {
   constructor(tradeId: string) {
     super('TRADE_ALREADY_RESOLVED', `Trade ${tradeId} has already been resolved`, 400, { tradeId });
     this.name = 'TradeAlreadyResolvedError';
   }
 }
 
-export class AuctionNotFoundError extends MonopolyError {
+export class AuctionNotFoundError extends GameError {
   constructor(auctionId: string) {
     super('AUCTION_NOT_FOUND', `Auction ${auctionId} not found`, 404, { auctionId });
     this.name = 'AuctionNotFoundError';
   }
 }
 
-export class AuctionEndedError extends MonopolyError {
+export class AuctionEndedError extends GameError {
   constructor(auctionId: string) {
     super('AUCTION_ENDED', `Auction ${auctionId} has ended`, 400, { auctionId });
     this.name = 'AuctionEndedError';
   }
 }
 
-export class InvalidBidError extends MonopolyError {
+export class InvalidBidError extends GameError {
   constructor(message: string, details?: Record<string, unknown>) {
     super('INVALID_BID', message, 400, details);
     this.name = 'InvalidBidError';
   }
 }
 
-export class NotInJailError extends MonopolyError {
+export class NotInJailError extends GameError {
   constructor(playerId: string, playerName?: string) {
     super('NOT_IN_JAIL', `${playerName ?? 'Player'} is not in jail`, 400, { playerId });
     this.name = 'NotInJailError';
   }
 }
 
-export class AlreadyRolledError extends MonopolyError {
+export class AlreadyRolledError extends GameError {
   constructor(playerId: string, playerName?: string) {
     super('ALREADY_ROLLED', `${playerName ?? 'Player'} has already rolled this turn`, 400, { playerId });
     this.name = 'AlreadyRolledError';
   }
 }
 
-export class MustResolveJailFirstError extends MonopolyError {
+export class MustResolveJailFirstError extends GameError {
   constructor(playerId: string, playerName?: string) {
     super('MUST_RESOLVE_JAIL_FIRST', `${playerName ?? 'Player'} must resolve jail status first`, 400, { playerId });
     this.name = 'MustResolveJailFirstError';
   }
 }
 
-export class NoGetOutOfJailFreeCardError extends MonopolyError {
+export class NoGetOutOfJailFreeCardError extends GameError {
   constructor(playerId: string, playerName?: string) {
     super('NO_GET_OUT_OF_JAIL_FREE_CARD', `${playerName ?? 'Player'} has no Get Out of Jail Free cards`, 400, { playerId });
     this.name = 'NoGetOutOfJailFreeCardError';
@@ -259,49 +259,49 @@ export class NoGetOutOfJailFreeCardError extends MonopolyError {
 }
 
 // Lobby Errors
-export class LobbyNotFoundError extends MonopolyError {
+export class LobbyNotFoundError extends GameError {
   constructor(lobbyId: string) {
     super('LOBBY_NOT_FOUND', `Lobby ${lobbyId} not found`, 404, { lobbyId });
     this.name = 'LobbyNotFoundError';
   }
 }
 
-export class LobbyCodeInvalidError extends MonopolyError {
+export class LobbyCodeInvalidError extends GameError {
   constructor(code: string) {
     super('LOBBY_CODE_INVALID', `Invalid lobby code: ${code}`, 400, { code });
     this.name = 'LobbyCodeInvalidError';
   }
 }
 
-export class LobbyFullError extends MonopolyError {
+export class LobbyFullError extends GameError {
   constructor(lobbyId: string) {
     super('LOBBY_FULL', `Lobby ${lobbyId} is full`, 400, { lobbyId });
     this.name = 'LobbyFullError';
   }
 }
 
-export class LobbyNotJoinableError extends MonopolyError {
+export class LobbyNotJoinableError extends GameError {
   constructor(lobbyId: string, reason: string) {
     super('LOBBY_NOT_JOINABLE', `Cannot join lobby ${lobbyId}: ${reason}`, 400, { lobbyId, reason });
     this.name = 'LobbyNotJoinableError';
   }
 }
 
-export class NotLobbyHostError extends MonopolyError {
+export class NotLobbyHostError extends GameError {
   constructor(lobbyId: string, playerId: string) {
     super('NOT_LOBBY_HOST', `Player ${playerId} is not the host of lobby ${lobbyId}`, 403, { lobbyId, playerId });
     this.name = 'NotLobbyHostError';
   }
 }
 
-export class GameAlreadyInProgressError extends MonopolyError {
+export class GameAlreadyInProgressError extends GameError {
   constructor(lobbyId: string) {
     super('GAME_ALREADY_IN_PROGRESS', `Lobby ${lobbyId} already has a game in progress`, 400, { lobbyId });
     this.name = 'GameAlreadyInProgressError';
   }
 }
 
-export class NotEnoughPlayersError extends MonopolyError {
+export class NotEnoughPlayersError extends GameError {
   constructor(lobbyId: string, current: number, minimum: number) {
     super(
       'NOT_ENOUGH_PLAYERS',
@@ -314,56 +314,56 @@ export class NotEnoughPlayersError extends MonopolyError {
 }
 
 // Authentication Errors
-export class AuthenticationError extends MonopolyError {
+export class AuthenticationError extends GameError {
   constructor(message: string = 'Authentication required') {
     super('AUTHENTICATION_REQUIRED', message, 401);
     this.name = 'AuthenticationError';
   }
 }
 
-export class InvalidCredentialsError extends MonopolyError {
+export class InvalidCredentialsError extends GameError {
   constructor() {
     super('INVALID_CREDENTIALS', 'Invalid email or password', 401);
     this.name = 'InvalidCredentialsError';
   }
 }
 
-export class TokenExpiredError extends MonopolyError {
+export class TokenExpiredError extends GameError {
   constructor() {
     super('TOKEN_EXPIRED', 'Authentication token has expired', 401);
     this.name = 'TokenExpiredError';
   }
 }
 
-export class TokenInvalidError extends MonopolyError {
+export class TokenInvalidError extends GameError {
   constructor() {
     super('TOKEN_INVALID', 'Invalid authentication token', 401);
     this.name = 'TokenInvalidError';
   }
 }
 
-export class UserNotFoundError extends MonopolyError {
+export class UserNotFoundError extends GameError {
   constructor(userId: string) {
     super('USER_NOT_FOUND', `User ${userId} not found`, 404, { userId });
     this.name = 'UserNotFoundError';
   }
 }
 
-export class UsernameTakenError extends MonopolyError {
+export class UsernameTakenError extends GameError {
   constructor(username: string) {
     super('USERNAME_TAKEN', `Username ${username} is already taken`, 409, { username });
     this.name = 'UsernameTakenError';
   }
 }
 
-export class EmailTakenError extends MonopolyError {
+export class EmailTakenError extends GameError {
   constructor(email: string) {
     super('EMAIL_TAKEN', `Email ${email} is already registered`, 409, { email });
     this.name = 'EmailTakenError';
   }
 }
 
-export class ForbiddenError extends MonopolyError {
+export class ForbiddenError extends GameError {
   constructor(message: string = 'Access denied') {
     super('FORBIDDEN', message, 403);
     this.name = 'ForbiddenError';
@@ -371,7 +371,7 @@ export class ForbiddenError extends MonopolyError {
 }
 
 // Validation Errors
-export class ValidationError extends MonopolyError {
+export class ValidationError extends GameError {
   public readonly fieldErrors: Record<string, string[]>;
 
   constructor(fieldErrors: Record<string, string[]>) {
@@ -382,28 +382,28 @@ export class ValidationError extends MonopolyError {
 }
 
 // Tournament Errors
-export class TournamentNotFoundError extends MonopolyError {
+export class TournamentNotFoundError extends GameError {
   constructor(tournamentId: string) {
     super('TOURNAMENT_NOT_FOUND', `Tournament ${tournamentId} not found`, 404, { tournamentId });
     this.name = 'TournamentNotFoundError';
   }
 }
 
-export class TournamentNotJoinableError extends MonopolyError {
+export class TournamentNotJoinableError extends GameError {
   constructor(tournamentId: string, reason: string) {
     super('TOURNAMENT_NOT_JOINABLE', `Cannot join tournament ${tournamentId}: ${reason}`, 400, { tournamentId, reason });
     this.name = 'TournamentNotJoinableError';
   }
 }
 
-export class TournamentFullError extends MonopolyError {
+export class TournamentFullError extends GameError {
   constructor(tournamentId: string) {
     super('TOURNAMENT_FULL', `Tournament ${tournamentId} is full`, 400, { tournamentId });
     this.name = 'TournamentFullError';
   }
 }
 
-export class AlreadyInTournamentError extends MonopolyError {
+export class AlreadyInTournamentError extends GameError {
   constructor(tournamentId: string, userId: string) {
     super('ALREADY_IN_TOURNAMENT', `User ${userId} is already in tournament ${tournamentId}`, 400, { tournamentId, userId });
     this.name = 'AlreadyInTournamentError';
@@ -411,28 +411,28 @@ export class AlreadyInTournamentError extends MonopolyError {
 }
 
 // Plugin Errors
-export class PluginNotFoundError extends MonopolyError {
+export class PluginNotFoundError extends GameError {
   constructor(pluginId: string) {
     super('PLUGIN_NOT_FOUND', `Plugin ${pluginId} not found`, 404, { pluginId });
     this.name = 'PluginNotFoundError';
   }
 }
 
-export class PluginValidationError extends MonopolyError {
+export class PluginValidationError extends GameError {
   constructor(message: string, details?: Record<string, unknown>) {
     super('PLUGIN_VALIDATION_ERROR', message, 400, details);
     this.name = 'PluginValidationError';
   }
 }
 
-export class PluginPermissionDeniedError extends MonopolyError {
+export class PluginPermissionDeniedError extends GameError {
   constructor(pluginId: string, permission: string) {
     super('PLUGIN_PERMISSION_DENIED', `Plugin ${pluginId} does not have permission: ${permission}`, 403, { pluginId, permission });
     this.name = 'PluginPermissionDeniedError';
   }
 }
 
-export class PluginExecutionError extends MonopolyError {
+export class PluginExecutionError extends GameError {
   constructor(pluginId: string, message: string) {
     super('PLUGIN_EXECUTION_ERROR', `Plugin ${pluginId} execution failed: ${message}`, 500, { pluginId, message });
     this.name = 'PluginExecutionError';
@@ -440,7 +440,7 @@ export class PluginExecutionError extends MonopolyError {
 }
 
 // Rate Limiting
-export class RateLimitError extends MonopolyError {
+export class RateLimitError extends GameError {
   constructor(retryAfter: number) {
     super('RATE_LIMITED', 'Too many requests', 429, { retryAfter });
     this.name = 'RateLimitError';
@@ -448,7 +448,7 @@ export class RateLimitError extends MonopolyError {
 }
 
 // WebSocket Errors
-export class WebSocketError extends MonopolyError {
+export class WebSocketError extends GameError {
   constructor(message: string, code: string = 'WEBSOCKET_ERROR') {
     super(code, message, 400);
     this.name = 'WebSocketError';
@@ -470,7 +470,7 @@ export class ReconnectWindowExpiredError extends WebSocketError {
 }
 
 // AI Errors
-export class AIError extends MonopolyError {
+export class AIError extends GameError {
   constructor(message: string) {
     super('AI_ERROR', message, 500);
     this.name = 'AIError';
@@ -485,21 +485,21 @@ export class AITimeoutError extends AIError {
 }
 
 // Database Errors
-export class DatabaseError extends MonopolyError {
+export class DatabaseError extends GameError {
   constructor(message: string, originalError?: Error) {
     super('DATABASE_ERROR', message, 500, { originalError: originalError?.message });
     this.name = 'DatabaseError';
   }
 }
 
-export class RecordNotFoundError extends MonopolyError {
+export class RecordNotFoundError extends GameError {
   constructor(model: string, id: string) {
     super('RECORD_NOT_FOUND', `${model} with id ${id} not found`, 404, { model, id });
     this.name = 'RecordNotFoundError';
   }
 }
 
-export class UniqueConstraintError extends MonopolyError {
+export class UniqueConstraintError extends GameError {
   constructor(field: string, value: string) {
     super('UNIQUE_CONSTRAINT', `${field} '${value}' already exists`, 409, { field, value });
     this.name = 'UniqueConstraintError';
@@ -507,7 +507,7 @@ export class UniqueConstraintError extends MonopolyError {
 }
 
 // Error code to class mapping for deserialization
-export const ERROR_CLASSES: Record<string, new (...args: any[]) => MonopolyError> = {
+export const ERROR_CLASSES: Record<string, new (...args: any[]) => GameError> = {
   GAME_NOT_FOUND: GameNotFoundError,
   GAME_ALREADY_STARTED: GameAlreadyStartedError,
   GAME_NOT_STARTED: GameNotStartedError,
@@ -573,8 +573,8 @@ export const ERROR_CLASSES: Record<string, new (...args: any[]) => MonopolyError
 /**
  * Create error instance from serialized error
  */
-export function deserializeError(error: { code: string; message: string; details?: Record<string, unknown> }): MonopolyError {
-  const ErrorClass = ERROR_CLASSES[error.code] || MonopolyError;
+export function deserializeError(error: { code: string; message: string; details?: Record<string, unknown> }): GameError {
+  const ErrorClass = ERROR_CLASSES[error.code] || GameError;
   
   // Handle specific error constructors that need details
   const details = error.details || {};
@@ -715,17 +715,17 @@ export function deserializeError(error: { code: string; message: string; details
 }
 
 /**
- * Check if error is a MonopolyError
+ * Check if error is a GameError
  */
-export function isMonopolyError(error: unknown): error is MonopolyError {
-  return error instanceof MonopolyError;
+export function isGameError(error: unknown): error is GameError {
+  return error instanceof GameError;
 }
 
 /**
  * Get user-friendly error message
  */
 export function getErrorMessage(error: unknown): string {
-  if (isMonopolyError(error)) {
+  if (isGameError(error)) {
     return error.message;
   }
   if (error instanceof Error) {

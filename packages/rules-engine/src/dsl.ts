@@ -1,7 +1,7 @@
 // Rules Engine - Domain Specific Language for Rules
 
-import type { CustomRule, RulesConfig, GameState, Player, Property, UUID } from '@monopoly/shared';
-import { PropertyType, PropertyGroup, GamePhase, PlayerAction } from '@monopoly/shared';
+import type { CustomRule, RulesConfig, GameState, Player, Property, UUID } from '@greedstreet/shared';
+import { PropertyType, PropertyGroup, GamePhase, PlayerAction } from '@greedstreet/shared';
 import { RuleDefinition, RuleTrigger, RuleEffect, RuleContext, RuleTarget } from './registry';
 
 /**
@@ -483,14 +483,14 @@ export function createRuleSet(
 }
 
 /**
- * Standard Monopoly Rule Set
+ * Default GREEDSTREET Rule Set
  */
 export const STANDARD_RULE_SET: RuleSet = createRuleSet(
   'standard',
-  'Standard Monopoly',
-  'Official Monopoly rules',
+  'Standard GREEDSTREET',
+  'GREEDSTREET base rules',
   '1.0.0',
-  'Monopoly Game',
+  'GREEDSTREET',
   [
     // Standard rules are handled by the game engine, not the rules engine
     // This is just a placeholder
@@ -504,7 +504,7 @@ export const STANDARD_RULE_SET: RuleSet = createRuleSet(
 export const HOUSE_RULES_RULE_SET: RuleSet = createRuleSet(
   'house-rules',
   'Popular House Rules',
-  'Common house rules for Monopoly',
+  'Common optional house rules',
   '1.0.0',
   'Community',
   [
@@ -526,10 +526,10 @@ export const HOUSE_RULES_RULE_SET: RuleSet = createRuleSet(
  */
 export const SPEED_GAME_RULE_SET: RuleSet = createRuleSet(
   'speed-game',
-  'Speed Monopoly',
-  'Fast-paced Monopoly variant',
+  'Speed GREEDSTREET',
+  'Fast-paced GREEDSTREET variant',
   '1.0.0',
-  'Monopoly Game',
+  'GREEDSTREET',
   [
     RuleTemplates.timeLimit(30),
     RuleTemplates.wealthVictory(3000),

@@ -1,8 +1,8 @@
 # GREEDSTREET — Project Plan & Progress Tracker
 
 > **Last Updated**: 2026-12-09  
-> **Status**: Playable Browser-Only `GREEDSTREET` app complete (`apps/frontend`, `@monopoly/game-engine`, `@monopoly/ui-components`, `@monopoly/shared`). See [Agent.md](./Agent.md) for the low-token code map & build steps!  
-> **Rules Reference**: [docs/OFFICIAL_MONOPOLY_RULEBOOK.md](./docs/OFFICIAL_MONOPOLY_RULEBOOK.md).
+> **Status**: Playable Browser-Only `GREEDSTREET` app complete (`apps/frontend`, `@greedstreet/game-engine`, `@greedstreet/ui-components`, `@greedstreet/shared`). See [Agent.md](./Agent.md) for the low-token code map & build steps!
+> **Official GREEDSTREET Rules**: [docs/OFFICIAL_GREEDSTREET_RULEBOOK.md](./docs/OFFICIAL_GREEDSTREET_RULEBOOK.md).
 
 ---
 
@@ -49,7 +49,7 @@ greedstreet-game/
 - ✅ `tsconfig.base.json` - Base TypeScript config with path aliases
 - ✅ `ARCHITECTURE.md` - Comprehensive architecture document
 
-### Package: `@monopoly/shared` (Complete)
+### Package: `@greedstreet/shared` (Complete)
 **Location**: `packages/shared/src/`
 - `index.ts` - Main exports
 - `constants.ts` - All game constants (board layout, cards, money, AI configs, etc.)
@@ -57,7 +57,7 @@ greedstreet-game/
 - `utils.ts` - Utility functions (dice rolling, position calculation, net worth, etc.)
 - `errors.ts` - Comprehensive error classes for all game scenarios
 
-### Package: `@monopoly/game-engine` (Complete)
+### Package: `@greedstreet/game-engine` (Complete)
 **Location**: `packages/game-engine/src/`
 - `index.ts` - Main exports
 - `state-machine.ts` - **GameEngine class** with full state machine:
@@ -68,26 +68,26 @@ greedstreet-game/
 - `rules.ts` - RuleProcessor with built-in house rules (free parking jackpot, double GO, snake eyes, time limit, wealth victory, mercy rule)
 - `serialization.ts` - Full game state serialization/deserialization, delta compression, replay format
 
-### Package: `@monopoly/rules-engine` (Complete)
+### Package: `@greedstreet/rules-engine` (Complete)
 **Location**: `packages/rules-engine/src/`
 - `registry.ts` - RuleRegistry, RuleEngine, RuleCompiler with triggers/effects system
 - `processor.ts` - RuleProcessor integrating with game engine
 - `dsl.ts` - Fluent RuleBuilder DSL + predefined templates (taxOnSpace, bonusOnRoll, rentMultiplier, timeLimit, wealthVictory, etc.)
 - `builtin.ts` - 25+ built-in house rules across 6 categories (economy, property, jail, trading, winning, custom) + presets (standard, classic, friendly, competitive, speed, chaos)
 
-### Package: `@monopoly/networking` (Complete)
+### Package: `@greedstreet/networking` (Complete)
 **Location**: `packages/networking/src/`
 - `protocol.ts` - Complete Zod-validated message schemas for Client↔Server communication
-- `client.ts` - MonopolyClient class with Socket.io, event handlers, request/response pattern, React hook factory
-- `server.ts` - MonopolyServer class with auth middleware, lobby/game handlers, reconnection support
+- `client.ts` - GreedStreetClient class with Socket.io, event handlers, request/response pattern, React hook factory
+- `server.ts` - GreedStreetServer class with auth middleware, lobby/game handlers, reconnection support
 
-### Package: `@monopoly/modding` (Complete)
+### Package: `@greedstreet/modding` (Complete)
 **Location**: `packages/modding/src/`
 - `manifest.ts` - PluginManifest schema, validation, compatibility checking, type-specific manifests
 - `sandbox.ts` - PluginSandbox using isolated-vm for secure execution, PluginManager, PluginRegistry
 - `api.ts` - Complete IPluginAPI with board, players, rules, AI, UI, assets, storage, network APIs
 
-### Package: `@monopoly/ui-components` (Complete)
+### Package: `@greedstreet/ui-components` (Complete)
 **Location**: `packages/ui-components/src/`
 - `board.tsx` - Board, PropertySpace, PlayerToken, DiceDisplay, PlayerPanel, ActionPanel, PropertyDetail modal
 - `board.css` - Complete styling for board components
@@ -99,7 +99,7 @@ greedstreet-game/
 - `ui.tsx` - Button, Input, Select, Modal, Toast/Toaster, Dropdown, Tabs, Accordion, Tooltip, Badge, Avatar, Progress, Card, Divider, Skeleton, EmptyState, LoadingOverlay, useToast hook
 - `ui.css` - Complete UI component styling
 
-### Package: `@monopoly/eslint-config` (Complete)
+### Package: `@greedstreet/eslint-config` (Complete)
 **Location**: `packages/eslint-config/`
 - `index.js` - Base config with TypeScript, import ordering, unused imports rules
 - `react.js` - React-specific rules (hooks, JSX a11y)
@@ -163,11 +163,11 @@ apps/frontend/
 
 **Key Implementation Tasks**:
 - [ ] Set up Vite + React + TypeScript + Tailwind
-- [ ] Configure path aliases for `@monopoly/*` packages
+- [ ] Configure path aliases for `@greedstreet/*` packages
 - [ ] Create authentication flow (login/register/JWT)
 - [ ] Build lobby list with create/join functionality
 - [ ] Implement real-time lobby with Socket.io client
-- [ ] Create game board using `@monopoly/ui-components`
+- [ ] Create game board using `@greedstreet/ui-components`
 - [ ] Integrate game engine for client-side prediction
 - [ ] Build trade UI, auction UI, property management
 - [ ] Add tournament bracket view
@@ -223,7 +223,7 @@ apps/backend/
 - [ ] Create PostgreSQL schema (see ARCHITECTURE.md for full schema)
 - [ ] Implement JWT authentication (register, login, refresh, logout)
 - [ ] Build REST API for lobbies, games, tournaments, users
-- [ ] Integrate Socket.io server with `@monopoly/networking` server
+- [ ] Integrate Socket.io server with `@greedstreet/networking` server
 - [ ] Add Redis adapter for horizontal scaling
 - [ ] Implement game state persistence (save/load/replay)
 - [ ] Create tournament management (brackets, scheduling)
@@ -235,7 +235,7 @@ apps/backend/
 
 #### 3. `apps/ai-worker` - AI Computation Service
 **Priority**: MEDIUM  
-**Dependencies**: `@monopoly/game-engine`, `@monopoly/shared`
+**Dependencies**: `@greedstreet/game-engine`, `@greedstreet/shared`
 
 **Options**:
 - **Option A**: Web Worker in frontend (simpler, no extra infra)
@@ -348,7 +348,7 @@ See `ARCHITECTURE.md` for complete Prisma schema with models:
 
 ```bash
 # 1. Install dependencies
-cd monopoly-game
+cd greedstreet-game
 pnpm install
 
 # 2. Start infrastructure (PostgreSQL, Redis)
@@ -368,11 +368,11 @@ pnpm dev  # Runs all apps via Turborepo
 
 ## 📝 Notes for Next Agent
 
-1. **All shared packages are complete and typed** - Import from `@monopoly/shared`, `@monopoly/game-engine`, etc.
-2. **Path aliases configured** in `tsconfig.base.json` - Use `@monopoly/shared/*` etc.
+1. **All shared packages are complete and typed** - Import from `@greedstreet/shared`, `@greedstreet/game-engine`, etc.
+2. **Path aliases configured** in `tsconfig.base.json` - Use `@greedstreet/shared/*` etc.
 3. **Game engine is fully tested in isolation** - Can be used on client (prediction) and server (authoritative)
 4. **Networking protocol is fully typed** - Use `ClientToServerMessage` / `ServerToClientMessage` types
-5. **UI components are ready** - Import from `@monopoly/ui-components` with their CSS files
+5. **UI components are ready** - Import from `@greedstreet/ui-components` with their CSS files
 6. **Rules engine supports custom rules** - Use `RuleBuilder` DSL or built-in presets
 7. **Modding sandbox uses isolated-vm** - Requires native dependencies, ensure Docker has build tools
 

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { PlayerAvatar } from '@monopoly/ui-components';
+import { PlayerAvatar } from '@greedstreet/ui-components';
 import { MAX_AVATAR_URL_LENGTH, parseAvatarUrl, saveStoredAvatar } from '../services/avatar';
 import { ProfileAvatar } from './ProfileAvatar';
 

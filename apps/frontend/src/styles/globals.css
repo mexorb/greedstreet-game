@@ -18,7 +18,7 @@
   }
 
   body {
-    @apply bg-monopoly-bg text-gray-100 antialiased;
+    @apply bg-greedstreet-bg text-gray-100 antialiased;
     font-family: 'Inter', system-ui, sans-serif;
   }
 
@@ -63,7 +63,7 @@
   }
 
   .btn-primary {
-    @apply bg-monopoly-red text-white hover:bg-red-600 focus:ring-monopoly-red;
+    @apply bg-greedstreet-red text-white hover:bg-red-600 focus:ring-greedstreet-red;
   }
 
   .btn-secondary {
@@ -103,7 +103,7 @@
   }
 
   .input {
-    @apply w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-monopoly-red focus:border-transparent transition-all duration-200;
+    @apply w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-greedstreet-red focus:border-transparent transition-all duration-200;
   }
 
   .input.has-error {
@@ -143,7 +143,7 @@
   }
 
   .select {
-    @apply w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white appearance-none focus:outline-none focus:ring-2 focus:ring-monopoly-red focus:border-transparent transition-all duration-200 pr-10;
+    @apply w-full px-4 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white appearance-none focus:outline-none focus:ring-2 focus:ring-greedstreet-red focus:border-transparent transition-all duration-200 pr-10;
   }
 
   .select.has-error {
@@ -179,7 +179,7 @@
   }
 
   .card-hoverable {
-    @apply transition-all duration-300 hover:shadow-lg hover:shadow-monopoly-red/10 hover:border-monopoly-red/50;
+    @apply transition-all duration-300 hover:shadow-lg hover:shadow-greedstreet-red/10 hover:border-greedstreet-red/50;
   }
 
   .card-clickable {
@@ -343,7 +343,7 @@
   }
 
   .tab {
-    @apply relative px-4 py-2 font-medium text-sm text-gray-400 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-monopoly-red rounded-t-lg;
+    @apply relative px-4 py-2 font-medium text-sm text-gray-400 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-greedstreet-red rounded-t-lg;
   }
 
   .tab.active {
@@ -351,7 +351,7 @@
   }
 
   .tab-indicator {
-    @apply absolute bottom-0 left-0 right-0 h-1 bg-monopoly-red origin-left transition-transform duration-200;
+    @apply absolute bottom-0 left-0 right-0 h-1 bg-greedstreet-red origin-left transition-transform duration-200;
   }
 
   .tab-icon {
@@ -367,11 +367,11 @@
   }
 
   .accordion-item.open {
-    @apply border-monopoly-red/50;
+    @apply border-greedstreet-red/50;
   }
 
   .accordion-header {
-    @apply w-full flex items-center justify-between px-4 py-3 text-left text-white font-medium disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-monopoly-red focus:ring-inset;
+    @apply w-full flex items-center justify-between px-4 py-3 text-left text-white font-medium disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-greedstreet-red focus:ring-inset;
   }
 
   .accordion-icon {
@@ -523,7 +523,7 @@
   }
 
   .progress-default .progress-bar {
-    @apply bg-monopoly-blue;
+    @apply bg-greedstreet-blue;
   }
 
   .progress-success .progress-bar {
