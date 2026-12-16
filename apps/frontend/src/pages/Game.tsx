@@ -3224,7 +3224,7 @@ export function Game() {
       {/* Unified Trade Center Modal (Propose Trade + Active Trades, self-trade prevented) */}
       <TradeCenterModal
         open={showProposeTrade || showTradeModal}
-        initialTab={tradeModalTab}
+        initialTab={showTradeModal && !showProposeTrade ? 'active' : tradeModalTab}
         gameState={gameState}
         localPlayer={viewerPlayer}
         activeTrade={activeTrade}
@@ -3261,7 +3261,7 @@ export function Game() {
           );
           const target = opponents.find((p) => p.id === tradeTargetId) || opponents[0];
           if (!target || target.id === viewerPlayer.id) return;
-          await proposeTrade(
+          const result = await proposeTrade(
             {
               fromPlayerId: viewerPlayer.id,
               toPlayerId: target.id,
@@ -3274,6 +3274,7 @@ export function Game() {
             },
             viewerPlayer.id
           );
+          if (result.status !== 'committed') return;
           setShowProposeTrade(false);
           setOfferCash('0');
           setRequestCash('0');
@@ -3288,7 +3289,7 @@ export function Game() {
           setRequestCash(String(trade.offeredMoney));
           setOfferProps(trade.requestedProperties);
           setRequestProps(trade.offeredProperties);
-          rejectTrade(trade.id, trade.toPlayerId);
+          setShowTradeModal(false, trade);
           setTradeModalTab('propose');
           setShowProposeTrade(true);
         }}

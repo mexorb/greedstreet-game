@@ -468,17 +468,6 @@ export function isLocalRoomHost(roomCode: string): boolean {
   return loadRoomRoster(roomCode).some((m) => m.id === TAB_CLIENT_ID && m.isHost);
 }
 
-export function isRoomHost(roomCode: string): boolean {
-  return isLocalRoomHost(roomCode);
-}
-
-export function hasActiveRoomTransport(roomCode?: string | null): boolean {
-  if (!roomCode || !activeRoomSession || activeRoomSession.roomCode !== roomCode) {
-    return false;
-  }
-  return activeRoomSession.status === 'ready' && Boolean(activeRoomSession.client?.connected);
-}
-
 export function getRoomTransportStatus(
   roomCode?: string | null
 ): ConnectionLifecycleState {

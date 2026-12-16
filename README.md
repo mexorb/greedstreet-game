@@ -214,6 +214,8 @@ The browser app uses MQTT for rooms and Quick Match. The Socket.IO networking an
 
 Offline saves still use the existing IndexedDB schema, so older games and settings remain readable. The browser does not queue or replay offline moves. Older local avatars and cached avatar records remain readable for compatibility; new profiles use HTTPS image URLs.
 
+Only the player expected to respond gets a trade popup. The sender and other players can inspect pending offers in Trade Center. Drafting a counteroffer leaves the original pending; the host replaces it only after validating the submitted counteroffer.
+
 ---
 
 ## 🚀 Quick Start

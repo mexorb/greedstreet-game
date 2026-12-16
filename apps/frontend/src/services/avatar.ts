@@ -22,7 +22,7 @@ export function parseLocalAvatar(value: unknown): string | null {
 
 const AVATAR_STORAGE_KEY = 'greedstreet_avatar';
 const AVATAR_VERSION_KEY = 'greedstreet_avatar_version';
-const AVATAR_CACHE_STORAGE_KEY = 'greedstreet_avatar_cache_v1';
+const LEGACY_AVATAR_CACHE_KEY = 'greedstreet_avatar_cache_v1';
 const AVATAR_CLEARED_STORAGE_KEY = 'greedstreet_avatar_cleared_v1';
 const MAX_CACHED_AVATARS = 24;
 
@@ -34,7 +34,7 @@ function ensureCacheHydrated(): void {
   if (cacheHydrated || typeof window === 'undefined') return;
   cacheHydrated = true;
   try {
-    const raw = window.localStorage.getItem(AVATAR_CACHE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(LEGACY_AVATAR_CACHE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Record<string, string>;
       if (parsed && typeof parsed === 'object') {
@@ -61,7 +61,7 @@ function ensureCacheHydrated(): void {
   }
 }
 
-function persistAvatarCache(): void {
+function persistAvatarClearVersions(): void {
   if (typeof window === 'undefined') return;
   try {
     const clearedObj: Record<string, number> = {};
@@ -136,7 +136,7 @@ export function cachePlayerAvatar(
       memoryClearedVersions.set(playerId, avatarVersion);
     }
   }
-  persistAvatarCache();
+  persistAvatarClearVersions();
 }
 
 export function isAvatarClearedAtVersion(playerId: string, avatarVersion?: number): boolean {

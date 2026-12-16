@@ -81,11 +81,12 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
   const activeTradeId = activeTrade?.id;
 
   useEffect(() => {
-    if (open) {
-      if (activeTradeId) setSelectedTradeId(activeTradeId);
-      setTab(pendingTrades.length > 0 || activeTradeId ? 'active' : initialTab);
-    }
-  }, [open, activeTradeId, pendingTrades.length, initialTab]);
+    if (open) setTab(initialTab);
+  }, [open, initialTab]);
+
+  useEffect(() => {
+    if (open && activeTradeId) setSelectedTradeId(activeTradeId);
+  }, [open, activeTradeId]);
 
   if (!open) return null;
 

@@ -1,8 +1,102 @@
 import { test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 
 const SCREENSHOT_DIR = process.env.GS_SCREENSHOT_DIR;
+const GAME_STORE = '/src/store/gameStore.ts';
+
+async function checkNetworkedMortgage(owner: Page, viewers: Page[]) {
+  for (const page of [owner, ...viewers]) {
+    await page.getByRole('button', { name: /Owned by .* AMRITSAR/i }).click();
+  }
+  const deed = (page: Page) => page.locator('.title-deed-card');
+  await deed(owner).getByRole('button', { name: 'MORTGAGE', exact: true }).click();
+  const unmortgage = deed(owner).getByRole('button', { name: 'UNMORTGAGE', exact: true });
+  await expect(unmortgage).toBeEnabled();
+  for (const viewer of viewers) {
+    await expect(deed(viewer).getByText('Mortgaged — no rent collected')).toBeVisible();
+    const mortgage = deed(viewer).getByRole('button', { name: 'MORTGAGE', exact: true });
+    await expect(mortgage).toBeDisabled();
+    await expect(mortgage).toHaveCSS('opacity', '0.45');
+    await expect(deed(viewer).getByRole('button', { name: 'UNMORTGAGE', exact: true })).toHaveCount(0);
+  }
+  await unmortgage.click();
+  for (const page of [owner, ...viewers]) {
+    await expect(deed(page).getByText('Mortgaged — no rent collected')).toBeHidden();
+    await page.getByRole('button', { name: 'Close Title Deed' }).click();
+  }
+}
+
+async function checkNetworkedTrades(sender: Page, recipient: Page, observer: Page) {
+  const center = (page: Page) => page.getByRole('dialog', { name: 'Trade Center' });
+  const tradeState = (page: Page) => page.evaluate(async (modulePath) => {
+    const { useGameStore }: typeof import('../src/store/gameStore') = await import(/* @vite-ignore */ modulePath);
+    const state = useGameStore.getState().gameState;
+    return {
+      pending: (state?.pendingTrades ?? []).map(({ id, fromPlayerId, toPlayerId, offeredMoney, requestedMoney }) =>
+        ({ id, fromPlayerId, toPlayerId, offeredMoney, requestedMoney })),
+      history: (state?.tradeHistory ?? []).map(({ id, status }) => ({ id, status })),
+      players: (state?.players ?? []).map(({ id, money }) => ({ id, money })),
+    };
+  }, GAME_STORE);
+  const openTrade = async () => {
+    await sender.getByRole('button', { name: /^Trade$/i }).first().click();
+    await center(sender).getByRole('spinbutton').first().fill('25');
+    await center(sender).getByRole('button', { name: 'Send Trade Offer' }).click();
+    await expect(center(recipient).getByRole('button', { name: 'Accept Deal' })).toBeVisible();
+    await expect(center(sender)).toBeHidden();
+  };
+  const expectSynced = async () => {
+    const expected = await tradeState(sender);
+    for (const page of [recipient, observer]) await expect.poll(() => tradeState(page)).toEqual(expected);
+    return expected;
+  };
+
+  const initial = await tradeState(sender);
+  await openTrade();
+  const { pending: [offer] } = await expectSynced();
+  expect(offer).toMatchObject({ toPlayerId: initial.players[1].id, offeredMoney: 25 });
+  await expect(center(observer)).toBeHidden();
+  for (const page of [sender, observer]) {
+    await page.getByRole('button', { name: /^Active Trades\b/i }).first().click();
+    await expect(center(page).getByRole('button', { name: /^Active Trades/ })).toBeVisible();
+    await expect(center(page).getByText('$25', { exact: true })).toBeVisible();
+    await expect(center(page).getByRole('button', { name: 'Accept Deal' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(center(page)).toBeHidden();
+  }
+
+  await center(recipient).getByRole('button', { name: 'Counter', exact: true }).click();
+  await expect(center(recipient).getByRole('spinbutton').nth(1)).toHaveValue('25');
+  expect((await expectSynced()).pending).toEqual([offer]);
+  await center(recipient).getByRole('spinbutton').nth(1).fill('30');
+  await center(recipient).getByRole('button', { name: 'Send Trade Offer' }).click();
+  await expect(center(sender).getByRole('button', { name: 'Accept Deal' })).toBeVisible();
+  const { pending: [counter], history } = await expectSynced();
+  expect(counter).toMatchObject({ fromPlayerId: offer.toPlayerId, toPlayerId: offer.fromPlayerId, requestedMoney: 30 });
+  expect(history).toContainEqual({ id: offer.id, status: 'rejected' });
+  await expect(center(recipient)).toBeHidden();
+  await expect(center(observer)).toBeHidden();
+  await center(sender).getByRole('button', { name: 'Accept Deal' }).click();
+  await expect(center(sender)).toBeHidden();
+  const accepted = await expectSynced();
+  expect(accepted.pending).toEqual([]);
+  expect(accepted.history).toContainEqual({ id: counter.id, status: 'accepted' });
+  expect(accepted.players.map(({ money }) => money)).toEqual(initial.players.map(({ money }, index) =>
+    money + (index === 0 ? -30 : index === 1 ? 30 : 0)));
+
+  await openTrade();
+  const { pending: [nextOffer] } = await expectSynced();
+  await center(recipient).getByRole('button', { name: 'Reject', exact: true }).click();
+  await expect(center(recipient)).toBeHidden();
+  await expect.poll(async () => (await tradeState(sender)).history.at(-1)).toEqual({ id: nextOffer.id, status: 'rejected' });
+  const rejected = await expectSynced();
+  expect(rejected.pending).toEqual([]);
+  expect(rejected.players).toEqual(accepted.players);
+  await expect(center(sender)).toBeHidden();
+  await expect(center(observer)).toBeHidden();
+}
 
 // A minimal GIF served through an intercepted HTTPS URL for browser decode checks.
 const TINY_GIF_BYTES = Buffer.from([
@@ -33,11 +127,24 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await expect(page.getByRole('heading', { name: /GREEDSTREET/i }).first()).toBeVisible();
     const picker = page.getByRole('region', { name: 'Select Board Edition' });
     const moreEditions = picker.getByText('More Editions', { exact: true });
+    const expectControlledPanels = async (toggle: typeof moreEditions, count: number, expanded: boolean) => {
+      await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
+      const ids = (await toggle.getAttribute('aria-controls'))?.split(/\s+/) ?? [];
+      expect(ids).toHaveLength(count);
+      for (const id of ids) {
+        const panel = page.locator(`[id="${id}"]`);
+        await expect(panel).toHaveCount(1);
+        if (expanded) await expect(panel).toBeVisible();
+        else await expect(panel).toBeHidden();
+      }
+    };
+    await expectControlledPanels(moreEditions, 1, false);
     for (const country of ['India', 'USA', 'United Kingdom', 'Japan', 'UAE', 'France']) {
       await expect(picker.getByRole('button', { name: new RegExp(country) })).toBeVisible();
     }
     await expect(picker.getByRole('button', { name: /London|Classic/ })).toHaveCount(0);
     await moreEditions.click();
+    await expectControlledPanels(moreEditions, 1, true);
     await expect(picker.getByRole('button', { name: /London/ })).toBeVisible();
     await picker.getByRole('button', { name: /Classic/ }).click();
     await expect(picker.getByRole('button', { name: /Classic/ })).toHaveAttribute('aria-pressed', 'true');
@@ -48,7 +155,10 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     const catalog = page.getByRole('region', { name: '12 Playable World Board Editions' });
     await expect(catalog.getByRole('heading', { name: 'Country Editions' })).toBeVisible();
     await expect(catalog.getByRole('heading', { name: /City Editions|Classic Edition/ })).toHaveCount(0);
-    await catalog.getByText('More Editions', { exact: true }).click();
+    const catalogToggle = catalog.getByText('More Editions', { exact: true });
+    await expectControlledPanels(catalogToggle, 2, false);
+    await catalogToggle.click();
+    await expectControlledPanels(catalogToggle, 2, true);
     await expect(catalog.getByRole('heading', { name: 'City Editions' })).toBeVisible();
     await expect(catalog.getByRole('heading', { name: 'Classic Edition' })).toBeVisible();
 
@@ -332,10 +442,10 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
   });
 
   for (const visibility of ['Public', 'Private'] as const) {
-    test(`restores ${visibility.toLowerCase()} rooms across two isolated browser contexts`, async ({
+    test(`restores ${visibility.toLowerCase()} rooms across isolated browser contexts${visibility === 'Public' ? ' and synchronizes mortgages and trades' : ''}`, async ({
       browser,
     }) => {
-    test.setTimeout(75_000);
+    test.setTimeout(120_000);
     const contextA = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       serviceWorkers: 'block',
@@ -346,6 +456,13 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     });
     const pageA = await contextA.newPage();
     const pageB = await contextB.newPage();
+    const contextC = visibility === 'Public'
+      ? await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
+      : null;
+    const pageC = await contextC?.newPage();
+    for (const page of [pageA, pageB, ...(pageC ? [pageC] : [])]) {
+      page.setDefaultTimeout(15_000);
+    }
 
     try {
       const roomName = `Relay test ${crypto.randomUUID().slice(0, 8)}`;
@@ -360,10 +477,11 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       await expect(pageA.getByText('Room Connected', { exact: true })).toBeVisible({ timeout: 15_000 });
 
       const roomLink = new URL(pageA.url());
+      const roomCode = roomLink.searchParams.get('room')!;
       const listing = pageB.getByRole('button', { name: new RegExp(roomName) });
       if (visibility === 'Public') {
         await expect(listing).toBeVisible();
-        await pageB.getByPlaceholder('Room code (e.g. GR-4F8K)').fill(roomLink.searchParams.get('room')!);
+        await pageB.getByPlaceholder('Room code (e.g. GR-4F8K)').fill(roomCode);
         await pageB.getByRole('button', { name: /^Join Room$/ }).click();
       } else {
         await expect(listing).toHaveCount(0);
@@ -400,7 +518,14 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         await pageB.getByRole('button', { name: 'CLICK TO READY UP' }).click();
       }
 
-      await pageA.getByRole('button', { name: /START MATCH \(2\/2 READY\)/ }).click();
+      if (pageC) {
+        await pageC.goto('/play', { waitUntil: 'domcontentloaded' });
+        await pageC.getByRole('textbox', { name: 'Room code' }).fill(roomCode);
+        await pageC.getByRole('button', { name: /^Join Room$/ }).click();
+        await pageC.getByRole('button', { name: 'CLICK TO READY UP' }).click();
+      }
+      const seatCount = pageC ? 3 : 2;
+      await pageA.getByRole('button', { name: `START MATCH (${seatCount}/${seatCount} READY)` }).click();
       await expect(pageB).toHaveURL(/\/game\//);
       await expect(pageA).toHaveURL(pageB.url());
       const snapshot = (page: typeof pageA) => page.evaluate(async (modulePath) => {
@@ -423,7 +548,8 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       const initialState = await snapshot(pageA);
       await expect.poll(() => snapshot(pageB)).toEqual(initialState);
       // Wait until both Game pages are mounted, not just until the lobby has saved the snapshot.
-      for (const page of [pageA, pageB]) {
+      for (const page of [pageA, pageB, ...(pageC ? [pageC] : [])]) {
+        await expect(page).toHaveURL(pageA.url());
         await expect(page.getByRole('button', { name: /^Emotes$/i }).first()).toBeEnabled();
         await expect.poll(() => page.evaluate(async (modulePath) => {
           const { useGameStore } = await import(/* @vite-ignore */ modulePath);
@@ -474,6 +600,12 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       await expect.poll(() => snapshot(pageB)).toEqual(hostState);
       await pageA.getByRole('button', { name: /Buy now for/i }).click();
       await expect(pageA.locator('.floating-cash-burst', { hasText: /purchased/i }).first()).toBeVisible();
+      if (pageC) {
+        await expect.poll(() => snapshot(pageB)).toEqual(await snapshot(pageA));
+        await expect.poll(() => snapshot(pageC)).toEqual(await snapshot(pageA));
+        await checkNetworkedMortgage(pageA, [pageB, pageC]);
+        await checkNetworkedTrades(pageA, pageB, pageC);
+      }
       await pageA.getByRole('button', { name: /^End Turn$/i }).first().click();
       await expect.poll(async () => (await snapshot(pageB))?.activePlayer).toBe(1);
       const beforeGuestMove = await snapshot(pageB);
@@ -485,6 +617,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     } finally {
       await contextA.close();
       await contextB.close();
+      await contextC?.close();
     }
     });
   }
