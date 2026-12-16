@@ -1942,10 +1942,20 @@ describe('Local GREEDSTREET GameStore & Board', () => {
       const payload = { gameId: state.id, roomCode: 'QM-TEST', gameState: state, playerIds: peers };
       try {
         relay.emit('connect');
+        const [hostPublication] = publishes;
+        const rosterPrefix = hostPublication.topic.slice(0, hostPublication.topic.lastIndexOf('/'));
+        const readyAt = Date.now();
+        for (const id of peers.slice(1)) {
+          relay.emit('message', `${rosterPrefix}/${id}`, Buffer.from(JSON.stringify({
+            id, name: id, color: '#10B981', isReady: true,
+            joinedAt: readyAt, updatedAt: readyAt, readyAt,
+          })));
+        }
         const start = session.startMatch(payload);
-        const topic = publishes.find(({ type }) => type === 'prepare')!.topic;
+        const prepare = publishes.find(({ type }) => type === 'prepare');
+        expect(prepare).toBeDefined();
         const acknowledge = (memberId: string, gameId = payload.gameId) =>
-          relay.emit('message', topic, Buffer.from(JSON.stringify({ type: 'ack', gameId, memberId })));
+          relay.emit('message', prepare!.topic, Buffer.from(JSON.stringify({ type: 'ack', gameId, memberId })));
         acknowledge('guest-1');
         acknowledge('guest-1');
         acknowledge('guest-2', 'different-game');
@@ -1958,6 +1968,7 @@ describe('Local GREEDSTREET GameStore & Board', () => {
 
         const nextState = createLocalMatchState(peers.map((id) => ({ name: id, isAI: false, clientId: id })));
         const failed = session.startMatch({ ...payload, gameId: nextState.id, gameState: nextState });
+        expect(publishes.filter(({ type }) => type === 'prepare')).toHaveLength(3);
         await vi.advanceTimersByTimeAsync(ONLINE_MATCH_START_TIMEOUT_MS);
         await expect(failed).resolves.toBe(false);
         expect(publishes.filter(({ type }) => type === 'commit')).toHaveLength(1);
