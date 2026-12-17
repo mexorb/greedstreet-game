@@ -380,10 +380,8 @@ export function Game() {
   const seenEmoteKeysRef = useRef<Set<string>>(new Set());
   const prevGameStateForEmoteRef = useRef<GameState | null>(null);
   const aiEmoteTrackerRef = useRef<AIEmoteTracker | null>(null);
-  const desktopEmoteBtnRef = useRef<HTMLButtonElement | null>(null);
-  const desktopEmotePickerRef = useRef<HTMLDivElement | null>(null);
-  const mobileEmoteBtnRef = useRef<HTMLButtonElement | null>(null);
-  const mobileEmoteDrawerRef = useRef<HTMLDivElement | null>(null);
+  const emoteButtonRef = useRef<HTMLButtonElement | null>(null);
+  const emotePickerRef = useRef<HTMLDivElement | null>(null);
 
   const triggerPlayerEmote = useCallback((playerId: string, emoji: string, ts: number) => {
     const existingTimer = emoteTimersRef.current[playerId];
@@ -416,12 +414,7 @@ export function Game() {
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null;
       if (!target) return;
-      if (
-        desktopEmotePickerRef.current?.contains(target) ||
-        mobileEmoteDrawerRef.current?.contains(target) ||
-        desktopEmoteBtnRef.current?.contains(target) ||
-        mobileEmoteBtnRef.current?.contains(target)
-      ) {
+      if (emotePickerRef.current?.contains(target) || emoteButtonRef.current?.contains(target)) {
         return;
       }
       setShowEmoteBar(false);
@@ -429,6 +422,7 @@ export function Game() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowEmoteBar(false);
+        emoteButtonRef.current?.focus();
       }
     };
     document.addEventListener('pointerdown', onPointerDown);
@@ -1719,6 +1713,7 @@ export function Game() {
       });
     }
     setShowEmoteBar(false);
+    emoteButtonRef.current?.focus();
   };
 
   // Host-authoritative, transition-driven AI emote reactions (zero game-state mutation)
@@ -2053,7 +2048,7 @@ export function Game() {
   };
 
   return (
-    <div className="min-h-screen bg-transparent text-white relative overflow-x-hidden pb-20 lg:pb-1">
+    <div className="min-h-screen bg-transparent text-white relative overflow-x-hidden pb-20 lg:pb-14">
       {/* Main Full-Screen 16:9 3-Column Layout (Board Maximized to Full Viewport Height) */}
       <main className="relative z-10 max-w-[1640px] mx-auto px-2 sm:px-3 py-2">
         {(isSpectator ||
@@ -2725,43 +2720,6 @@ export function Game() {
                 )}
               </div>
 
-              <button
-                ref={desktopEmoteBtnRef}
-                type="button"
-                disabled={isSpectator}
-                aria-expanded={showEmoteBar}
-                onClick={() => {
-                  if (!isSpectator) setShowEmoteBar((v) => !v);
-                }}
-                className={`w-full py-1.5 px-3 rounded-full text-amber-200 font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-45 ${iphoneGlassBtn}`}
-              >
-                <Smile className="w-3.5 h-3.5" />
-                <span>EMOTES</span>
-              </button>
-
-              {showEmoteBar && !isSpectator && (
-                <div
-                  ref={desktopEmotePickerRef}
-                  role="dialog"
-                  aria-label="Choose live reaction emote"
-                  className="grid grid-cols-4 gap-1 p-2 rounded-2xl bg-slate-950/90 border border-white/25 max-h-56 overflow-y-auto shadow-xl"
-                >
-                  {HUMAN_EMOTES.map((em) => (
-                    <button
-                      key={em.emoji}
-                      type="button"
-                      title={em.label}
-                      aria-label={`${em.label} (${em.emoji})`}
-                      onClick={() => handleSendEmote(em.emoji)}
-                      className="group flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl bg-white/10 hover:bg-white/25 active:scale-95 text-white transition-all"
-                    >
-                      <span className="text-base leading-none transition-transform duration-200 group-hover:scale-125 group-hover:-rotate-6">{em.emoji}</span>
-                      <span className="truncate max-w-full text-[9px] font-bold text-slate-200">{em.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
               {possibleActions.includes('payBail') && (
                 <button
                   type="button"
@@ -2992,39 +2950,15 @@ export function Game() {
         </div>
       </main>
 
-      {/* Mobile & Tablet Floating Emote Picker Drawer (< lg) */}
-      {showEmoteBar && !isSpectator && (
-        <div ref={mobileEmoteDrawerRef} className="fixed bottom-16 left-3 right-3 z-40 lg:hidden max-w-md mx-auto">
-          <div
-            role="dialog"
-            aria-label="Choose live reaction emote"
-            className="gs-surface bg-slate-950/95 border border-white/30 rounded-2xl p-2.5 shadow-2xl grid grid-cols-5 gap-1.5 max-h-56 overflow-y-auto"
-          >
-            {HUMAN_EMOTES.map((em) => (
-              <button
-                key={em.emoji}
-                type="button"
-                title={em.label}
-                aria-label={`${em.label} (${em.emoji})`}
-                onClick={() => handleSendEmote(em.emoji)}
-                className="group flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-white transition-all"
-              >
-                <span className="text-lg leading-none transition-transform duration-200 group-hover:scale-125 group-hover:-rotate-6">{em.emoji}</span>
-                <span className="text-[9px] font-bold text-slate-200 truncate max-w-full">{em.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Mobile Bottom Colored Table Actions (< lg, safe-area aware) */}
-      <div className="fixed bottom-2 inset-x-2 z-30 lg:hidden pb-[env(safe-area-inset-bottom)]">
+      <div className="fixed bottom-[calc(0.5rem+env(safe-area-inset-bottom))] inset-x-2 z-30 lg:left-auto">
         <div className="gs-surface bg-slate-900/95 border border-white/30 rounded-full px-3 py-1.5 shadow-xl flex items-center justify-center gap-2">
           <button
-            ref={mobileEmoteBtnRef}
+            ref={emoteButtonRef}
             type="button"
             disabled={isSpectator}
             aria-expanded={showEmoteBar}
+            aria-haspopup="dialog"
+            aria-controls={showEmoteBar ? 'live-emote-picker' : undefined}
             onClick={() => {
               if (!isSpectator) setShowEmoteBar((v) => !v);
             }}
@@ -3037,13 +2971,36 @@ export function Game() {
             <Smile className="w-3.5 h-3.5" />
             <span className="text-[11px] font-bold">Emote</span>
           </button>
+          {showEmoteBar && !isSpectator && (
+            <div
+              ref={emotePickerRef}
+              id="live-emote-picker"
+              role="dialog"
+              aria-label="Choose live reaction emote"
+              className="absolute bottom-full inset-x-1 mx-auto mb-2 max-w-md gs-surface bg-slate-950/95 border border-white/30 rounded-2xl p-2.5 shadow-2xl grid grid-cols-5 gap-1.5 max-h-56 overflow-y-auto lg:left-auto lg:right-0 lg:w-80"
+            >
+              {HUMAN_EMOTES.map((em) => (
+                <button
+                  key={em.emoji}
+                  type="button"
+                  title={em.label}
+                  aria-label={`${em.label} (${em.emoji})`}
+                  onClick={() => handleSendEmote(em.emoji)}
+                  className="group flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-white transition-all"
+                >
+                  <span className="text-lg leading-none transition-transform duration-200 group-hover:scale-125 group-hover:-rotate-6">{em.emoji}</span>
+                  <span className="text-[9px] font-bold text-slate-200 truncate max-w-full">{em.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             disabled={isSpectator}
             onClick={() => {
               if (!isSpectator) setShowBuildModal(true);
             }}
-            className="flex-1 py-1.5 rounded-full bg-gradient-to-b from-rose-500/90 to-red-600/90 disabled:opacity-45 border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+            className="flex-1 py-1.5 rounded-full bg-gradient-to-b from-rose-500/90 to-red-600/90 disabled:opacity-45 border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 lg:hidden"
           >
             <Hammer className="w-3.5 h-3.5" />
             BUILD
@@ -3065,7 +3022,7 @@ export function Game() {
                 setShowProposeTrade(true);
               }
             }}
-            className="flex-1 py-1.5 rounded-full bg-gradient-to-b from-orange-400/90 to-orange-600/90 disabled:opacity-45 border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+            className="flex-1 py-1.5 rounded-full bg-gradient-to-b from-orange-400/90 to-orange-600/90 disabled:opacity-45 border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 lg:hidden"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" />
             <span>{pendingTradesList.length > 0 ? 'ACTIVE TRADES' : 'TRADE'}</span>

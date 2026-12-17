@@ -333,8 +333,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
 
     await snap(page, '05-board-desktop-india.png');
 
-    // Roll dice & open Human Emote Picker (all 20 reactions visible & interactive)
-    const emotesBtn = page.getByRole('button', { name: /EMOTES/i }).first();
+    const emotesBtn = page.getByRole('button', { name: 'Send emote' });
     await emotesBtn.click();
     await expect(page.getByRole('dialog', { name: /Choose live reaction emote/i })).toBeVisible();
     await snap(page, '09-emote-picker-desktop.png');
@@ -446,8 +445,8 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     }
   });
 
-  test('keeps the animated pawn reaction visible on the top edge of the mobile board', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
+  test('shares the live emote picker and animated pawn reactions across desktop and mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/');
     await page.getByRole('button', { name: /^Quick Match vs AI$/i }).first().click();
@@ -465,8 +464,27 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       });
     }, GAME_STORE);
 
-    await page.getByRole('button', { name: /Send emote/i }).click();
-    await page.getByRole('button', { name: /Haha \(😂\)/i }).click();
+    const trigger = page.getByRole('button', { name: 'Send emote' });
+    const picker = page.getByRole('dialog', { name: 'Choose live reaction emote' });
+    await trigger.click();
+    await expect(picker).toBeInViewport({ ratio: 1 });
+    await picker.getByRole('button', { name: /Cool \(😎\)/i }).click();
+    await expect(board.locator('.board-pawn-marker .gs-emote-pill', { hasText: '😎' })).toBeVisible();
+    await expect(picker).toBeHidden();
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    const desktopPicker = await picker.elementHandle();
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect(picker).toBeInViewport({ ratio: 1 });
+    expect(await picker.evaluate((element, original) => element === original, desktopPicker)).toBe(true);
+    await desktopPicker.dispose();
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    await picker.getByRole('button', { name: /Haha \(😂\)/i }).click();
     const reaction = page.locator('.gs-emote-pill', { hasText: '😂' });
     await expect(reaction).toHaveCount(1);
     await expect(board.locator('.board-pawn-marker').locator(reaction)).toHaveCount(1);
@@ -656,7 +674,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       // Wait until both Game pages are mounted, not just until the lobby has saved the snapshot.
       for (const page of [pageA, pageB, ...(pageC ? [pageC] : [])]) {
         await expect(page).toHaveURL(pageA.url());
-        await expect(page.getByRole('button', { name: /^Emotes$/i }).first()).toBeEnabled();
+        await expect(page.getByRole('button', { name: 'Send emote' })).toBeEnabled();
         await expect.poll(() => page.evaluate(async (modulePath) => {
           const { useGameStore } = await import(/* @vite-ignore */ modulePath);
           return useGameStore.getState().roomTransportStatus;
@@ -698,13 +716,15 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         await expect(pageB.getByRole('dialog', { name: 'Game Settings' })).toBeHidden();
       }
 
-      await pageA.getByRole('button', { name: /^Emotes$/i }).first().click({ timeout: 5000 });
+      await pageB.setViewportSize({ width: 390, height: 844 });
+      await pageA.getByRole('button', { name: 'Send emote' }).click({ timeout: 5000 });
       await pageA.getByRole('button', { name: /Haha \(😂\)/i }).click();
       await expect(pageB.locator('.board-pawn-marker .gs-emote-pill', { hasText: '😂' })).toBeVisible();
       await expect(pageB.locator('.gs-player-card .gs-emote-pill')).toHaveCount(0);
-      await pageB.getByRole('button', { name: /^Emotes$/i }).first().click({ timeout: 5000 });
+      await pageB.getByRole('button', { name: 'Send emote' }).click({ timeout: 5000 });
       await pageB.getByRole('button', { name: /Cool \(😎\)/i }).click();
       await expect(pageA.locator('.gs-emote-pill', { hasText: '😎' }).first()).toBeVisible();
+      await pageB.setViewportSize({ width: 1280, height: 800 });
 
       // Land on the first affordable street with a non-double roll so the guest gets the next turn.
       const rolled = await pageA.evaluate(async (modulePath) => {

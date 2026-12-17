@@ -368,6 +368,8 @@ pnpm dev  # Runs all apps via Turborepo
 
 ## 📝 Notes for Next Agent
 
+Players on desktop and mobile use the same floating **Emote** picker. Live reactions appear on the sending player's pawn and are shared with other players in online rooms.
+
 1. **All shared packages are complete and typed** - Import from `@greedstreet/shared`, `@greedstreet/game-engine`, etc.
 2. **Path aliases configured** in `tsconfig.base.json` - Use `@greedstreet/shared/*` etc.
 3. **Game engine is fully tested in isolation** - Can be used on client (prediction) and server (authoritative)
