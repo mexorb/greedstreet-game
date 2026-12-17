@@ -224,6 +224,9 @@
 .flipped-card-inplace {
   position: absolute;
   width: clamp(165px, 34%, 225px);
+  max-height: calc(100% - 20px);
+  display: flex;
+  flex-direction: column;
   background: #fffdf7;
   color: #0f172a;
   border-radius: 14px;
@@ -236,12 +239,14 @@
 }
 
 .flipped-card-inplace.is-chest {
+  width: clamp(180px, 56%, 320px);
   top: 10px;
   left: 10px;
   border-color: #2563eb;
 }
 
 .flipped-card-inplace.is-chance {
+  width: clamp(180px, 56%, 320px);
   bottom: 10px;
   right: 10px;
   border-color: #f97316;
@@ -393,7 +398,8 @@
 }
 
 .flipped-card-description {
-  max-height: 6em;
+  flex: 0 1 auto;
+  min-height: 0;
   overflow: auto;
   overflow-wrap: anywhere;
   line-height: 1.3;
@@ -404,6 +410,24 @@
 .flipped-card-amount {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+  .flipped-card-inplace:is(.is-chest, .is-chance) {
+    width: clamp(180px, 78%, 320px);
+    padding: 8px 10px;
+  }
+
+  .flipped-card-description {
+    font-size: 0.76rem;
+    padding: 5px 8px;
+    margin-bottom: 4px;
+  }
+
+  .flipped-card-inplace:is(.is-chest, .is-chance) .flipped-card-meta {
+    font-size: 0.62rem;
+    line-height: 1.15;
+  }
 }
 
 .flipped-card-inplace:is(.is-chest, .is-chance) .flipped-card-meta {
@@ -2127,20 +2151,4 @@
 .gs-live-cool .gs-emote-fx-3,
 .gs-live-rage .gs-emote-fx-3 {
   display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .gs-emote-stage,
-  .gs-emote-pill {
-    animation: none !important;
-    opacity: 1;
-  }
-
-  .gs-emote-pill {
-    transform: translateX(-50%);
-  }
-
-  .gs-emote-fx {
-    display: none !important;
-  }
 }

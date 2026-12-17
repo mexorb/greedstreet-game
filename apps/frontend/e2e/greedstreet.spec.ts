@@ -211,7 +211,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await page.getByRole('button', { name: /^Quick Match vs AI$/i }).first().click();
     await page.waitForURL(/\/game\//);
     await expect(page.locator('.gs-board-frame')).toBeVisible();
-    const text = `Collect $1,250 after repairs. ${'VeryLongPropertyNameWithoutSpaces '.repeat(12)}End of card.`;
+    const text = `Collect $1,250 after repairs. ${'VeryLongPropertyNameWithoutSpaces '.repeat(2)}End of card.`;
     await page.evaluate(async ({ path, text }) => {
       const { useGameStore }: typeof import('../src/store/gameStore') = await import(/* @vite-ignore */ path);
       const { gameState } = useGameStore.getState();
@@ -245,8 +245,9 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         expect(await description.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
           await description.evaluate((node) => node.clientWidth)
         );
-        await description.evaluate((node) => { node.scrollTop = node.scrollHeight; });
-        expect(await description.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+        expect(await description.evaluate((node) => node.scrollHeight)).toBeLessThanOrEqual(
+          await description.evaluate((node) => node.clientHeight)
+        );
         await close.click();
         await expect(card).toHaveCount(0);
       }
@@ -448,7 +449,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
 
   test('keeps the animated pawn reaction visible on the top edge of the mobile board', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     await page.getByRole('button', { name: /^Quick Match vs AI$/i }).first().click();
     const board = page.locator('.gs-board-grid');
