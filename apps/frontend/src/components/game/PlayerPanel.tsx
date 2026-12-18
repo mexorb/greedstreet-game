@@ -109,7 +109,7 @@ export const PlayerPanel = React.memo(function PlayerPanel({
             ? `inset 0 1px 0 rgba(255,255,255,0.4), 0 8px 22px ${hexToRgba(player.color, 0.35)}`
             : 'inset 0 1px 0 rgba(255,255,255,0.22), 0 6px 14px rgba(0,0,0,0.28)',
         }}
-        className={`gs-player-card relative overflow-visible flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl border-2 transition-colors ${player.isBankrupt ? 'opacity-45 grayscale' : ''
+        className={`gs-player-card relative overflow-hidden flex flex-col gap-1.5 pl-2.5 pr-3 py-2 rounded-2xl border-2 transition-colors ${player.isBankrupt ? 'opacity-45 grayscale' : ''
           }`}
       >
         <div
@@ -145,16 +145,16 @@ export const PlayerPanel = React.memo(function PlayerPanel({
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-2 mt-1">
-              <span className={`inline-flex items-center px-2 py-0.5 rounded-lg border font-['Fredoka',sans-serif] text-sm font-bold leading-none ${cashPillClass}`}>
+            <div className="flex flex-wrap items-center justify-between gap-1.5 mt-1 min-w-0">
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-lg border font-['Fredoka',sans-serif] text-sm font-bold leading-none shrink-0 ${cashPillClass}`}>
                 {formatMoney(player.money)}
               </span>
               {ownedGroups.length > 0 && (
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1 min-w-0 max-w-full">
                   {ownedGroups.map((g) => (
                     <span
                       key={g}
-                      className="w-2.5 h-2.5 rounded-sm border border-white/70 shadow-sm"
+                      className="w-2 h-2 rounded-sm border border-white/70 shadow-sm shrink-0"
                       style={{ backgroundColor: groupColors[g] }}
                       title={g}
                     />
@@ -177,7 +177,7 @@ export const PlayerPanel = React.memo(function PlayerPanel({
         background: `linear-gradient(135deg, ${hexToRgba(player.color, isActive ? 0.96 : 0.86)} 0%, ${hexToRgba(player.color, isActive ? 0.78 : 0.65)} 100%)`,
         color: useDarkInk ? '#0f172a' : '#ffffff',
       }}
-      className={`gs-player-card relative overflow-visible flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 transition-colors ${isActive
+      className={`gs-player-card relative overflow-hidden flex flex-col gap-1 pl-1.5 pr-3 py-1.5 rounded-2xl border border-white/40 transition-colors ${isActive
         ? 'ring-2 ring-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_10px_26px_rgba(251,191,36,0.38)]'
         : 'shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_16px_rgba(0,0,0,0.3)] opacity-90'
         } ${player.isBankrupt ? 'opacity-45 grayscale' : ''}`}
@@ -212,16 +212,16 @@ export const PlayerPanel = React.memo(function PlayerPanel({
               <TurnCountdownPill resetKey={turnTimerKey} durationSeconds={phaseDurationSeconds} variant="classic" />
             )}
           </div>
-          <div className="flex items-center justify-between gap-2 mt-0.5">
-            <p className="text-base font-black leading-tight drop-shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 mt-0.5 min-w-0">
+            <p className="text-base font-black leading-tight drop-shadow-sm shrink-0">
               {formatMoney(player.money)}
             </p>
             {ownedGroups.length > 0 && (
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1 min-w-0 max-w-full">
                 {ownedGroups.map((g) => (
                   <span
                     key={g}
-                    className="w-2.5 h-2.5 rounded-full border border-slate-950"
+                    className="w-2 h-2 rounded-full border border-slate-950 shrink-0"
                     style={{ backgroundColor: groupColors[g] }}
                     title={g}
                   />

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeftRight, Inbox, Send } from 'lucide-react';
+import { ArrowLeftRight, Inbox, LayoutGrid, Rows3, Send } from 'lucide-react';
 import { Button, Input, Modal } from '@greedstreet/ui-components';
 import { ProfileAvatar } from '../ProfileAvatar';
 import {
@@ -70,6 +70,7 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
 }) => {
   const [tab, setTab] = useState<'propose' | 'active'>(initialTab);
   const [selectedTradeId, setSelectedTradeId] = useState<string | null>(activeTrade?.id ?? null);
+  const [propViewMode, setPropViewMode] = useState<'cards' | 'bars'>('cards');
 
   const pendingTrades =
     gameState.pendingTrades && gameState.pendingTrades.length > 0
@@ -447,25 +448,57 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                 </p>
               ) : (
                 <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-                      Trade With:
-                    </span>
-                    {opponents.map((op) => (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+                        Trade With:
+                      </span>
+                      {opponents.map((op) => (
+                        <button
+                          key={op.id}
+                          type="button"
+                          onClick={() => onChangeTargetId(op.id)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 ${
+                            target?.id === op.id
+                              ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 border-white shadow'
+                              : 'bg-white/10 text-white border-white/25 hover:bg-white/20'
+                          }`}
+                        >
+                          <ProfileAvatar url={op.avatarUrl} size={16} isAI={op.isAI} />
+                          {op.name} ({formatMoney(op.money)})
+                        </button>
+                      ))}
+                    </div>
+                    <div
+                      className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-black/35 border border-white/15"
+                      role="group"
+                      aria-label="Property layout"
+                    >
                       <button
-                        key={op.id}
                         type="button"
-                        onClick={() => onChangeTargetId(op.id)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 ${
-                          target?.id === op.id
-                            ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 border-white shadow'
-                            : 'bg-white/10 text-white border-white/25 hover:bg-white/20'
+                        onClick={() => setPropViewMode('cards')}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${
+                          propViewMode === 'cards'
+                            ? 'bg-emerald-400 text-slate-950 shadow'
+                            : 'text-slate-300 hover:text-white'
                         }`}
                       >
-                        <ProfileAvatar url={op.avatarUrl} size={16} isAI={op.isAI} />
-                        {op.name} ({formatMoney(op.money)})
+                        <LayoutGrid className="w-3 h-3" />
+                        Cards
                       </button>
-                    ))}
+                      <button
+                        type="button"
+                        onClick={() => setPropViewMode('bars')}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${
+                          propViewMode === 'bars'
+                            ? 'bg-emerald-400 text-slate-950 shadow'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <Rows3 className="w-3 h-3" />
+                        Bars
+                      </button>
+                    </div>
                   </div>
 
                   <div className="rounded-2xl bg-gradient-to-r from-emerald-500/15 via-white/10 to-amber-500/15 border border-white/25 p-3 space-y-2 text-xs font-bold">
@@ -530,9 +563,15 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                         }}
                         placeholder="Cash ($)"
                       />
-                      <div className="max-h-32 overflow-y-auto flex flex-wrap gap-1.5">
+                      <div
+                        className={
+                          propViewMode === 'cards'
+                            ? 'max-h-44 overflow-y-auto grid grid-cols-2 gap-1.5 p-0.5'
+                            : 'max-h-44 overflow-y-auto flex flex-col gap-1.5 p-0.5'
+                        }
+                      >
                         {myProps.length === 0 ? (
-                          <p className="text-xs text-slate-400">No properties owned</p>
+                          <p className="col-span-2 text-xs text-slate-400">No properties owned</p>
                         ) : (
                           myProps.map((prop) => {
                             const selected = offerProps.includes(prop.id);
@@ -540,26 +579,60 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                             const isLight =
                               prop.group === PropertyGroup.YELLOW ||
                               prop.group === PropertyGroup.LIGHT_BLUE;
+                            if (propViewMode === 'bars') {
+                              return (
+                                <button
+                                  key={prop.id}
+                                  type="button"
+                                  onClick={() => onToggleOfferProp(prop.id)}
+                                  style={{ backgroundColor: barColor }}
+                                  className={`relative overflow-hidden px-3 py-1.5 rounded-xl font-['Fredoka',sans-serif] text-xs font-bold border flex items-center justify-between gap-1.5 transition-all shadow-sm ${
+                                    isLight ? 'text-slate-950' : 'text-white'
+                                  } ${
+                                    selected
+                                      ? 'ring-2 ring-emerald-300 border-white shadow-lg opacity-100'
+                                      : 'border-white/30 opacity-75 hover:opacity-100'
+                                  }`}
+                                >
+                                  <span className="truncate">{prop.name}</span>
+                                  <span className="flex items-center gap-1 shrink-0">
+                                    <span className="text-[10px] opacity-85">{formatMoney(prop.price)}</span>
+                                    {selected && (
+                                      <span className="px-1.5 rounded bg-emerald-300 text-slate-950 text-[9px] font-black">
+                                        GIVE
+                                      </span>
+                                    )}
+                                  </span>
+                                </button>
+                              );
+                            }
                             return (
                               <button
                                 key={prop.id}
                                 type="button"
                                 onClick={() => onToggleOfferProp(prop.id)}
-                                style={{ backgroundColor: barColor }}
-                                className={`relative overflow-hidden px-3 py-1 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border flex items-center gap-1.5 transition-all shadow-sm ${
-                                  isLight ? 'text-slate-950' : 'text-white'
-                                } ${
+                                className={`relative overflow-hidden rounded-xl border text-left transition-all flex flex-col justify-between bg-slate-950/65 ${
                                   selected
-                                    ? 'ring-2 ring-emerald-300 border-white scale-105 shadow-lg opacity-100'
-                                    : 'border-white/30 opacity-65 hover:opacity-100'
+                                    ? 'ring-2 ring-emerald-300 border-white shadow-lg'
+                                    : 'border-white/20 opacity-85 hover:opacity-100'
                                 }`}
                               >
-                                {selected && (
-                                  <span className="px-1 rounded bg-emerald-300 text-slate-950 text-[9px] font-black">
-                                    GIVE
-                                  </span>
-                                )}
-                                <span className="relative z-10">{prop.name}</span>
+                                <div className="h-2.5 w-full" style={{ backgroundColor: barColor }} />
+                                <div className="p-2 space-y-1">
+                                  <p className="font-['Fredoka',sans-serif] text-xs font-bold text-white leading-tight truncate">
+                                    {prop.name}
+                                  </p>
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-[10px] font-semibold text-slate-300">
+                                      {formatMoney(prop.price)}
+                                    </span>
+                                    {selected && (
+                                      <span className="px-1.5 py-0.2 rounded bg-emerald-400 text-slate-950 text-[9px] font-black">
+                                        GIVE
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
                               </button>
                             );
                           })
@@ -587,9 +660,15 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                         }}
                         placeholder="Cash ($)"
                       />
-                      <div className="max-h-32 overflow-y-auto flex flex-wrap gap-1.5">
+                      <div
+                        className={
+                          propViewMode === 'cards'
+                            ? 'max-h-44 overflow-y-auto grid grid-cols-2 gap-1.5 p-0.5'
+                            : 'max-h-44 overflow-y-auto flex flex-col gap-1.5 p-0.5'
+                        }
+                      >
                         {theirProps.length === 0 ? (
-                          <p className="text-xs text-slate-400">No properties owned</p>
+                          <p className="col-span-2 text-xs text-slate-400">No properties owned</p>
                         ) : (
                           theirProps.map((prop) => {
                             const selected = requestProps.includes(prop.id);
@@ -597,26 +676,60 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                             const isLight =
                               prop.group === PropertyGroup.YELLOW ||
                               prop.group === PropertyGroup.LIGHT_BLUE;
+                            if (propViewMode === 'bars') {
+                              return (
+                                <button
+                                  key={prop.id}
+                                  type="button"
+                                  onClick={() => onToggleRequestProp(prop.id)}
+                                  style={{ backgroundColor: barColor }}
+                                  className={`relative overflow-hidden px-3 py-1.5 rounded-xl font-['Fredoka',sans-serif] text-xs font-bold border flex items-center justify-between gap-1.5 transition-all shadow-sm ${
+                                    isLight ? 'text-slate-950' : 'text-white'
+                                  } ${
+                                    selected
+                                      ? 'ring-2 ring-amber-300 border-white shadow-lg opacity-100'
+                                      : 'border-white/30 opacity-75 hover:opacity-100'
+                                  }`}
+                                >
+                                  <span className="truncate">{prop.name}</span>
+                                  <span className="flex items-center gap-1 shrink-0">
+                                    <span className="text-[10px] opacity-85">{formatMoney(prop.price)}</span>
+                                    {selected && (
+                                      <span className="px-1.5 rounded bg-amber-300 text-slate-950 text-[9px] font-black">
+                                        WANT
+                                      </span>
+                                    )}
+                                  </span>
+                                </button>
+                              );
+                            }
                             return (
                               <button
                                 key={prop.id}
                                 type="button"
                                 onClick={() => onToggleRequestProp(prop.id)}
-                                style={{ backgroundColor: barColor }}
-                                className={`relative overflow-hidden px-3 py-1 rounded-full font-['Fredoka',sans-serif] text-xs font-bold border flex items-center gap-1.5 transition-all shadow-sm ${
-                                  isLight ? 'text-slate-950' : 'text-white'
-                                } ${
+                                className={`relative overflow-hidden rounded-xl border text-left transition-all flex flex-col justify-between bg-slate-950/65 ${
                                   selected
-                                    ? 'ring-2 ring-amber-300 border-white scale-105 shadow-lg opacity-100'
-                                    : 'border-white/30 opacity-65 hover:opacity-100'
+                                    ? 'ring-2 ring-amber-300 border-white shadow-lg'
+                                    : 'border-white/20 opacity-85 hover:opacity-100'
                                 }`}
                               >
-                                {selected && (
-                                  <span className="px-1 rounded bg-amber-300 text-slate-950 text-[9px] font-black">
-                                    WANT
-                                  </span>
-                                )}
-                                <span className="relative z-10">{prop.name}</span>
+                                <div className="h-2.5 w-full" style={{ backgroundColor: barColor }} />
+                                <div className="p-2 space-y-1">
+                                  <p className="font-['Fredoka',sans-serif] text-xs font-bold text-white leading-tight truncate">
+                                    {prop.name}
+                                  </p>
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-[10px] font-semibold text-slate-300">
+                                      {formatMoney(prop.price)}
+                                    </span>
+                                    {selected && (
+                                      <span className="px-1.5 py-0.2 rounded bg-amber-300 text-slate-950 text-[9px] font-black">
+                                        WANT
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
                               </button>
                             );
                           })
