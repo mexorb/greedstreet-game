@@ -10,6 +10,7 @@ import { MemoryRouter } from 'react-router-dom';
 import {
   AIDifficulty,
   DEFAULT_RULES_CONFIG,
+  GAME_CONSTANTS,
   GamePhase,
   HUMAN_EMOTES,
   PlayerAction,
@@ -19,6 +20,8 @@ import {
   type GameState,
   type Player,
 } from '@greedstreet/shared';
+import { GameEngine } from '@greedstreet/game-engine';
+import { AuctionModal } from '../components/game/AuctionModal';
 import {
   Board,
   COUNTRY_LANDMARK_ART_MAP,
@@ -139,7 +142,7 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
     expect(goa?.classList.contains('is-long-name')).toBe(false);
   });
 
-  it('removes duplicate PLAY NOW button on /play header while preserving it on / Home', () => {
+  it('hides marketing section links in /play header and duplicate PLAY NOW while preserving them on / Home', () => {
     const { unmount } = render(
       <MemoryRouter initialEntries={['/play']}>
         <Layout>
@@ -148,6 +151,11 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
       </MemoryRouter>
     );
     expect(screen.queryAllByRole('link', { name: /PLAY NOW/i })).toHaveLength(0);
+    const playNav = screen.getByRole('navigation', { name: /Primary navigation/i });
+    expect(playNav).toHaveTextContent(/Home/i);
+    expect(playNav).toHaveTextContent(/Settings/i);
+    expect(playNav).not.toHaveTextContent(/About/i);
+    expect(playNav).not.toHaveTextContent(/FAQ/i);
     unmount();
 
     render(
@@ -158,6 +166,88 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
       </MemoryRouter>
     );
     expect(screen.queryAllByRole('link', { name: /PLAY NOW/i }).length).toBeGreaterThanOrEqual(1);
+    const homeNav = screen.getByRole('navigation', { name: /Primary navigation/i });
+    expect(homeNav).toHaveTextContent(/About/i);
+    expect(homeNav).toHaveTextContent(/FAQ/i);
+  });
+
+  it('resets auction endsAt on Start Auction & Bid and renders synced remaining seconds in AuctionModal', () => {
+    const s0 = makeTestState();
+    const targetProp = s0.board.find((p) => p.boardPosition === 39)!;
+    const expiredLikeEndsAt = Date.now() + 5000;
+    const auctionState: GameState = {
+      ...s0,
+      phase: GamePhase.AUCTION,
+      activeAuction: {
+        id: 'auc-timer-test',
+        propertyId: targetProp.id,
+        currentBid: 0,
+        currentBidderId: null,
+        isOpenBidding: false,
+        bidders: s0.players.map((p) => p.id),
+        passedPlayerIds: [],
+        startedAt: Date.now() - 25000,
+        endsAt: expiredLikeEndsAt,
+        status: 'active',
+      },
+    };
+    const engine = new GameEngine(auctionState);
+    const afterStart = engine.applyMove({
+      id: 'mv-start-auc',
+      playerId: s0.players[0].id,
+      turn: 1,
+      phase: GamePhase.AUCTION,
+      action: PlayerAction.START_AUCTION,
+      data: {},
+      timestamp: Date.now(),
+    });
+    const afterStartEndsAt = afterStart.activeAuction!.endsAt;
+    expect(afterStartEndsAt).toBeGreaterThan(expiredLikeEndsAt);
+
+    // Placing a bid refreshes endsAt so all players get a fair synchronized window
+    const afterBid = engine.applyMove({
+      id: 'mv-bid-auc',
+      playerId: s0.players[1].id,
+      turn: 1,
+      phase: GamePhase.AUCTION,
+      action: PlayerAction.AUCTION_BID,
+      data: { auctionId: 'auc-timer-test', amount: 50 },
+      timestamp: Date.now(),
+    });
+    expect(afterBid.activeAuction!.endsAt).toBeGreaterThanOrEqual(
+      Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS - 1500
+    );
+
+    // Reopening AuctionModal with 12s remaining displays ~12s instead of resetting to 30s
+    const midAuctionState: GameState = {
+      ...engine.getState(),
+      activeAuction: {
+        ...engine.getState().activeAuction!,
+        endsAt: Date.now() + 12_000,
+      },
+    };
+    render(
+      <AuctionModal
+        open={true}
+        gameState={midAuctionState}
+        currentPlayer={midAuctionState.players[0]}
+        localPlayerId={midAuctionState.players[0].id}
+        activeAuction={midAuctionState.activeAuction!}
+        auctionOpenBidding={true}
+        auctionPassedPlayerIds={[]}
+        isMyTurn={true}
+        glassButtonClass=""
+        onMinimize={() => {}}
+        onBuyProperty={() => {}}
+        onStartOpenAuction={() => {}}
+        onAuctionBid={() => {}}
+        onPassAuction={() => {}}
+      />
+    );
+    const countdownText = screen.getByText(/\d+s left/i).textContent || '';
+    const displayedSeconds = parseInt(countdownText, 10);
+    expect(displayedSeconds).toBeLessThanOrEqual(13);
+    expect(displayedSeconds).toBeGreaterThanOrEqual(10);
   });
 
   it('collapses Step 2 • Board Theme / Edition by default and toggles via accessible accordion', () => {

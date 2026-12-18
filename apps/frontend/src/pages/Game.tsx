@@ -1093,11 +1093,12 @@ export function Game() {
   const phaseDurationSeconds = phaseDurationMs / 1000;
   const canRollNow = possibleActions.includes('rollDice');
   const canEndTurnNow = possibleActions.includes('endTurn');
-  const turnTimerKey = `${gameState?.turn ?? 0}-${gameState?.currentPlayerIndex ?? 0}-${gameState?.phase ?? 'init'}-${activeAuction?.id ?? 'no-auction'}-${canRollNow ? 'r' : 'n'}-${canEndTurnNow ? 'e' : 'w'}`;
+  const turnTimerKey = `${gameState?.turn ?? 0}-${gameState?.currentPlayerIndex ?? 0}-${gameState?.phase ?? 'init'}-${activeAuction?.id ?? 'no-auction'}-${activeAuction?.isOpenBidding ? 'open' : 'buy'}-${activeAuction?.currentBid ?? 0}-${activeAuction?.endsAt ?? 0}-${canRollNow ? 'r' : 'n'}-${canEndTurnNow ? 'e' : 'w'}`;
   const turnTimerExpireRef = useRef<() => void>(() => { });
   turnTimerExpireRef.current = () => {
     if (!gameState || isPawnMoving) return;
     if (isAuctionPhase) {
+      if (roomCode && !isLocalRoomHost(roomCode)) return;
       passAuction(true);
       return;
     }
@@ -1152,11 +1153,15 @@ export function Game() {
 
   useEffect(() => {
     if (!gameState || gameState.phase === 'gameOver' || isPawnMoving) return;
+    const effectiveWaitMs =
+      isAuctionPhase && typeof activeAuction?.endsAt === 'number'
+        ? Math.max(150, activeAuction.endsAt - Date.now())
+        : phaseDurationMs;
     const timeoutId = setTimeout(() => {
       turnTimerExpireRef.current();
-    }, phaseDurationMs);
+    }, effectiveWaitMs);
     return () => clearTimeout(timeoutId);
-  }, [turnTimerKey, isPawnMoving, gameState?.phase, phaseDurationMs]);
+  }, [turnTimerKey, isPawnMoving, gameState?.phase, phaseDurationMs, isAuctionPhase, activeAuction?.endsAt]);
 
   // Detect contextual cash events from transactions (or fallback money diffs) without masking local rent charges
   useEffect(() => {

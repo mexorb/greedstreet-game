@@ -15,6 +15,7 @@ import {
   ChevronDown,
   ShieldCheck,
   ExternalLink,
+  Users,
 } from 'lucide-react';
 import {
   AIDifficulty,
@@ -568,15 +569,22 @@ export function Landing() {
             <div className="flex flex-wrap items-stretch gap-3 pt-1">
               <Link
                 to="/play"
-                className={`${HOME_ACTION_CLASS} border-transparent bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-lg`}
+                className={`${HOME_ACTION_CLASS} border-transparent bg-gradient-to-b from-emerald-300 via-emerald-400 to-emerald-500 hover:brightness-105 text-slate-950 shadow-[0_10px_28px_rgba(16,185,129,0.35),0_4px_0_#065f46]`}
               >
                 <Play className="w-4 h-4 fill-current" />
                 PLAY NOW
               </Link>
+              <Link
+                to="/play?mode=friends"
+                className={`${HOME_ACTION_CLASS} border-transparent bg-gradient-to-b from-sky-300 via-sky-400 to-blue-500 hover:brightness-105 text-slate-950 shadow-[0_10px_24px_rgba(14,165,233,0.28),0_4px_0_#075985]`}
+              >
+                <Users className="w-4 h-4" />
+                Play With Friends
+              </Link>
               <button
                 type="button"
                 onClick={() => setShowRulebook(true)}
-                className={`${HOME_ACTION_CLASS} bg-white/10 hover:bg-white/15 text-slate-100 border-white/20`}
+                className={`${HOME_ACTION_CLASS} bg-white/10 hover:bg-white/15 text-slate-100 border-white/20 backdrop-blur-md`}
               >
                 <BookOpen className="w-4 h-4 text-amber-300" />
                 HOW TO PLAY
@@ -584,9 +592,9 @@ export function Landing() {
             </div>
           </div>
 
-          {/* Right: Clean Material 3 Quick-Start Surface + Live Preview Artwork */}
+          {/* Right: Clean Material 3 Ambient Frosted Showcase + Live Preview Artwork */}
           <div className="lg:col-span-5">
-            <div className="gs-surface bg-[#141926]/95 border border-white/15 rounded-[28px] p-5 sm:p-6 shadow-xl space-y-4">
+            <div className="gs-surface bg-white/[0.045] backdrop-blur-2xl border border-white/15 rounded-[28px] p-5 sm:p-6 shadow-[0_28px_72px_rgba(0,0,0,0.55)] space-y-4">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-2xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center">
                   <Globe2 className="w-4 h-4 text-sky-300" />

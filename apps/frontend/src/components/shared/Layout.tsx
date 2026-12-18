@@ -184,10 +184,19 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     { label: 'FAQ', id: 'faq' },
   ];
 
+  const isHomeRoute = location.pathname === '/';
+
   return (
-    <div className="gs-app-shell min-h-screen bg-[radial-gradient(ellipse_at_top,_#123524_0%,_#081710_55%,_#040c08_100%)] text-white flex flex-col">
-      {/* Sleek Game Top Bar */}
-      <header className="gs-app-header sticky top-0 z-40 border-b border-emerald-800/40 bg-[#07160f]/95">
+    <div
+      className="gs-app-shell min-h-screen text-white flex flex-col"
+      style={{
+        backgroundColor: '#04070b',
+        backgroundImage:
+          'radial-gradient(62% 52% at 74% 14%, rgba(16, 185, 129, 0.20) 0%, rgba(16, 185, 129, 0.04) 50%, transparent 75%), radial-gradient(48% 44% at 16% 14%, rgba(251, 191, 36, 0.12) 0%, transparent 70%)',
+      }}
+    >
+      {/* Frosted Apple / Material You Game Top Bar */}
+      <header className="gs-app-header sticky top-0 z-40 border-b border-white/10 bg-[#060a0f]/75 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <NavLink to="/" className="flex items-center gap-2.5 group shrink-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-red-500 via-red-600 to-red-800 border-2 border-amber-300/80 shadow-lg shadow-red-900/40 flex items-center justify-center transform group-hover:scale-105 transition-transform">
@@ -237,27 +246,28 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                     <Home className="w-3.5 h-3.5" />
                     <span>Home</span>
                   </NavLink>
-                  {sectionLinks.map((sec) => {
-                    const secActive = location.pathname === '/' && activeSection === sec.id;
-                    return (
-                      <a
-                        key={sec.id}
-                        href={`${basePrefix}#${sec.id}`}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          handleSectionNavigate(sec.id);
-                        }}
-                        className={clsx(
-                          'relative z-10 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
-                          secActive
-                            ? `gs-nav-pill-active text-white ${fallbackPill}`
-                            : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
-                        )}
-                      >
-                        <span>{sec.label}</span>
-                      </a>
-                    );
-                  })}
+                  {isHomeRoute &&
+                    sectionLinks.map((sec) => {
+                      const secActive = location.pathname === '/' && activeSection === sec.id;
+                      return (
+                        <a
+                          key={sec.id}
+                          href={`${basePrefix}#${sec.id}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleSectionNavigate(sec.id);
+                          }}
+                          className={clsx(
+                            'relative z-10 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                            secActive
+                              ? `gs-nav-pill-active text-white ${fallbackPill}`
+                              : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                          )}
+                        >
+                          <span>{sec.label}</span>
+                        </a>
+                      );
+                    })}
                   {currentGameId && (
                     <NavLink
                       to={`/game/${currentGameId}`}
@@ -406,27 +416,28 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                   {item.name}
                 </NavLink>
               ))}
-              {sectionLinks.map((sec) => {
-                const secActive = location.pathname === '/' && activeSection === sec.id;
-                return (
-                  <a
-                    key={sec.id}
-                    href={`${basePrefix}#${sec.id}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleSectionNavigate(sec.id);
-                    }}
-                    className={clsx(
-                      'inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
-                      secActive
-                        ? 'gs-nav-pill-active bg-red-600 text-white border-red-400'
-                        : 'bg-white/5 text-slate-200 border-white/15'
-                    )}
-                  >
-                    {sec.label}
-                  </a>
-                );
-              })}
+              {isHomeRoute &&
+                sectionLinks.map((sec) => {
+                  const secActive = location.pathname === '/' && activeSection === sec.id;
+                  return (
+                    <a
+                      key={sec.id}
+                      href={`${basePrefix}#${sec.id}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleSectionNavigate(sec.id);
+                      }}
+                      className={clsx(
+                        'inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
+                        secActive
+                          ? 'gs-nav-pill-active bg-red-600 text-white border-red-400'
+                          : 'bg-white/5 text-slate-200 border-white/15'
+                      )}
+                    >
+                      {sec.label}
+                    </a>
+                  );
+                })}
               {location.pathname !== '/play' && !location.pathname.startsWith('/play/') && (
                 <Link
                   to="/play"

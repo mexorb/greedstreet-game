@@ -979,6 +979,7 @@ export class GameEngine {
     auction!.isOpenBidding = true;
     auction!.passedPlayerIds = [];
     auction!.bidders = state.players.filter(p => !p.isBankrupt).map(p => p.id);
+    auction!.endsAt = Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS;
     this.moveRelatedPropertyId = prop.id;
     this.moveEvents.push(`Opened Live Auction for ${prop.name}`);
   }
@@ -1128,6 +1129,7 @@ export class GameEngine {
     auction.isOpenBidding = true;
     auction.currentBid = Math.floor(amount);
     auction.currentBidderId = player.id;
+    auction.endsAt = Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS;
     const bidProp = state.board.find((p) => p.id === auction.propertyId);
     this.moveRelatedPropertyId = auction.propertyId;
     this.moveEvents.push(

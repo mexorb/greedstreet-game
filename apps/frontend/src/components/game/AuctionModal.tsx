@@ -47,16 +47,25 @@ interface AuctionModalProps {
 const AuctionCountdownBar: React.FC<{
   resetKey: string;
   durationSeconds: number;
+  endsAt?: number;
   isOpenBidding: boolean;
-}> = React.memo(({ resetKey, durationSeconds, isOpenBidding }) => {
-  const [sec, setSec] = useState(durationSeconds);
+}> = React.memo(({ resetKey, durationSeconds, endsAt, isOpenBidding }) => {
+  const computeRemaining = () =>
+    typeof endsAt === 'number' && Number.isFinite(endsAt)
+      ? Math.max(0, Math.ceil((endsAt - Date.now()) / 1000))
+      : durationSeconds;
+
+  const [sec, setSec] = useState<number>(computeRemaining);
   useEffect(() => {
-    setSec(durationSeconds);
+    setSec(computeRemaining());
     const id = setInterval(() => {
-      setSec((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
+      setSec(computeRemaining());
+    }, 250);
     return () => clearInterval(id);
-  }, [resetKey, durationSeconds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey, durationSeconds, endsAt]);
+
+  const pct = Math.max(0, Math.min(100, (sec / Math.max(1, durationSeconds)) * 100));
 
   return (
     <div className="space-y-1">
@@ -70,9 +79,8 @@ const AuctionCountdownBar: React.FC<{
       </div>
       <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
         <div
-          key={resetKey}
-          className="h-full w-full origin-left bg-gradient-to-r from-emerald-400 via-amber-300 to-rose-500 gs-timer-drain"
-          style={{ animationDuration: `${durationSeconds}s` }}
+          className="h-full bg-gradient-to-r from-emerald-400 via-amber-300 to-rose-500 transition-[width] duration-300 ease-linear"
+          style={{ width: `${pct}%` }}
         />
       </div>
     </div>
@@ -156,8 +164,9 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
       >
         <div className="space-y-4">
           <AuctionCountdownBar
-            resetKey={timerResetKey ?? `${activeAuction.id}:${auctionOpenBidding ? 'open' : 'buy'}`}
+            resetKey={timerResetKey ?? `${activeAuction.id}:${auctionOpenBidding ? 'open' : 'buy'}:${activeAuction.currentBid}:${activeAuction.endsAt}`}
             durationSeconds={durationSeconds}
+            endsAt={activeAuction.endsAt}
             isOpenBidding={auctionOpenBidding}
           />
 

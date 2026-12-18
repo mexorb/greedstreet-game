@@ -74,7 +74,8 @@ export function Play() {
   const [startingMatch, setStartingMatch] = useState(false);
   const [myReady, setMyReady] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
-  const [showCreateRoom, setShowCreateRoom] = useState<boolean>(false);
+  const initialMode = searchParams.get('mode')?.trim().toLowerCase();
+  const [showCreateRoom, setShowCreateRoom] = useState<boolean>(() => Boolean(!initialRoom && initialMode === 'friends'));
   const [roomVisibility, setRoomVisibility] = useState<'public' | 'private'>('public');
   const [newRoomName, setNewRoomName] = useState<string>('');
   const [newRoomPassword, setNewRoomPassword] = useState<string>('');
@@ -118,6 +119,7 @@ export function Play() {
     () => (typeof localStorage !== 'undefined' && (localStorage.getItem('greedstreet_edition') as BoardEdition)) || 'indian'
   );
   const [isEditionAccordionOpen, setIsEditionAccordionOpen] = useState<boolean>(false);
+  const [isRulesAccordionOpen, setIsRulesAccordionOpen] = useState<boolean>(false);
   const [editionGroupsOpen, setEditionGroupsOpen] = useState({ country: true, city: false, classic: false });
   const [openColorPickerIdx, setOpenColorPickerIdx] = useState<number | null>(null);
   const selfLocalDraftRef = useRef<{ name?: string; color?: string; avatarUrl?: string; dirtyAt: number }>({
@@ -1180,24 +1182,9 @@ export function Play() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
           {/* Left Flow (Desktop) / Step 1 + Step 4 (Mobile via order-*) */}
           <div className="contents lg:col-span-5 lg:flex lg:flex-col lg:gap-3">
-          {!roomCode && (
-            <div className="order-1 lg:order-none flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-[#141c33]/95 border border-white/15 text-[10px] font-bold text-slate-200">
-              <span className="px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 border border-emerald-400/35">
-                1. Mode / Room
-              </span>
-              <span className="text-slate-400">→</span>
-              <span className="px-2 py-0.5 rounded-full bg-sky-400/20 text-sky-300 border border-sky-400/35">
-                2. Board Theme
-              </span>
-              <span className="text-slate-400">→</span>
-              <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/35">
-                3. Players &amp; Rules
-              </span>
-            </div>
-          )}
           {/* Worldwide Online Multiplayer Queue (Admin-less Quick Match) */}
           {!roomCode && (
-            <section className="order-1 lg:order-none bg-[#162738]/95 border-2 border-emerald-400/40 rounded-3xl p-3 space-y-2 shadow-xl">
+            <section className="order-1 lg:order-none bg-white/[0.045] backdrop-blur-xl border border-emerald-400/35 rounded-3xl p-3.5 space-y-2 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Globe2 className="w-4 h-4 text-emerald-300 shrink-0" />
@@ -1718,20 +1705,45 @@ export function Play() {
             ) : null}
           </section>
 
-            <section className={`order-4 lg:order-none gs-surface bg-[#1b223d]/90 border-2 border-white/20 rounded-3xl p-3 space-y-2 shadow-xl ${roomCode && !isHost ? 'opacity-80' : ''}`}>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-amber-300" />
-                  <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-300">
+            <section className={`order-4 lg:order-none gs-surface bg-white/[0.045] backdrop-blur-xl border border-white/15 rounded-3xl p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)] ${roomCode && !isHost ? 'opacity-80' : ''}`}>
+              <button
+                type="button"
+                aria-expanded={isRulesAccordionOpen}
+                aria-controls="step4-rules-panel"
+                onClick={() => setIsRulesAccordionOpen((open) => !open)}
+                className="w-full flex items-center justify-between gap-2 text-left rounded-2xl px-1.5 py-1 hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition-colors"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+                  <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-300 truncate">
                     Step 4 • House Rules
                   </h2>
                 </div>
-                {roomCode && !isHost && (
-                  <span className="text-[10px] font-bold text-slate-300 px-2 py-0.5 rounded-full bg-white/10">
-                    Admin Controlled
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold text-slate-200">
+                    ${startingMoney} • {bailAmount === 100 ? '$100 Bail' : '$50 Bail'}
+                    {freeParkingJackpot ? ' • Jackpot' : ''}
                   </span>
-                )}
-              </div>
+                  {roomCode && !isHost && (
+                    <span className="text-[10px] font-bold text-slate-300 px-2 py-0.5 rounded-full bg-white/10">
+                      Admin
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={`w-4 h-4 text-amber-300 transition-transform duration-200 motion-reduce:transition-none ${
+                      isRulesAccordionOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </div>
+              </button>
+
+              {isRulesAccordionOpen && (
+                <div
+                  id="step4-rules-panel"
+                  role="region"
+                  aria-label="House Rules Options"
+                  className="pt-3 mt-2 border-t border-white/10 space-y-2"
+                >
 
               <div className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${roomCode && !isHost ? 'pointer-events-none' : ''}`}>
                 <div className="flex items-center justify-between bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5">
@@ -1886,6 +1898,8 @@ export function Play() {
                   </button>
                 </div>
               </div>
+              </div>
+              )}
             </section>
           </div>
 
@@ -1895,7 +1909,7 @@ export function Play() {
               const selectedEditionMeta =
                 WORLD_EDITIONS.find((ed) => ed.id === boardEdition) ?? WORLD_EDITIONS[0];
               return (
-                <section className={`order-2 lg:order-none bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-3.5 shadow-xl ${roomCode && !isHost ? 'opacity-85' : ''}`}>
+                <section className={`order-2 lg:order-none bg-white/[0.045] backdrop-blur-xl border border-white/15 rounded-3xl p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)] ${roomCode && !isHost ? 'opacity-85' : ''}`}>
                   <button
                     type="button"
                     aria-expanded={isEditionAccordionOpen}
@@ -1992,22 +2006,93 @@ export function Play() {
               );
             })()}
 
-          <section className="order-3 lg:order-none bg-[#1b223d]/95 border-2 border-white/20 rounded-3xl p-3.5 space-y-2.5 shadow-xl">
-            <div className="flex items-center justify-between">
+          <section className="order-3 lg:order-none bg-white/[0.045] backdrop-blur-xl border border-white/15 rounded-3xl p-3.5 space-y-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-['Fredoka',sans-serif] text-base font-bold uppercase tracking-wider text-amber-300">
                 Step 3 • Players ({players.length}/6)
               </h2>
-              {(!roomCode || isHost) && (
-                <button
-                  type="button"
-                  onClick={addPlayer}
-                  disabled={players.length >= 6}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 disabled:opacity-40 border border-amber-300/60 border-b-2 text-amber-200 font-['Fredoka',sans-serif] text-xs font-bold transition-all"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  {roomCode ? 'Add AI Bot' : 'Add Player'}
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(!roomCode || isHost) && (
+                  <div className="hidden sm:flex items-center gap-1 bg-black/25 border border-white/15 rounded-full p-0.5">
+                    {[
+                      {
+                        label: 'Classic',
+                        apply: () => {
+                          setStartingMoney(1500);
+                          setBailAmount(100);
+                          setFreeParkingJackpot(false);
+                          setIncomeTaxMode('flat');
+                          publishHostRoomConfig(players, {
+                            startingMoney: 1500,
+                            bailAmount: 100,
+                            freeParkingJackpot: false,
+                            incomeTaxMode: 'flat',
+                          });
+                        },
+                        active: startingMoney === 1500 && !freeParkingJackpot && incomeTaxMode === 'flat',
+                      },
+                      {
+                        label: 'Turbo',
+                        apply: () => {
+                          setStartingMoney(2000);
+                          setBailAmount(50);
+                          setFreeParkingJackpot(false);
+                          setIncomeTaxMode('flat');
+                          publishHostRoomConfig(players, {
+                            startingMoney: 2000,
+                            bailAmount: 50,
+                            freeParkingJackpot: false,
+                            incomeTaxMode: 'flat',
+                          });
+                        },
+                        active: startingMoney === 2000 && !freeParkingJackpot,
+                      },
+                      {
+                        label: 'High Stakes',
+                        apply: () => {
+                          setStartingMoney(1500);
+                          setBailAmount(100);
+                          setFreeParkingJackpot(true);
+                          setFreeParkingJackpotAmount(500);
+                          setIncomeTaxMode('classic10Percent');
+                          publishHostRoomConfig(players, {
+                            startingMoney: 1500,
+                            bailAmount: 100,
+                            freeParkingJackpot: true,
+                            freeParkingJackpotAmount: 500,
+                            incomeTaxMode: 'classic10Percent',
+                          });
+                        },
+                        active: freeParkingJackpot && incomeTaxMode === 'classic10Percent',
+                      },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={preset.apply}
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all ${
+                          preset.active
+                            ? 'bg-amber-400 text-slate-950 shadow'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {(!roomCode || isHost) && (
+                  <button
+                    type="button"
+                    onClick={addPlayer}
+                    disabled={players.length >= 6}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 disabled:opacity-40 border border-amber-300/60 border-b-2 text-amber-200 font-['Fredoka',sans-serif] text-xs font-bold transition-all"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    {roomCode ? 'Add AI Bot' : 'Add Player'}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -2020,7 +2105,8 @@ export function Play() {
                 return (
                 <div
                   key={index}
-                  className="relative flex flex-wrap items-center gap-2 p-2.5 bg-black/25 border border-white/15 rounded-2xl"
+                  className="relative flex flex-wrap items-center gap-2 p-2.5 bg-black/30 border border-white/15 rounded-2xl transition-colors"
+                  style={{ borderLeftWidth: '3px', borderLeftColor: activeHex }}
                 >
                   <button
                     type="button"
