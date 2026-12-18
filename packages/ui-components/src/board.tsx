@@ -406,10 +406,10 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
         ownerColor
           ? ({
               ['--owner-color' as string]: ownerColor,
-              boxShadow: `inset 0 0 0 2.5px ${ownerColor}`,
             } as React.CSSProperties)
           : undefined
       }
+      title={ownerName ? `${property.name} — Owned by ${ownerName}` : undefined}
     >
       {/* Bold Color Header with Crisp Wobble 2.5D Mini Houses / Hotel */}
       {isStreet && groupColor && (
@@ -436,25 +436,6 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
             </div>
           )}
         </div>
-      )}
-
-      {/* Owner Indicator Strip & Initial Badge */}
-      {ownerColor && (
-        <>
-          <div
-            className="tile-owner-strip"
-            style={{ backgroundColor: ownerColor }}
-            title={ownerName ? `Owned by ${ownerName}` : 'Owned'}
-          />
-          <span
-            className="tile-owner-badge"
-            style={{ backgroundColor: ownerColor }}
-            title={ownerName ? `Owned by ${ownerName}` : 'Owned'}
-            aria-label={ownerName ? `Owned by ${ownerName}` : 'Owned'}
-          >
-            {(ownerName || 'O').trim().charAt(0).toUpperCase()}
-          </span>
-        </>
       )}
 
       {isStreet && <PlaceCornerGraphic property={property} boardEdition={boardEdition} edge={edge} />}

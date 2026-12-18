@@ -1084,10 +1084,11 @@ export function Game() {
     return () => clearTimeout(t);
   }, [aiTradeStatusMsg, clearTradeStatus, showBoardNotification]);
 
-  // Auctions use the shared 30-second limit; regular turns keep their 60-second limit.
+  // Open live auctions use the 12-second bid clock; purchase offers & regular turns keep the full 60-second limit.
   // Timer badges & bars run locally in isolated components so <Game /> stays at 0 re-renders/sec!
   const isAuctionPhase = Boolean(gameState?.phase === 'auction' && activeAuction && !isPawnMoving && !diceRolling);
-  const phaseDurationMs = isAuctionPhase
+  const isOpenAuctionPhase = Boolean(isAuctionPhase && activeAuction?.isOpenBidding);
+  const phaseDurationMs = isOpenAuctionPhase
     ? GAME_CONSTANTS.AUCTION_TIMEOUT_MS
     : GAME_CONSTANTS.TURN_TIMEOUT_MS;
   const phaseDurationSeconds = phaseDurationMs / 1000;
@@ -1154,14 +1155,14 @@ export function Game() {
   useEffect(() => {
     if (!gameState || gameState.phase === 'gameOver' || isPawnMoving) return;
     const effectiveWaitMs =
-      isAuctionPhase && typeof activeAuction?.endsAt === 'number'
+      isOpenAuctionPhase && typeof activeAuction?.endsAt === 'number'
         ? Math.max(150, activeAuction.endsAt - Date.now())
         : phaseDurationMs;
     const timeoutId = setTimeout(() => {
       turnTimerExpireRef.current();
     }, effectiveWaitMs);
     return () => clearTimeout(timeoutId);
-  }, [turnTimerKey, isPawnMoving, gameState?.phase, phaseDurationMs, isAuctionPhase, activeAuction?.endsAt]);
+  }, [turnTimerKey, isPawnMoving, gameState?.phase, phaseDurationMs, isOpenAuctionPhase, activeAuction?.endsAt]);
 
   // Detect contextual cash events from transactions (or fallback money diffs) without masking local rent charges
   useEffect(() => {

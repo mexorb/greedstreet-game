@@ -609,7 +609,7 @@ export class GameEngine {
           bidders: state.players.filter(p => !p.isBankrupt).map(p => p.id),
           passedPlayerIds: [],
           startedAt: Date.now(),
-          endsAt: Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS,
+          endsAt: Date.now() + GAME_CONSTANTS.TURN_TIMEOUT_MS,
           status: 'active',
         };
       } else if (state.rulesConfig.auctionOnDecline) {
