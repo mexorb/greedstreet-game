@@ -1,6 +1,6 @@
 // Game Shell Layout
 import { useEffect, useRef, useState } from 'react';
-import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Home,
   PlusCircle,
@@ -13,7 +13,6 @@ import {
   Moon,
   Contrast,
   Menu,
-  Play,
 } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { useAuth } from '../../hooks/useAuth';
@@ -121,21 +120,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     }
   };
 
-  const handleSectionNavigate = (sectionId: string) => {
-    setMobileMenuOpen(false);
-    if (location.pathname === '/') {
-      manualScrollUntilRef.current = Date.now() + 900;
-      setActiveSection(sectionId);
-      const el = document.getElementById(sectionId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-      navigate(`/#${sectionId}`, { replace: true });
-      return;
-    }
-    navigate(`/#${sectionId}`);
-  };
-
   // Measure active link inside desktop pill bar so the colored pill glides smoothly across all tabs.
   // Must stay before conditional early returns so React hook count never changes on route switches.
   useEffect(() => {
@@ -155,9 +139,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     return () => window.removeEventListener('resize', measure);
   }, [isInGameRoute, location.pathname, activeSection, currentGameId]);
 
-  const basePrefix =
-    (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || '/';
-
   // During active gameplay, let Game.tsx own the full viewport without extra chrome
   if (isInGameRoute) {
     return (
@@ -169,22 +150,12 @@ export function Layout({ children }: { children?: React.ReactNode }) {
 
   const navItems = [
     { name: 'Home', href: '/', icon: Home },
-    { name: 'New Game', href: '/play', icon: PlusCircle },
+    { name: 'Match Setup', href: '/play', icon: PlusCircle },
     ...(currentGameId
       ? [{ name: 'Resume Game', href: `/game/${currentGameId}`, icon: Gamepad2 }]
       : []),
     { name: 'Settings', href: '/settings', icon: Settings },
   ];
-
-  const sectionLinks = [
-    { label: 'About', id: 'about' },
-    { label: 'Features', id: 'features' },
-    { label: 'How to Play', id: 'how-to-play' },
-    { label: 'Editions', id: 'editions' },
-    { label: 'FAQ', id: 'faq' },
-  ];
-
-  const isHomeRoute = location.pathname === '/';
 
   return (
     <div
@@ -237,46 +208,38 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                     end
                     onClick={handleHomeNavigate}
                     className={clsx(
-                      'relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                      'relative z-10 flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap',
                       homeActive
                         ? `gs-nav-pill-active text-white ${fallbackPill}`
-                        : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                        : 'text-slate-300 hover:text-white hover:bg-white/10'
                     )}
                   >
                     <Home className="w-3.5 h-3.5" />
                     <span>Home</span>
                   </NavLink>
-                  {isHomeRoute &&
-                    sectionLinks.map((sec) => {
-                      const secActive = location.pathname === '/' && activeSection === sec.id;
-                      return (
-                        <a
-                          key={sec.id}
-                          href={`${basePrefix}#${sec.id}`}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            handleSectionNavigate(sec.id);
-                          }}
-                          className={clsx(
-                            'relative z-10 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
-                            secActive
-                              ? `gs-nav-pill-active text-white ${fallbackPill}`
-                              : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
-                          )}
-                        >
-                          <span>{sec.label}</span>
-                        </a>
-                      );
-                    })}
+                  <NavLink
+                    to="/play"
+                    className={({ isActive }) =>
+                      clsx(
+                        'relative z-10 flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap',
+                        isActive
+                          ? `gs-nav-pill-active text-white ${fallbackPill}`
+                          : 'text-slate-300 hover:text-white hover:bg-white/10'
+                      )
+                    }
+                  >
+                    <PlusCircle className="w-3.5 h-3.5" />
+                    <span>Match Setup</span>
+                  </NavLink>
                   {currentGameId && (
                     <NavLink
                       to={`/game/${currentGameId}`}
                       className={({ isActive }) =>
                         clsx(
-                          'relative z-10 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                          'relative z-10 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap',
                           isActive
                             ? 'bg-amber-400 text-slate-950 shadow'
-                            : 'text-amber-200 hover:bg-emerald-900/40'
+                            : 'text-amber-200 hover:bg-white/10'
                         )
                       }
                     >
@@ -288,10 +251,10 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                     to="/settings"
                     className={({ isActive }) =>
                       clsx(
-                        'relative z-10 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                        'relative z-10 flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap',
                         isActive
                           ? `gs-nav-pill-active text-white ${fallbackPill}`
-                          : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                          : 'text-slate-300 hover:text-white hover:bg-white/10'
                       )
                     }
                   >
@@ -304,15 +267,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
           </nav>
 
           <div className="flex items-center gap-2 flex-shrink-0 whitespace-nowrap">
-            {location.pathname !== '/play' && !location.pathname.startsWith('/play/') && (
-              <Link
-                to="/play"
-                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide shadow transition-all"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                PLAY NOW
-              </Link>
-            )}
             <button
               type="button"
               onClick={cycleAppTheme}
@@ -416,38 +370,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                   {item.name}
                 </NavLink>
               ))}
-              {isHomeRoute &&
-                sectionLinks.map((sec) => {
-                  const secActive = location.pathname === '/' && activeSection === sec.id;
-                  return (
-                    <a
-                      key={sec.id}
-                      href={`${basePrefix}#${sec.id}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        handleSectionNavigate(sec.id);
-                      }}
-                      className={clsx(
-                        'inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
-                        secActive
-                          ? 'gs-nav-pill-active bg-red-600 text-white border-red-400'
-                          : 'bg-white/5 text-slate-200 border-white/15'
-                      )}
-                    >
-                      {sec.label}
-                    </a>
-                  );
-                })}
-              {location.pathname !== '/play' && !location.pathname.startsWith('/play/') && (
-                <Link
-                  to="/play"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide"
-                >
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  PLAY NOW
-                </Link>
-              )}
             </div>
           </nav>
         )}

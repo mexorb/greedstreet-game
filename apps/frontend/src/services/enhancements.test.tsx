@@ -142,7 +142,7 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
     expect(goa?.classList.contains('is-long-name')).toBe(false);
   });
 
-  it('hides marketing section links in /play header and duplicate PLAY NOW while preserving them on / Home', () => {
+  it('renders clean 3-tab Studio header across routes without marketing nav clutter', () => {
     const { unmount } = render(
       <MemoryRouter initialEntries={['/play']}>
         <Layout>
@@ -153,6 +153,7 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
     expect(screen.queryAllByRole('link', { name: /PLAY NOW/i })).toHaveLength(0);
     const playNav = screen.getByRole('navigation', { name: /Primary navigation/i });
     expect(playNav).toHaveTextContent(/Home/i);
+    expect(playNav).toHaveTextContent(/Match Setup/i);
     expect(playNav).toHaveTextContent(/Settings/i);
     expect(playNav).not.toHaveTextContent(/About/i);
     expect(playNav).not.toHaveTextContent(/FAQ/i);
@@ -165,10 +166,12 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
         </Layout>
       </MemoryRouter>
     );
-    expect(screen.queryAllByRole('link', { name: /PLAY NOW/i }).length).toBeGreaterThanOrEqual(1);
     const homeNav = screen.getByRole('navigation', { name: /Primary navigation/i });
-    expect(homeNav).toHaveTextContent(/About/i);
-    expect(homeNav).toHaveTextContent(/FAQ/i);
+    expect(homeNav).toHaveTextContent(/Home/i);
+    expect(homeNav).toHaveTextContent(/Match Setup/i);
+    expect(homeNav).toHaveTextContent(/Settings/i);
+    expect(homeNav).not.toHaveTextContent(/About/i);
+    expect(homeNav).not.toHaveTextContent(/FAQ/i);
   });
 
   it('resets auction endsAt on Start Auction & Bid and renders synced remaining seconds in AuctionModal', () => {
@@ -257,7 +260,7 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
       </MemoryRouter>
     );
 
-    const trigger = screen.getByRole('button', { name: /Step 2 • Board Theme \/ Edition/i });
+    const trigger = screen.getByRole('button', { name: /Step 2 • Board Edition/i });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(document.getElementById('step2-edition-panel')).toBeNull();
 

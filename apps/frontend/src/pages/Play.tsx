@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Bot, User, Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Palette, Check, Users, Copy, Link2, Lock, Unlock, ChevronDown } from 'lucide-react';
+import { Plus, Trash2, Play as PlayIcon, Globe2, BookOpen, Sparkles, Check, Users, Copy, Link2, Lock, Unlock, ChevronDown } from 'lucide-react';
 import { Input } from '@greedstreet/ui-components';
 import { AIDifficulty, DEFAULT_RULES_CONFIG, WORLD_EDITIONS, type BoardEdition } from '@greedstreet/shared';
 import { GreedStreetBackdrop } from '../components/GreedStreetBackdrop';
@@ -169,6 +169,21 @@ export function Play() {
   const [incomeTaxMode, setIncomeTaxMode] = useState<'flat' | 'classic10Percent'>('flat');
   const [bailAmount, setBailAmount] = useState<number>(DEFAULT_RULES_CONFIG.bailAmount);
   const [showRulebook, setShowRulebook] = useState(false);
+  const [studioMode, setStudioMode] = useState<'solo' | 'friends' | 'online'>(() => {
+    if (initialRoom || initialMode === 'friends') return 'friends';
+    if (initialMode === 'online') return 'online';
+    return 'solo';
+  });
+  const [showProfileEditor, setShowProfileEditor] = useState(false);
+
+  useEffect(() => {
+    if (roomCode) {
+      setStudioMode('friends');
+    }
+  }, [roomCode]);
+
+  const selectedEditionMeta =
+    WORLD_EDITIONS.find((ed) => ed.id === boardEdition) ?? WORLD_EDITIONS[0];
 
   const publishHostRoomConfig = (
     playerList: LocalPlayerConfig[] = players,
@@ -1110,80 +1125,163 @@ export function Play() {
   const startDisabled = inOnlineQueue || startingMatch ||
     Boolean(roomCode && (peerStatus !== 'ready' || activeRoomMatchId || !allRoomMembersReady(roomMembers)));
   const waitingForReady = isHost && !activeRoomMatchId && !allRoomMembersReady(roomMembers);
+  const localPlayerIndex = Math.max(
+    0,
+    players.findIndex((p) => !p.isAI && (roomCode ? p.clientId === TAB_CLIENT_ID : true))
+  );
+  const localPlayer = players[localPlayerIndex] ?? players[0];
+  const localProfileImage =
+    (parseLocalAvatar(getStoredAvatar()) ?? localPlayer?.avatarUrl) || undefined;
+  const localActiveHex =
+    localPlayer?.color || DEFAULT_PLAYER_COLORS[localPlayerIndex % DEFAULT_PLAYER_COLORS.length];
 
   return (
-    <div className="relative min-h-[calc(100vh-64px)] py-4 pb-24 lg:pb-6 px-3 sm:px-4 overflow-x-hidden">
+    <div className="relative min-h-[calc(100vh-64px)] py-4 pb-24 lg:pb-8 px-3 sm:px-5 overflow-x-hidden">
       <GreedStreetBackdrop />
       <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
 
-      <div className="relative z-10 max-w-6xl mx-auto space-y-3.5">
+      <div className="relative z-10 max-w-6xl mx-auto space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-['Lilita_One',sans-serif] text-2xl sm:text-4xl tracking-wide text-amber-300 drop-shadow-[0_3px_0_#0f172a]">
-              GREEDSTREET MATCH SETUP
+            <h1 className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl tracking-wide text-amber-300 drop-shadow-[0_3px_0_#0f172a]">
+              MATCH SETUP
             </h1>
-            <p className="font-['Fredoka',sans-serif] text-xs sm:text-sm text-slate-200">
-              Choose how you want to play: <strong>Solo vs AI</strong> below, <strong>Online Quick Match</strong> worldwide, or <strong>Public / Private Friend Rooms</strong>.
+            <p className="font-['Fredoka',sans-serif] text-xs sm:text-sm text-slate-300">
+              Choose your mode, customize players &amp; GIF avatars, and hit Start Match.
             </p>
           </div>
-          <div className="hidden lg:flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setShowRulebook(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 border-2 border-white/30 border-b-4 text-white font-['Fredoka',sans-serif] text-sm font-bold shadow-lg active:translate-y-0.5 transition-all"
-            >
-              <BookOpen className="w-4 h-4 text-amber-300" />
-              Rule Book / How to Play
-            </button>
-            {!roomCode || isHost ? (
-              <button
-                type="button"
-                disabled={startDisabled}
-                onClick={handleStart}
-                className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Lilita_One',sans-serif] text-base tracking-wide border-2 border-slate-950 border-b-4 shadow-xl transition-all ${
-                  startDisabled
-                    ? 'opacity-45 cursor-not-allowed grayscale'
-                    : 'hover:brightness-105 active:translate-y-0.5'
-                }`}
-                title={
-                  inOnlineQueue
-                    ? 'Online Queue auto-starts when all queued players are ready'
-                    : waitingForReady ? 'Everyone must be ready to start' : 'Start Match'
-                }
-              >
-                <PlayIcon className="w-4 h-4 fill-current" />
-                {inOnlineQueue
-                  ? 'ONLINE QUEUE (AUTO-START)'
-                  : roomCode && roomMembers.length > 1
-                    ? `START MATCH (${roomMembers.filter((m) => m.isReady).length}/${roomMembers.length} READY)`
-                    : 'START MATCH'}
-              </button>
-            ) : joinedRoom ? (
-              <button
-                type="button"
-                onClick={handleToggleReady}
-                className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-full font-['Lilita_One',sans-serif] text-base tracking-wide border-2 border-slate-950 border-b-4 shadow-xl active:translate-y-0.5 transition-all ${
-                  myReady
-                    ? 'bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950'
-                    : 'bg-gradient-to-r from-amber-300 to-orange-400 text-slate-950'
-                }`}
-              >
-                <Check className="w-4 h-4" />
-                {myReady ? 'READY! (WAITING FOR ADMIN)' : 'CLICK TO READY UP'}
-              </button>
-            ) : (
-              <span className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/10 border border-white/25 text-amber-200 font-['Fredoka',sans-serif] text-xs font-bold">
-                Enter name below to join room
-              </span>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowRulebook(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-100 font-['Fredoka',sans-serif] text-xs sm:text-sm font-bold shadow-lg transition-all"
+          >
+            <BookOpen className="w-4 h-4 text-sky-300" />
+            Rulebook
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
-          {/* Left Flow (Desktop) / Step 1 + Step 4 (Mobile via order-*) */}
-          <div className="contents lg:col-span-5 lg:flex lg:flex-col lg:gap-3">
+        <div className="grid grid-cols-1 lg:grid-cols-[310px_1fr] gap-5 items-start">
+          {/* Left Rail: GAME MODE + YOUR PROFILE */}
+          <aside className="space-y-4">
+            <section className="gs-surface bg-white/[0.045] backdrop-blur-xl border border-white/12 rounded-3xl p-4 space-y-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+              <h2 className="font-['Fredoka',sans-serif] text-[11px] font-extrabold uppercase tracking-[0.14em] text-slate-400 px-1">
+                GAME MODE
+              </h2>
+              <div className="space-y-2">
+                {([
+                  {
+                    id: 'solo' as const,
+                    title: 'Solo vs AI',
+                    subtitle: 'Instant bots • Zero wait',
+                    disabled: Boolean(roomCode || inOnlineQueue),
+                  },
+                  {
+                    id: 'friends' as const,
+                    title: 'Play With Friends',
+                    subtitle: 'Public / Private room',
+                    disabled: Boolean(inOnlineQueue),
+                  },
+                  {
+                    id: 'online' as const,
+                    title: 'Online Quick Match',
+                    subtitle: 'Worldwide queue',
+                    disabled: Boolean(roomCode),
+                  },
+                ]).map((modeItem) => {
+                  const active = studioMode === modeItem.id;
+                  return (
+                    <button
+                      key={modeItem.id}
+                      type="button"
+                      disabled={modeItem.disabled}
+                      onClick={() => setStudioMode(modeItem.id)}
+                      className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border text-left transition-all ${
+                        active
+                          ? 'bg-emerald-500/15 border-emerald-400/55 text-white shadow-[0_6px_20px_rgba(16,185,129,0.16)]'
+                          : 'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.07]'
+                      } ${modeItem.disabled ? 'opacity-45 cursor-not-allowed' : ''}`}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-['Fredoka',sans-serif] text-sm font-bold leading-tight">
+                          {modeItem.title}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          {modeItem.subtitle}
+                        </div>
+                      </div>
+                      {active && (
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="gs-surface bg-white/[0.045] backdrop-blur-xl border border-white/12 rounded-3xl p-4 space-y-3 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+              <h2 className="font-['Fredoka',sans-serif] text-[11px] font-extrabold uppercase tracking-[0.14em] text-slate-400">
+                YOUR PROFILE
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowProfileEditor((open) => !open)}
+                className="w-full flex items-center gap-3 text-left rounded-2xl p-1.5 -m-1.5 hover:bg-white/[0.05] transition-colors"
+              >
+                <span
+                  className="w-11 h-11 rounded-full border-2 border-white shadow-md flex items-center justify-center shrink-0 overflow-hidden"
+                  style={{ backgroundColor: localActiveHex }}
+                >
+                  <ProfileAvatar
+                    url={localProfileImage}
+                    size={40}
+                    fallback={
+                      <span className="font-['Lilita_One',sans-serif] text-base text-white">
+                        {(localPlayer?.name || 'P').charAt(0).toUpperCase()}
+                      </span>
+                    }
+                  />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-['Fredoka',sans-serif] text-sm font-bold text-white truncate">
+                    {localPlayer?.name || 'Player 1'}
+                  </div>
+                  <div className="text-[11px] font-semibold text-emerald-300 truncate">
+                    {localProfileImage ? 'GIF Avatar Ready • Click to edit' : 'Avatar Ready • Click to edit'}
+                  </div>
+                </div>
+              </button>
+
+              {showProfileEditor && (
+                <div className="pt-2 border-t border-white/10 space-y-2.5">
+                  <Input
+                    value={localPlayer?.name || ''}
+                    aria-label="Your display name"
+                    onChange={(e) => {
+                      const nextName = e.target.value;
+                      setOnlineNameInput(nextName);
+                      updatePlayer(localPlayerIndex, { name: nextName });
+                    }}
+                    placeholder="Your display name"
+                  />
+                  <AvatarEditor
+                    value={localProfileImage}
+                    onChange={(url, version) =>
+                      updatePlayer(localPlayerIndex, {
+                        avatarUrl: url ?? undefined,
+                        avatarVersion: version,
+                        avatarCleared: !url,
+                      })
+                    }
+                  />
+                </div>
+              )}
+            </section>
+          </aside>
+
+          {/* Right Panel: Switches cleanly by selected mode */}
+          <div className="space-y-4 min-w-0">
           {/* Worldwide Online Multiplayer Queue (Admin-less Quick Match) */}
-          {!roomCode && (
+          {studioMode === 'online' && !roomCode && (
             <section className="order-1 lg:order-none bg-white/[0.045] backdrop-blur-xl border border-emerald-400/35 rounded-3xl p-3.5 space-y-2 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -1301,7 +1399,8 @@ export function Play() {
           )}
 
           {/* Play With Friends (Private / Public Custom Rooms & Share Link) */}
-          <section className="order-1 lg:order-none bg-[#1b223d]/95 border-2 border-sky-400/35 rounded-3xl p-3 space-y-2.5 shadow-xl">
+          {studioMode === 'friends' && (
+          <section className="bg-[#1b223d]/85 backdrop-blur-xl border border-sky-400/35 rounded-3xl p-4 space-y-3 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Users className="w-4 h-4 text-sky-300 shrink-0" />
@@ -1704,8 +1803,12 @@ export function Play() {
               </div>
             ) : null}
           </section>
+          )}
 
-            <section className={`order-4 lg:order-none gs-surface bg-white/[0.045] backdrop-blur-xl border border-white/15 rounded-3xl p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)] ${roomCode && !isHost ? 'opacity-80' : ''}`}>
+          {(studioMode === 'solo' || studioMode === 'friends') && (
+          <div className="gs-surface bg-white/[0.045] backdrop-blur-xl border border-white/12 rounded-3xl p-4 sm:p-5 flex flex-col gap-4 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+
+            <section className={`order-3 bg-white/[0.03] border border-white/10 rounded-2xl p-3.5 ${roomCode && !isHost ? 'opacity-85' : ''}`}>
               <button
                 type="button"
                 aria-expanded={isRulesAccordionOpen}
@@ -1901,32 +2004,29 @@ export function Play() {
               </div>
               )}
             </section>
-          </div>
 
-          {/* Right Flow (Desktop) / Step 2 + Step 3 (Mobile via order-*) */}
-          <div className="contents lg:col-span-7 lg:flex lg:flex-col lg:gap-3">
-            {(() => {
-              const selectedEditionMeta =
-                WORLD_EDITIONS.find((ed) => ed.id === boardEdition) ?? WORLD_EDITIONS[0];
-              return (
-                <section className={`order-2 lg:order-none bg-white/[0.045] backdrop-blur-xl border border-white/15 rounded-3xl p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)] ${roomCode && !isHost ? 'opacity-85' : ''}`}>
+            {/* Board Theme / Edition Accordion */}
+                <section className={`order-2 bg-white/[0.03] border border-white/10 rounded-2xl p-3.5 ${roomCode && !isHost ? 'opacity-85' : ''}`}>
                   <button
                     type="button"
                     aria-expanded={isEditionAccordionOpen}
                     aria-controls="step2-edition-panel"
                     onClick={() => setIsEditionAccordionOpen((open) => !open)}
-                    className="w-full flex items-center justify-between gap-2 text-left rounded-2xl px-1.5 py-1 hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 transition-colors"
+                    className="w-full flex items-center justify-between gap-2 text-left rounded-xl px-1 py-0.5 hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 transition-colors"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <Globe2 className="w-4 h-4 text-sky-300 shrink-0" />
-                      <h2 className="font-['Fredoka',sans-serif] text-xs sm:text-sm font-bold uppercase tracking-wider text-sky-300 truncate">
-                        Step 2 • Board Theme / Edition
+                      <h2 className="font-['Fredoka',sans-serif] text-xs font-extrabold uppercase tracking-wider text-sky-300 truncate">
+                        <span className="sr-only">Step 2 • </span>Board Edition
                       </h2>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/20 border border-sky-300/40 text-xs font-bold text-white">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-300/35 text-xs font-bold text-white">
                         <span>{selectedEditionMeta.flag}</span>
-                        <span>{selectedEditionMeta.label}</span>
+                        <span>
+                          {selectedEditionMeta.label} — {selectedEditionMeta.subtitle}
+                          {selectedEditionMeta.id === 'indian' ? ' (Default)' : ''}
+                        </span>
                       </span>
                       {roomCode && !isHost && (
                         <span className="hidden sm:inline-block text-[10px] font-bold text-slate-300 px-2 py-0.5 rounded-full bg-white/10">
@@ -2003,13 +2103,11 @@ export function Play() {
                     </div>
                   )}
                 </section>
-              );
-            })()}
 
-          <section className="order-3 lg:order-none bg-white/[0.045] backdrop-blur-xl border border-white/15 rounded-3xl p-3.5 space-y-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+          <section className="order-1 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-['Fredoka',sans-serif] text-base font-bold uppercase tracking-wider text-amber-300">
-                Step 3 • Players ({players.length}/6)
+              <h2 className="font-['Fredoka',sans-serif] text-xs font-extrabold uppercase tracking-[0.12em] text-amber-300">
+                <span className="sr-only">Step 3 • Players — </span>TABLE SEATS ({players.length} / 6)
               </h2>
               <div className="flex flex-wrap items-center gap-1.5">
                 {(!roomCode || isHost) && (
@@ -2095,32 +2193,90 @@ export function Play() {
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {players.map((player, index) => {
                 const isLocalPlayer = !player.isAI && (roomCode ? player.clientId === TAB_CLIENT_ID : index === 0);
                 const profileImage = (isLocalPlayer ? parseLocalAvatar(getStoredAvatar()) : null) ?? player.avatarUrl;
                 const activeHex =
                   player.color || DEFAULT_PLAYER_COLORS[index % DEFAULT_PLAYER_COLORS.length];
                 const isPickerOpen = openColorPickerIdx === index;
+                const memberInfo = roomCode
+                  ? roomMembers.find((m) => m.id === player.clientId)
+                  : undefined;
+                const isLockedRemote = Boolean(
+                  roomCode && memberInfo && memberInfo.id !== TAB_CLIENT_ID
+                );
                 return (
                 <div
                   key={index}
-                  className="relative flex flex-wrap items-center gap-2 p-2.5 bg-black/30 border border-white/15 rounded-2xl transition-colors"
-                  style={{ borderLeftWidth: '3px', borderLeftColor: activeHex }}
+                  className="relative flex flex-col items-center justify-between gap-2 p-3.5 rounded-2xl border transition-all min-h-[148px]"
+                  style={{
+                    background: `radial-gradient(circle at 50% 0%, ${activeHex}28, rgba(15,23,42,0.75) 85%)`,
+                    borderColor: `${activeHex}55`,
+                  }}
                 >
+                  {/* Top controls: Human/AI switch or Remove */}
+                  <div className="w-full flex items-center justify-between gap-1 min-h-[20px]">
+                    {!roomCode ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (player.isAI) {
+                            updatePlayer(index, { isAI: false });
+                          } else {
+                            const isGeneric =
+                              !player.name.trim() || /^(player|ai bot|mr\. bot)/i.test(player.name.trim());
+                            updatePlayer(index, {
+                              isAI: true,
+                              name: isGeneric ? pickRandomAIName(players.map((p) => p.name)) : player.name,
+                              aiDifficulty: player.aiDifficulty || AIDifficulty.MEDIUM,
+                            });
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-black/30 hover:bg-black/50 border border-white/10 text-slate-300 transition-colors"
+                        title="Switch between Human and AI"
+                      >
+                        {player.isAI ? 'AI' : 'Human'}
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        {player.isAI ? 'Bot' : memberInfo?.isHost ? 'ADMIN' : 'FRIEND'}
+                      </span>
+                    )}
+                    {players.length > 2 && (!roomCode || (isHost && player.isAI)) && (
+                      <button
+                        type="button"
+                        onClick={() => removePlayer(index)}
+                        aria-label="Remove player"
+                        className="p-1 rounded-full hover:bg-rose-500/25 text-slate-400 hover:text-rose-300 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Centered Pawn / Avatar Swatch */}
                   <button
                     type="button"
                     onClick={() => setOpenColorPickerIdx(isPickerOpen ? null : index)}
                     title="Choose pawn color or custom player logo"
                     aria-label={`Choose pawn color for ${player.name || `Player ${index + 1}`}`}
-                    className="w-9 h-9 rounded-full border-2 border-white shadow-[0_0_0_2px_#0f172a] flex-shrink-0 flex items-center justify-center hover:scale-110 transition-transform overflow-hidden"
+                    className="w-12 h-12 rounded-full border-2 border-white shadow-[0_6px_18px_rgba(0,0,0,0.45)] flex-shrink-0 flex items-center justify-center hover:scale-110 transition-transform overflow-hidden"
                     style={{ backgroundColor: activeHex }}
                   >
-                    <ProfileAvatar url={profileImage} size={32} fallback={<Palette className="w-3.5 h-3.5 text-white" />} />
+                    <ProfileAvatar
+                      url={profileImage}
+                      size={44}
+                      fallback={
+                        <span className="font-['Lilita_One',sans-serif] text-lg text-white">
+                          {(player.name || `P${index + 1}`).charAt(0).toUpperCase()}
+                        </span>
+                      }
+                    />
                   </button>
 
                   {isPickerOpen && (
-                    <div className="gs-surface absolute left-2 top-12 z-30 w-64 p-3 rounded-2xl bg-[#11162b]/95 border-2 border-amber-300/70 shadow-2xl space-y-2">
+                    <div className="gs-surface absolute left-1/2 -translate-x-1/2 top-16 z-30 w-64 p-3 rounded-2xl bg-[#11162b]/95 border-2 border-amber-300/70 shadow-2xl space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-['Fredoka',sans-serif] text-xs font-bold text-amber-200">
                           Pick Pawn Color
@@ -2180,152 +2336,137 @@ export function Play() {
                       </label>
                     </div>
                   )}
-                  {(() => {
-                    const memberInfo = roomCode
-                      ? roomMembers.find((m) => m.id === player.clientId)
-                      : undefined;
-                    const isSelfRow = Boolean(
-                      (!roomCode && !player.isAI && index === 0) ||
-                        (memberInfo && memberInfo.id === TAB_CLIENT_ID)
-                    );
-                    const isLockedRemote = Boolean(
-                      roomCode && memberInfo && memberInfo.id !== TAB_CLIENT_ID
-                    );
-                    return (
-                      <div className="flex-1 min-w-[130px] flex flex-wrap items-center gap-1.5">
-                        <Input
-                          value={player.name}
-                          disabled={isLockedRemote}
-                          onChange={(e) => updatePlayer(index, { name: e.target.value })}
-                          placeholder={`Player ${index + 1}`}
-                        />
-                        {isSelfRow && (
-                          <details className="w-full">
-                            <summary className="mb-1 cursor-pointer text-xs font-bold text-amber-200">Edit avatar</summary>
-                            <AvatarEditor value={profileImage} onChange={(url, version) => updatePlayer(index, {
-                              avatarUrl: url ?? undefined,
-                              avatarVersion: version,
-                              avatarCleared: !url,
-                            })} />
-                          </details>
-                        )}
-                        {roomCode && !player.isAI && memberInfo?.isHost && (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-300 text-slate-950 text-[10px] font-black uppercase tracking-wide flex-shrink-0">
-                            ADMIN
-                          </span>
-                        )}
-                        {roomCode && !player.isAI && memberInfo && !memberInfo.isHost && (
-                          <span className="px-2 py-0.5 rounded-full bg-sky-400/25 border border-sky-300/60 text-sky-200 text-[10px] font-black uppercase tracking-wide flex-shrink-0">
-                            FRIEND
-                          </span>
-                        )}
-                        {roomCode && !player.isAI && memberInfo && (
-                          memberInfo.id === TAB_CLIENT_ID ? (
-                            <button
-                              type="button"
-                              onClick={handleToggleReady}
-                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide border transition-all flex-shrink-0 ${
-                                memberInfo.isReady
-                                  ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
-                                  : 'bg-amber-400/25 hover:bg-amber-400/45 text-amber-200 border-amber-300/60'
-                              }`}
-                            >
-                              {memberInfo.isReady ? '✓ READY' : 'READY UP'}
-                            </button>
-                          ) : (
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase flex-shrink-0 ${
-                                memberInfo.isReady
-                                  ? 'bg-emerald-400/25 text-emerald-200 border border-emerald-400/50'
-                                  : 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
-                              }`}
-                            >
-                              {memberInfo.isReady ? '✓ READY' : 'WAITING'}
-                            </span>
-                          )
-                        )}
-                      </div>
-                    );
-                  })()}
 
-                  {!roomCode && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => updatePlayer(index, { isAI: false })}
-                        className={`px-3 py-1.5 rounded-full text-xs font-['Fredoka',sans-serif] font-bold flex items-center gap-1 border-b-2 transition-all ${
-                          !player.isAI
-                            ? 'bg-emerald-500 border-emerald-700 text-white shadow'
-                            : 'bg-white/10 border-white/15 text-slate-300'
-                        }`}
-                      >
-                        <User className="w-3.5 h-3.5" />
-                        Human
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const isGeneric =
-                            !player.name.trim() || /^(player|ai bot|mr\. bot)/i.test(player.name.trim());
+                  {/* Player Name */}
+                  <input
+                    type="text"
+                    value={player.name}
+                    disabled={isLockedRemote}
+                    onChange={(e) => updatePlayer(index, { name: e.target.value })}
+                    placeholder={`Player ${index + 1}`}
+                    aria-label={`Name for seat ${index + 1}`}
+                    className="w-full text-center bg-transparent hover:bg-black/20 focus:bg-black/35 border border-transparent focus:border-white/25 rounded-xl px-2 py-1 font-['Fredoka',sans-serif] text-sm font-bold text-white focus:outline-none truncate"
+                  />
+
+                  {/* Role / Status / Difficulty Pill */}
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {!player.isAI && !roomCode && index === 0 && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-[10px] font-black uppercase tracking-wider">
+                        YOU • HOST
+                      </span>
+                    )}
+                    {!player.isAI && !roomCode && index > 0 && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[10px] font-black uppercase tracking-wider">
+                        HUMAN
+                      </span>
+                    )}
+                    {player.isAI && (!roomCode || isHost) && (
+                      <select
+                        value={player.aiDifficulty || AIDifficulty.MEDIUM}
+                        aria-label={`AI difficulty for ${player.name || `Bot ${index + 1}`}`}
+                        onChange={(e) =>
                           updatePlayer(index, {
-                            isAI: true,
-                            name:
-                              !player.isAI && isGeneric
-                                ? pickRandomAIName(players.map((p) => p.name))
-                                : player.name,
-                            aiDifficulty: player.aiDifficulty || AIDifficulty.MEDIUM,
-                          });
-                        }}
-                        className={`px-3 py-1.5 rounded-full text-xs font-['Fredoka',sans-serif] font-bold flex items-center gap-1 border-b-2 transition-all ${
-                          player.isAI
-                            ? 'bg-sky-500 border-sky-700 text-white shadow'
-                            : 'bg-white/10 border-white/15 text-slate-300'
-                        }`}
+                            aiDifficulty: e.target.value as AIDifficulty,
+                          })
+                        }
+                        className="bg-black/35 border border-white/15 text-slate-200 text-[11px] font-bold rounded-full px-2.5 py-0.5 focus:outline-none focus:border-emerald-400"
                       >
-                        <Bot className="w-3.5 h-3.5" />
-                        AI
-                      </button>
-                    </div>
-                  )}
-
-                  {roomCode && player.isAI && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-500/25 border border-sky-300/40 text-sky-200 text-[10px] font-black uppercase">
-                      <Bot className="w-3 h-3" />
-                      AI Bot
-                    </span>
-                  )}
-
-                  {player.isAI && (!roomCode || isHost) && (
-                    <select
-                      value={player.aiDifficulty || AIDifficulty.MEDIUM}
-                      onChange={(e) =>
-                        updatePlayer(index, {
-                          aiDifficulty: e.target.value as AIDifficulty,
-                        })
-                      }
-                      className="bg-slate-900 border border-white/25 text-white text-xs rounded-lg px-2 py-1.5"
-                    >
-                      <option value={AIDifficulty.EASY}>Easy</option>
-                      <option value={AIDifficulty.MEDIUM}>Medium</option>
-                      <option value={AIDifficulty.HARD}>Hard</option>
-                    </select>
-                  )}
-
-                  {players.length > 2 && (!roomCode || (isHost && player.isAI)) && (
-                    <button
-                      type="button"
-                      onClick={() => removePlayer(index)}
-                      aria-label="Remove player"
-                      className="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
+                        <option value={AIDifficulty.EASY}>AI • Easy</option>
+                        <option value={AIDifficulty.MEDIUM}>AI • Medium</option>
+                        <option value={AIDifficulty.HARD}>AI • Hard</option>
+                      </select>
+                    )}
+                    {roomCode && player.isAI && !isHost && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[10px] font-black uppercase">
+                        AI Bot
+                      </span>
+                    )}
+                    {roomCode && !player.isAI && memberInfo && (
+                      memberInfo.id === TAB_CLIENT_ID ? (
+                        <button
+                          type="button"
+                          onClick={handleToggleReady}
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wide border transition-all ${
+                            memberInfo.isReady
+                              ? 'bg-emerald-400 text-slate-950 border-emerald-200 shadow'
+                              : 'bg-amber-400/25 hover:bg-amber-400/45 text-amber-200 border-amber-300/60'
+                          }`}
+                        >
+                          {memberInfo.isReady ? '✓ READY' : 'READY UP'}
+                        </button>
+                      ) : (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                            memberInfo.isReady
+                              ? 'bg-emerald-400/25 text-emerald-200 border border-emerald-400/50'
+                              : 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
+                          }`}
+                        >
+                          {memberInfo.isReady ? '✓ READY' : 'WAITING'}
+                        </span>
+                      )
+                    )}
+                  </div>
                 </div>
                 );
               })}
+
+              {(!roomCode || isHost) &&
+                Array.from({ length: Math.max(0, 6 - players.length) }).map((_, emptyIdx) => (
+                  <button
+                    key={`empty-seat-${emptyIdx}`}
+                    type="button"
+                    onClick={addPlayer}
+                    className="min-h-[148px] rounded-2xl border-2 border-dashed border-white/15 hover:border-emerald-400/55 bg-white/[0.015] hover:bg-emerald-500/[0.06] flex flex-col items-center justify-center gap-1.5 text-slate-400 hover:text-emerald-200 transition-all"
+                  >
+                    <Plus className="w-5 h-5 text-emerald-400" />
+                    <span className="font-['Fredoka',sans-serif] text-xs font-bold">
+                      Add AI Bot
+                    </span>
+                  </button>
+                ))}
             </div>
           </section>
+
+          {/* Desktop Primary Start / Ready CTA */}
+          <div className="order-4 hidden lg:block pt-1">
+            {!roomCode || isHost ? (
+              <button
+                type="button"
+                disabled={startDisabled}
+                onClick={handleStart}
+                className={`w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-full bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-500 text-slate-950 font-['Lilita_One',sans-serif] text-base tracking-wide shadow-[0_12px_32px_rgba(16,185,129,0.35)] transition-all ${
+                  startDisabled
+                    ? 'opacity-45 cursor-not-allowed grayscale'
+                    : 'hover:brightness-105 active:translate-y-0.5'
+                }`}
+              >
+                <PlayIcon className="w-4 h-4 fill-current" />
+                {roomCode && roomMembers.length > 1
+                  ? `START MATCH ON ${selectedEditionMeta.label.toUpperCase()} BOARD (${roomMembers.filter((m) => m.isReady).length}/${roomMembers.length} READY)`
+                  : `START MATCH ON ${selectedEditionMeta.label.toUpperCase()} BOARD`}
+              </button>
+            ) : joinedRoom ? (
+              <button
+                type="button"
+                onClick={handleToggleReady}
+                className={`w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full font-['Lilita_One',sans-serif] text-base tracking-wide shadow-xl transition-all ${
+                  myReady
+                    ? 'bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950'
+                    : 'bg-gradient-to-r from-amber-300 to-orange-400 text-slate-950'
+                }`}
+              >
+                <Check className="w-4 h-4" />
+                {myReady ? 'READY! (WAITING FOR ADMIN)' : 'CLICK TO READY UP'}
+              </button>
+            ) : (
+              <div className="w-full text-center py-3 rounded-full bg-white/5 border border-white/15 text-amber-200 font-['Fredoka',sans-serif] text-xs font-bold">
+                Enter your name above to join the room
+              </div>
+            )}
+          </div>
+          </div>
+          )}
           </div>
         </div>
       </div>

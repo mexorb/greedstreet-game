@@ -395,11 +395,13 @@ export function Landing() {
       'indian'
   );
   const [quickDifficulty, setQuickDifficulty] = useState<AIDifficulty>(AIDifficulty.MEDIUM);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerMoreOpen, setPickerMoreOpen] = useState(
     () => WORLD_EDITIONS.find((e) => e.id === edition)?.category !== 'country'
   );
   const [catalogMoreOpen, setCatalogMoreOpen] = useState(false);
   const [showRulebook, setShowRulebook] = useState(false);
+  const [homeRoomCode, setHomeRoomCode] = useState('');
   const [playerNameInput, setPlayerNameInput] = useState<string>(() =>
     user?.username ||
     (typeof localStorage !== 'undefined' ? localStorage.getItem('greedstreet_player_name') || '' : '')
@@ -415,10 +417,6 @@ export function Landing() {
 
   const selectedEditionMeta =
     WORLD_EDITIONS.find((e) => e.id === edition) ?? WORLD_EDITIONS[0];
-  const spotlightSpaces = useMemo(() => {
-    const board = getBoardForEdition(edition);
-    return [board[39], board[37], board[24]].filter(Boolean);
-  }, [edition]);
   // Board lookups are expensive, so compute every edition's highlight line only once.
   const editionHighlights = useMemo(
     () =>
@@ -487,218 +485,282 @@ export function Landing() {
     navigate(`/game/${gameId}`);
   };
 
+  const showcaseDeeds = useMemo(() => {
+    const board = getBoardForEdition(edition);
+    const indices = [21, 23, 26, 31, 39];
+    const barMap: Record<string, string> = {
+      red: '#ef4444',
+      yellow: '#eab308',
+      green: '#22c55e',
+      darkBlue: '#2563eb',
+      orange: '#f97316',
+      pink: '#ec4899',
+      lightBlue: '#38bdf8',
+      brown: '#8b5cf6',
+    };
+    return indices
+      .map((i) => board[i])
+      .filter(Boolean)
+      .map((sp) => ({
+        name: sp.name,
+        price: sp.price,
+        color: (sp.group && barMap[sp.group]) || '#ef4444',
+      }));
+  }, [edition]);
+
+  const handleJoinFromHome = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = homeRoomCode.trim().toUpperCase();
+    if (/^GR-[A-Z0-9]{4,10}$/.test(cleaned)) {
+      navigate(`/play?room=${cleaned}`);
+    } else {
+      navigate('/play?mode=friends');
+    }
+  };
+
   return (
     <div className="relative overflow-hidden min-h-[calc(100vh-64px)]">
       <GreedStreetBackdrop />
       <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
 
-      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 lg:pt-10 lg:pb-16 space-y-12 sm:space-y-16">
-        {/* A. Hero Section */}
-        <section aria-labelledby="hero-heading" className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          <div className="lg:col-span-7 space-y-5">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-white/15 text-emerald-300 text-xs font-semibold tracking-wide">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
-              Free Online Multiplayer Property Trading Board Game
-            </div>
-
-            <div className="space-y-3">
-              <div className="inline-block bg-gradient-to-b from-red-600 to-red-800 border-4 border-amber-300 outline outline-2 outline-slate-950 px-5 py-2 rounded-2xl shadow-2xl transform -rotate-1">
-                <span className="font-['Lilita_One',sans-serif] text-3xl sm:text-5xl tracking-[0.08em] text-amber-200 drop-shadow-[0_3px_0_#451a03] block leading-none">
-                  GREEDSTREET
-                </span>
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-7 pb-12 lg:pt-10 lg:pb-16 space-y-12 sm:space-y-16">
+        {/* A. Ambient Studio Hero Section */}
+        <section aria-labelledby="hero-heading" className="space-y-7">
+          <div className="grid lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            <div className="lg:col-span-6 space-y-5">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 shadow-[0_0_24px_rgba(16,185,129,0.16)] text-emerald-200 text-[11px] font-extrabold tracking-wide uppercase">
+                Free Multiplayer Board Game • 12 World Editions
               </div>
 
               <h1
                 id="hero-heading"
-                className="font-['Lilita_One',sans-serif] text-3xl sm:text-5xl tracking-wide text-white leading-[1.08]"
+                className="font-['Lilita_One',sans-serif] text-4xl sm:text-5xl tracking-wide text-white leading-[1.04]"
               >
-                GREEDSTREET – Build Your Empire.{' '}
-                <span className="text-amber-300">Rule the Streets.</span>
+                <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
+                  GREEDSTREET
+                </span>{' '}
+                —<br />
+                Build Your Empire.<br />
+                Rule the Streets.
               </h1>
 
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed">
-                Enter the world of GREEDSTREET, where strategy, negotiation and smart decisions determine who becomes the wealthiest player. Challenge friends, trade properties and build your empire.
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] text-sm sm:text-base text-slate-300 max-w-xl leading-relaxed">
+                Enter the world of GREEDSTREET, where strategy, negotiation and smart decisions determine who becomes the wealthiest player. Challenge friends, trade properties, drop animated emotes and build your empire.
               </p>
+
+              {/* Primary Action Row */}
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleQuickMatch}
+                  className={`${HOME_ACTION_CLASS} border-transparent bg-gradient-to-b from-emerald-300 via-emerald-400 to-emerald-500 hover:brightness-105 text-slate-950 shadow-[0_12px_30px_rgba(16,185,129,0.35),0_4px_0_#065f46]`}
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  Quick Play (vs AI)
+                </button>
+                <Link
+                  to="/play?mode=friends"
+                  className={`${HOME_ACTION_CLASS} border-transparent bg-gradient-to-b from-sky-300 via-sky-400 to-blue-500 hover:brightness-105 text-slate-950 shadow-[0_12px_26px_rgba(14,165,233,0.28),0_4px_0_#075985]`}
+                >
+                  <Users className="w-4 h-4" />
+                  Play With Friends
+                </Link>
+                <Link
+                  to="/play"
+                  className={`${HOME_ACTION_CLASS} bg-white/[0.06] hover:bg-white/[0.12] text-white border-white/20 backdrop-blur-md`}
+                >
+                  Custom Setup
+                </Link>
+              </div>
+
+              {/* Inline Room Code Join Bar */}
+              <form
+                onSubmit={handleJoinFromHome}
+                className="flex items-center gap-2 max-w-md p-1.5 pl-4 rounded-full bg-white/[0.055] border border-white/15 backdrop-blur-md"
+              >
+                <input
+                  type="text"
+                  value={homeRoomCode}
+                  onChange={(e) => setHomeRoomCode(e.target.value)}
+                  placeholder="Enter friend's room code (e.g. GR-4F8K)"
+                  aria-label="Friend room code"
+                  className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-extrabold text-white transition-colors shrink-0"
+                >
+                  Join Room
+                </button>
+              </form>
             </div>
 
-            <section aria-labelledby="edition-picker-heading" className="space-y-2">
-              <h2 id="edition-picker-heading" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Select Board Edition
-              </h2>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-16 shrink-0">
-                  Countries
-                </span>
-                {EDITIONS_BY_CATEGORY.country.map((ed) => (
-                  <EditionChip
-                    key={ed.id}
-                    id={ed.id}
-                    label={ed.label}
-                    selected={edition === ed.id}
-                    onSelect={handleSelectEdition}
-                  />
-                ))}
-                <MoreEditionsToggle open={pickerMoreOpen} controls="more-editions" onToggle={() => setPickerMoreOpen((open) => !open)} />
-              </div>
-                <div id="more-editions" hidden={!pickerMoreOpen} className="space-y-1.5 gs-fade-in">
-                  {(
-                    [
-                      { key: 'city', label: 'Cities' },
-                      { key: 'classic', label: 'Classic' },
-                    ] as const
-                  ).map((group) => (
-                    <div key={group.key} className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-16 shrink-0">
-                        {group.label}
-                      </span>
-                      {EDITIONS_BY_CATEGORY[group.key].map((ed) => (
-                        <EditionChip
-                          key={ed.id}
-                          id={ed.id}
-                          label={ed.label}
-                          selected={edition === ed.id}
-                          onSelect={handleSelectEdition}
-                        />
-                      ))}
-                    </div>
-                  ))}
-                </div>
-            </section>
+            {/* Right: Ambient Apple-Showcase Miniature Painted 2.5D Board */}
+            <div className="lg:col-span-6">
+              <div className="gs-surface bg-white/[0.045] backdrop-blur-2xl border border-white/15 rounded-[30px] p-5 shadow-[0_34px_80px_rgba(0,0,0,0.6),0_0_60px_rgba(16,185,129,0.16)] space-y-3.5">
+                <div className="rounded-2xl p-3.5 bg-[radial-gradient(circle_at_center,#ecfdf5_0%,#c8f3dc_65%,#a7e8c6_100%)] border-[3.5px] border-slate-950 shadow-lg text-slate-950 space-y-3">
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {showcaseDeeds.map((deed) => (
+                      <div
+                        key={deed.name}
+                        className="bg-white border border-slate-950 rounded-lg overflow-hidden text-center pb-1.5 shadow-[0_2px_0_rgba(15,23,42,0.18)]"
+                      >
+                        <div className="h-2 border-b border-slate-950 mb-1" style={{ backgroundColor: deed.color }} />
+                        <p className="text-[8px] sm:text-[9px] font-extrabold tracking-tight truncate px-0.5">{deed.name}</p>
+                        <p className="text-[8px] sm:text-[9px] font-extrabold text-emerald-700">{formatMoney(deed.price)}</p>
+                      </div>
+                    ))}
+                  </div>
 
-            {/* Primary Calls to Action */}
-            <div className="flex flex-wrap items-stretch gap-3 pt-1">
-              <Link
-                to="/play"
-                className={`${HOME_ACTION_CLASS} border-transparent bg-gradient-to-b from-emerald-300 via-emerald-400 to-emerald-500 hover:brightness-105 text-slate-950 shadow-[0_10px_28px_rgba(16,185,129,0.35),0_4px_0_#065f46]`}
-              >
-                <Play className="w-4 h-4 fill-current" />
-                PLAY NOW
-              </Link>
-              <Link
-                to="/play?mode=friends"
-                className={`${HOME_ACTION_CLASS} border-transparent bg-gradient-to-b from-sky-300 via-sky-400 to-blue-500 hover:brightness-105 text-slate-950 shadow-[0_10px_24px_rgba(14,165,233,0.28),0_4px_0_#075985]`}
-              >
-                <Users className="w-4 h-4" />
-                Play With Friends
-              </Link>
-              <button
-                type="button"
-                onClick={() => setShowRulebook(true)}
-                className={`${HOME_ACTION_CLASS} bg-white/10 hover:bg-white/15 text-slate-100 border-white/20 backdrop-blur-md`}
-              >
-                <BookOpen className="w-4 h-4 text-amber-300" />
-                HOW TO PLAY
-              </button>
+                  <div className="flex items-center justify-between gap-2 px-3 py-4 rounded-xl bg-white/45 border border-dashed border-slate-900/20">
+                    <div className="w-16 h-11 rounded-lg bg-gradient-to-br from-blue-500 to-blue-700 border-2 border-slate-950 shadow-[2px_3px_0_#0f172a] -rotate-6 flex items-center justify-center text-[9px] font-black text-white shrink-0">
+                      CHEST
+                    </div>
+                    <div className="text-center space-y-1.5">
+                      <div className="flex items-end justify-center gap-1 -mb-2.5">
+                        <span className="w-2 h-3.5 bg-pink-500 border border-slate-950 rounded-t-sm" />
+                        <span className="w-2 h-5 bg-sky-400 border border-slate-950 rounded-t-sm" />
+                        <span className="w-2 h-4 bg-amber-400 border border-slate-950 rounded-t-sm" />
+                        <span className="w-2 h-4.5 bg-violet-500 border border-slate-950 rounded-t-sm" />
+                      </div>
+                      <div className="px-4 py-1.5 rounded-xl bg-gradient-to-b from-rose-500 to-red-700 border-2 border-slate-950 shadow-[0_3px_0_#0f172a] font-['Lilita_One',sans-serif] text-base sm:text-lg tracking-wider text-amber-200">
+                        {selectedEditionMeta.centerTitle}
+                      </div>
+                      <div className="flex items-center justify-center gap-2">
+                        <span className="w-5 h-5 rounded bg-white border border-slate-950 shadow-[0_2px_0_#0f172a] text-[10px] font-black flex items-center justify-center">5</span>
+                        <span className="w-5 h-5 rounded bg-white border border-slate-950 shadow-[0_2px_0_#0f172a] text-[10px] font-black flex items-center justify-center">4</span>
+                      </div>
+                    </div>
+                    <div className="w-16 h-11 rounded-lg bg-gradient-to-br from-orange-500 to-orange-700 border-2 border-slate-950 shadow-[2px_3px_0_#0f172a] rotate-6 flex items-center justify-center text-[9px] font-black text-white shrink-0">
+                      CHANCE
+                    </div>
+                  </div>
+                </div>
+
+                {/* Showcase Footer: Inline Player Name + Edition Selector Toggle */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <label className="flex items-center gap-1.5 text-slate-300">
+                    <span>Playing as:</span>
+                    <input
+                      id="landing-display-name"
+                      aria-label="Guest Display Name"
+                      type="text"
+                      value={playerNameInput}
+                      onChange={(e) => setPlayerNameInput(e.target.value)}
+                      placeholder="Funny random name"
+                      className="w-36 sm:w-44 px-2.5 py-1 rounded-full bg-black/30 border border-white/15 text-white text-xs font-bold focus:outline-none focus:border-emerald-400"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    aria-expanded={pickerOpen}
+                    onClick={() => setPickerOpen((o) => !o)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/15 hover:bg-sky-500/25 border border-sky-300/40 text-xs font-bold text-sky-100 transition-colors"
+                  >
+                    <EditionFlag id={selectedEditionMeta.id} className="w-4 h-3" />
+                    <span>{selectedEditionMeta.label}{selectedEditionMeta.id === 'indian' ? ' (Default)' : ''} • 12 Editions ▾</span>
+                  </button>
+                </div>
+
+                {pickerOpen && (
+                  <div className="pt-2 border-t border-white/10 space-y-2.5">
+                    <section aria-labelledby="edition-picker-heading" className="space-y-2">
+                      <h2 id="edition-picker-heading" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Select Board Edition
+                      </h2>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {EDITIONS_BY_CATEGORY.country.map((ed) => (
+                          <EditionChip
+                            key={ed.id}
+                            id={ed.id}
+                            label={ed.label}
+                            selected={edition === ed.id}
+                            onSelect={handleSelectEdition}
+                          />
+                        ))}
+                        <MoreEditionsToggle open={pickerMoreOpen} controls="more-editions" onToggle={() => setPickerMoreOpen((open) => !open)} />
+                      </div>
+                      <div id="more-editions" hidden={!pickerMoreOpen} className="space-y-1.5 gs-fade-in">
+                        {(
+                          [
+                            { key: 'city', label: 'Cities' },
+                            { key: 'classic', label: 'Classic' },
+                          ] as const
+                        ).map((group) => (
+                          <div key={group.key} className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-12 shrink-0">
+                              {group.label}
+                            </span>
+                            {EDITIONS_BY_CATEGORY[group.key].map((ed) => (
+                              <EditionChip
+                                key={ed.id}
+                                id={ed.id}
+                                label={ed.label}
+                                selected={edition === ed.id}
+                                onSelect={handleSelectEdition}
+                              />
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1.5">
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" />
+                        AI Difficulty
+                      </span>
+                      <div className="flex gap-1 p-0.5 rounded-full bg-black/30 border border-white/10">
+                        {[AIDifficulty.EASY, AIDifficulty.MEDIUM, AIDifficulty.HARD].map((lvl) => (
+                          <button
+                            key={lvl}
+                            type="button"
+                            onClick={() => setQuickDifficulty(lvl)}
+                            className={`px-3 py-1 rounded-full text-[11px] font-semibold capitalize transition-colors ${
+                              quickDifficulty === lvl
+                                ? 'bg-amber-400 text-slate-950 shadow-sm'
+                                : 'text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {lvl}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Right: Clean Material 3 Ambient Frosted Showcase + Live Preview Artwork */}
-          <div className="lg:col-span-5">
-            <div className="gs-surface bg-white/[0.045] backdrop-blur-2xl border border-white/15 rounded-[28px] p-5 sm:p-6 shadow-[0_28px_72px_rgba(0,0,0,0.55)] space-y-4">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center">
-                  <Globe2 className="w-4 h-4 text-sky-300" />
-                </div>
-                <div>
-                  <p className="text-sm font-bold text-white leading-tight flex items-center gap-1.5">
-                    <EditionFlag id={selectedEditionMeta.id} className="w-4 h-3" />
-                    <span>{selectedEditionMeta.centerTitle}</span>
-                  </p>
-                  <p className="text-[11px] text-slate-400">Selected Board Edition · 3 AI Rivals</p>
-                </div>
-              </div>
-
-              <div className="rounded-2xl overflow-hidden border border-white/15 bg-black/30 aspect-[16/9]">
-                <img
-                  src={`${assetBase}screenshots/classic-board.jpg`}
-                  alt="GREEDSTREET 2.5D browser board preview with dice, owned property cards, and player standings"
-                  width={1280}
-                  height={800}
-                  decoding="async"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-
-              {/* Top Landmarks */}
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Featured Properties ({selectedEditionMeta.label})
-                </p>
-                <div className="grid grid-cols-3 gap-2">
-                  {spotlightSpaces.map((sp) => (
-                    <div
-                      key={sp.name}
-                      className="rounded-2xl bg-black/25 border border-white/10 p-2 text-center"
-                    >
-                      <p className="text-[11px] font-semibold text-amber-200 truncate">
-                        {sp.name}
-                      </p>
-                      <p className="text-sm font-bold text-white mt-0.5">
-                        {formatMoney(sp.price)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Name & Bot Difficulty */}
-              <div className="space-y-2.5">
-                <div>
-                  <label
-                    htmlFor="landing-display-name"
-                    className="block text-[11px] font-semibold text-slate-300 mb-1"
-                  >
-                    Guest Display Name
-                  </label>
-                  <input
-                    id="landing-display-name"
-                    type="text"
-                    value={playerNameInput}
-                    onChange={(e) => setPlayerNameInput(e.target.value)}
-                    placeholder="Your Name (blank = funny random name)"
-                    className="w-full px-4 py-2 rounded-full bg-black/30 border border-white/15 text-white text-xs focus:outline-none focus:border-emerald-400"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-slate-300 flex items-center gap-1.5">
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" />
-                      AI Difficulty
-                    </span>
-                    <span className="font-semibold text-amber-300 uppercase">
-                      {quickDifficulty}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5 p-1 rounded-full bg-black/30 border border-white/10">
-                    {[AIDifficulty.EASY, AIDifficulty.MEDIUM, AIDifficulty.HARD].map((lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => setQuickDifficulty(lvl)}
-                        className={`py-1.5 rounded-full text-xs font-semibold capitalize transition-colors ${quickDifficulty === lvl
-                          ? 'bg-amber-400 text-slate-950 shadow-sm'
-                          : 'text-slate-300 hover:text-white'
-                          }`}
-                      >
-                        {lvl}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex justify-center">
-                  <button
-                    type="button"
-                    onClick={handleQuickMatch}
-                    className={`${HOME_ACTION_CLASS} border-transparent bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg`}
-                  >
-                    Quick Match vs AI
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+          {/* Below-Hero SEO Section Jump Strip (All full sections stay indexed below) */}
+          <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { label: 'About GREEDSTREET ↓', href: '#about' },
+                { label: 'Features ↓', href: '#features' },
+                { label: 'How to Play ↓', href: '#how-to-play' },
+                { label: 'World Editions ↓', href: '#editions' },
+                { label: 'Screenshots ↓', href: '#screenshots' },
+                { label: 'FAQ ↓', href: '#faq' },
+              ].map((item) => (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className="px-3.5 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-slate-200 transition-colors"
+                >
+                  {item.label}
+                </a>
+              ))}
             </div>
+            <button
+              type="button"
+              onClick={() => setShowRulebook(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/35 text-xs font-bold text-amber-200 transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              HOW TO PLAY
+            </button>
           </div>
         </section>
 

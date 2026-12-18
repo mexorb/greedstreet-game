@@ -29,37 +29,39 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: /GREEDSTREET – Build Your Empire\. Rule the Streets\./i,
+        name: /GREEDSTREET\s*[—–-]\s*Build Your Empire\.\s*Rule the Streets\./i,
       })
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Enter the world of GREEDSTREET, where strategy, negotiation and smart decisions/i)
     ).toBeInTheDocument();
 
-    // Primary navigation links
+    // Clean 3-tab frosted header navigation
     const primaryNav = screen.getByRole('navigation', { name: /Primary navigation/i });
     expect(primaryNav).toHaveTextContent(/Home/i);
-    expect(primaryNav).toHaveTextContent(/About/i);
-    expect(primaryNav).toHaveTextContent(/Features/i);
-    expect(primaryNav).toHaveTextContent(/How to Play/i);
-    expect(primaryNav).toHaveTextContent(/Editions/i);
-    expect(primaryNav).toHaveTextContent(/FAQ/i);
-    expect(screen.getAllByRole('link', { name: /PLAY NOW/i }).length).toBeGreaterThanOrEqual(2);
+    expect(primaryNav).toHaveTextContent(/Match Setup/i);
+    expect(primaryNav).toHaveTextContent(/Settings/i);
+    expect(primaryNav).not.toHaveTextContent(/About/i);
+    expect(primaryNav).not.toHaveTextContent(/FAQ/i);
+
+    // Studio v2 Hero CTAs
+    expect(screen.getByRole('button', { name: /Quick Play \(vs AI\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Play With Friends/i })).toHaveAttribute('href', '/play?mode=friends');
+    expect(screen.getByRole('link', { name: /Custom Setup/i })).toHaveAttribute('href', '/play');
+
+    // Showcase 2.5D board preview & toggleable 12 Editions drawer
+    expect(screen.getByText('VYAPAR INDIA')).toBeInTheDocument();
+    const editionDrawerToggle = screen.getByRole('button', { name: /12 Editions/i });
+    expect(editionDrawerToggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(editionDrawerToggle);
+    expect(editionDrawerToggle).toHaveAttribute('aria-expanded', 'true');
 
     const picker = within(screen.getByRole('region', { name: 'Select Board Edition' }));
     const indiaBtn = picker.getByRole('button', { name: /India/ });
     expect(indiaBtn).toHaveAttribute('aria-pressed', 'true');
     expect(indiaBtn.querySelector('svg')).not.toBeNull();
-    // Quick Match vs AI sits in the quick-start card (after AI Difficulty), not duplicated in the hero.
-    const quickMatchButtons = screen.getAllByRole('button', { name: /^Quick Match vs AI$/i });
-    expect(quickMatchButtons).toHaveLength(2); // quick-start card + final CTA
-    expect(screen.queryByRole('button', { name: /Start Solo Match/i })).not.toBeInTheDocument();
-    const difficulty = screen.getByText('AI Difficulty');
-    expect(
-      difficulty.compareDocumentPosition(quickMatchButtons[0]) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
 
-    // City & Classic stay hidden until the inline "More Editions →" toggle is opened.
+    // City & Classic stay hidden until "More Editions" toggle is opened
     const more = picker.getByRole('button', { name: 'More Editions' });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     expect(picker.queryByRole('button', { name: /London/ })).not.toBeInTheDocument();
@@ -77,8 +79,7 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     expect(catalog.getByRole('heading', { name: 'Country Editions' })).toBeVisible();
     expect(catalog.getByRole('button', { name: 'Selected Edition ✓' })).toBeVisible();
 
-    // Gameplay Screenshots with descriptive alt attributes
-    expect(screen.getAllByAltText(/GREEDSTREET 2\.5D browser board preview/i)).toHaveLength(1);
+    // Gameplay Screenshots with descriptive alt attributes (4 in gallery; hero uses CSS 2.5D preview)
     expect(screen.getByAltText(/GREEDSTREET Classic edition 2\.5D board gameplay/i)).toBeInTheDocument();
     expect(screen.getByAltText(/GREEDSTREET Vyapar India board edition/i)).toBeInTheDocument();
     expect(screen.getByAltText(/GREEDSTREET match setup screen/i)).toBeInTheDocument();
@@ -93,29 +94,19 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     ).toBeInTheDocument();
 
     // Opening How to Play / Rule Book modal works cleanly
-    fireEvent.click(screen.getByRole('button', { name: /^HOW TO PLAY$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /How to Play/i }));
     expect(screen.getByText(/Official GreedStreet Classic Rules/i)).toBeInTheDocument();
 
-    // Moving colored pill highlight across Home, About, Features, How to Play, Editions, FAQ
-    Element.prototype.scrollIntoView = vi.fn();
-    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    // Active nav pill highlights Home route
     const homeLink = within(primaryNav).getByRole('link', { name: /^Home$/i });
+    const matchSetupLink = within(primaryNav).getByRole('link', { name: /^Match Setup$/i });
     expect(homeLink.className).toContain('gs-nav-pill-active');
-
-    for (const label of ['About', 'Features', 'How to Play', 'Editions', 'FAQ']) {
-      const link = within(primaryNav).getByRole('link', { name: label });
-      fireEvent.click(link);
-      expect(link.className).toContain('gs-nav-pill-active');
-      expect(homeLink.className).not.toContain('gs-nav-pill-active');
-    }
-
-    fireEvent.click(homeLink);
-    expect(homeLink.className).toContain('gs-nav-pill-active');
+    expect(matchSetupLink.className).not.toContain('gs-nav-pill-active');
   });
 
   it('prerenders full static crawlable HTML with GitHub Pages base path', () => {
     const html = renderLandingHtml('/greedstreet-game/');
-    expect(html).toContain('GREEDSTREET – Build Your Empire.');
+    expect(html).toMatch(/GREEDSTREET[\s\S]*Build Your Empire/i);
     expect(html).toContain('href="/greedstreet-game/play"');
     expect(html).toContain('screenshots/classic-board.jpg');
     expect(html).toContain('Frequently Asked Questions');

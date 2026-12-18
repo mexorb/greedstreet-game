@@ -50,9 +50,10 @@ describe('Play Lobby Crash & Join Regression', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText(/GREEDSTREET MATCH SETUP/i)).toBeInTheDocument();
+    expect(screen.getByText(/MATCH SETUP/i)).toBeInTheDocument();
 
-    // Open Create Room (Join Room bar hides while Create Room form is open)
+    // Switch to Play With Friends mode and open Create Room (Join Room bar hides while Create Room form is open)
+    fireEvent.click(screen.getByRole('button', { name: /Play With Friends/i }));
     fireEvent.click(screen.getByRole('button', { name: /Create Room/i }));
     expect(screen.queryByPlaceholderText(/Room code \(e\.g\./i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Launch Public Room/i }));
@@ -92,7 +93,8 @@ describe('Play Lobby Crash & Join Regression', () => {
       </MemoryRouter>
     );
 
-    // Create a room as Host
+    // Switch to Play With Friends and create a room as Host
+    fireEvent.click(screen.getByRole('button', { name: /Play With Friends/i }));
     fireEvent.click(screen.getByRole('button', { name: /Create Room/i }));
     fireEvent.click(screen.getByRole('button', { name: /Launch Public Room/i }));
 
@@ -102,13 +104,13 @@ describe('Play Lobby Crash & Join Regression', () => {
 
     // Verify Admin badge and unready toggle appear in Players section (no sudden auto-start)
     await screen.findByText('Room Connected');
-    for (const button of screen.getAllByRole('button', { name: /^START MATCH$/i })) expect(button).toBeDisabled();
+    for (const button of screen.getAllByRole('button', { name: /START MATCH/i })) expect(button).toBeDisabled();
     expect(screen.getByText('ADMIN')).toBeInTheDocument();
     const hostReadyBtn = screen.getByRole('button', { name: /READY UP/i });
     fireEvent.click(hostReadyBtn);
     expect(screen.getByRole('button', { name: /✓ READY/i })).toBeInTheDocument();
     // Host has Add AI Bot button
-    expect(screen.getByRole('button', { name: /Add AI Bot/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Add AI Bot/i }).length).toBeGreaterThan(0);
   });
 
   it('keeps private code entry on one form with only the password and Join controls', async () => {
@@ -123,6 +125,7 @@ describe('Play Lobby Crash & Join Regression', () => {
       </MemoryRouter>
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Play With Friends/i }));
     const code = screen.getByRole('textbox', { name: 'Room code' });
     fireEvent.change(code, { target: { value: 'GR-GUEST1' } });
     fireEvent.submit(code.closest('form')!);
@@ -147,6 +150,7 @@ describe('Play Lobby Crash & Join Regression', () => {
       </MemoryRouter>
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Play With Friends/i }));
     fireEvent.click(screen.getByRole('button', { name: /Create Room/i }));
     fireEvent.change(screen.getByPlaceholderText(/Room Name/i), {
       target: { value: 'DeleteMeTable' },
@@ -171,6 +175,7 @@ describe('Play Lobby Crash & Join Regression', () => {
       </MemoryRouter>
     );
 
+    fireEvent.click(screen.getByRole('button', { name: /Online Quick Match/i }));
     fireEvent.click(screen.getByRole('button', { name: /Play Online \(Quick Match\)/i }));
 
     await waitFor(() => {
