@@ -921,11 +921,6 @@
   outline-offset: 2px;
 }
 
-/* Consistent 200ms interaction transitions across Home and navigation controls. */
-.gs-app-shell :is(a, button, summary) {
-  transition-duration: 200ms;
-}
-
 .gs-skip-link {
   position: fixed;
   top: 0.5rem;
