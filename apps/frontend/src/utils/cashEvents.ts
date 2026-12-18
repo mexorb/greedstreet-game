@@ -46,11 +46,11 @@ export function buildContextualCashEvents(params: {
 
     switch (tx.reason) {
       case 'property_purchase':
-        text = `${payer?.name ?? 'Player'} purchased ${propName ?? 'property'} (-${amt})`;
+        text = `${payer?.name ?? 'Player'} purchased ${propName ?? 'property'} for ${amt}`;
         tone = 'loss';
         break;
       case 'auction_win':
-        text = `${payer?.name ?? 'Player'} won auction for ${propName ?? 'property'} (-${amt})`;
+        text = `${payer?.name ?? 'Player'} won auction for ${propName ?? 'property'} for ${amt}`;
         tone = 'loss';
         break;
       case 'rent':
@@ -66,47 +66,47 @@ export function buildContextualCashEvents(params: {
         }
         break;
       case 'build_house':
-        text = `${payer?.name ?? 'Player'} built house on ${propName ?? 'property'} (-${amt})`;
+        text = `${payer?.name ?? 'Player'} built a house on ${propName ?? 'property'} for ${amt}`;
         tone = 'loss';
         break;
       case 'build_hotel':
-        text = `${payer?.name ?? 'Player'} built hotel on ${propName ?? 'property'} (-${amt})`;
+        text = `${payer?.name ?? 'Player'} built a hotel on ${propName ?? 'property'} for ${amt}`;
         tone = 'loss';
         break;
       case 'sell_building':
-        text = `${receiver?.name ?? 'Player'} sold building on ${propName ?? 'property'} (+${amt})`;
+        text = `${receiver?.name ?? 'Player'} sold a building on ${propName ?? 'property'} for ${amt}`;
         tone = 'gain';
         break;
       case 'mortgage':
-        text = `${receiver?.name ?? 'Player'} mortgaged ${propName ?? 'property'} (+${amt})`;
+        text = `${receiver?.name ?? 'Player'} mortgaged ${propName ?? 'property'} for ${amt}`;
         tone = 'gain';
         break;
       case 'unmortgage':
-        text = `${payer?.name ?? 'Player'} unmortgaged ${propName ?? 'property'} (-${amt})`;
+        text = `${payer?.name ?? 'Player'} unmortgaged ${propName ?? 'property'} for ${amt}`;
         tone = 'loss';
         break;
       case 'mortgage_transfer_fee':
-        text = `${payer?.name ?? 'Player'} paid mortgage fee${propName ? ` on ${propName}` : ''} (-${amt})`;
+        text = `${payer?.name ?? 'Player'} paid ${amt} mortgage fee${propName ? ` on ${propName}` : ''}`;
         tone = 'loss';
         break;
       case 'income_tax':
-        text = `${payer?.name ?? 'Player'} paid Income Tax (-${amt})`;
+        text = `${payer?.name ?? 'Player'} paid ${amt} Income Tax`;
         tone = 'loss';
         break;
       case 'luxury_tax':
-        text = `${payer?.name ?? 'Player'} paid Luxury Tax (-${amt})`;
+        text = `${payer?.name ?? 'Player'} paid ${amt} Luxury Tax`;
         tone = 'loss';
         break;
       case 'jail_bail':
-        text = `${payer?.name ?? 'Player'} paid Jail bail (-${amt})`;
+        text = `${payer?.name ?? 'Player'} paid ${amt} Jail bail`;
         tone = 'loss';
         break;
       case 'go_salary':
-        text = `${receiver?.name ?? 'Player'} passed GO (+${amt})`;
+        text = `${receiver?.name ?? 'Player'} passed GO and collected ${amt}`;
         tone = 'gain';
         break;
       case 'free_parking_jackpot':
-        text = `${receiver?.name ?? 'Player'} won Free Parking (+${amt})`;
+        text = `${receiver?.name ?? 'Player'} won ${amt} Free Parking jackpot`;
         tone = 'gain';
         break;
       case 'card_reward':
@@ -128,7 +128,7 @@ export function buildContextualCashEvents(params: {
         }
         break;
       case 'card_repairs':
-        text = `${payer?.name ?? 'Player'} paid repairs (-${amt})`;
+        text = `${payer?.name ?? 'Player'} paid ${amt} for property repairs`;
         tone = 'loss';
         break;
       case 'trade':
@@ -169,11 +169,13 @@ export function buildContextualCashEvents(params: {
     const viewerLost = moneyDiffs.some((c) => c.player.id === localOwnerId && c.diff < 0);
     for (const { player, diff } of moneyDiffs) {
       if (viewerLost && player.isAI && diff > 0) continue;
-      const sign = diff > 0 ? '+' : '-';
       const tone: 'gain' | 'loss' = diff > 0 ? 'gain' : 'loss';
       events.push({
         id: `${player.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        text: `${player.name} ${sign}${formatMoney(Math.abs(diff))}`,
+        text:
+          diff > 0
+            ? `${player.name} received ${formatMoney(diff)}`
+            : `${player.name} paid ${formatMoney(Math.abs(diff))}`,
         tone,
       });
       if (diff > 0 && player.id === localOwnerId) {

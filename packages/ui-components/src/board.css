@@ -604,7 +604,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: clamp(1px, 0.4cqi, 4px) clamp(1px, 0.3cqi, 3px);
+  padding: clamp(3px, 0.55cqi, 6px) clamp(4px, 0.55cqi, 6px);
   min-width: 0;
   min-height: 0;
 }
@@ -613,11 +613,12 @@
   flex-shrink: 0;
   max-width: 100%;
   font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-  font-size: clamp(5.2px, 0.94cqi, 9.5px);
+  font-size: clamp(5.8px, 1.06cqi, 11.2px);
   font-weight: 800;
-  line-height: 1.04;
+  line-height: 1.05;
   letter-spacing: -0.015em;
   color: #0f172a;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.92);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -636,9 +637,10 @@
 .tile-price {
   flex-shrink: 0;
   font-family: 'Fredoka', sans-serif;
-  font-size: clamp(8.5px, 1.32cqi, 13.5px);
+  font-size: clamp(7.2px, 1.32cqi, 14px);
   font-weight: 800;
   color: #0f172a;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.92);
   letter-spacing: 0.01em;
 }
 
@@ -1461,10 +1463,12 @@
 .theme-midnight-glass .jail-side-label,
 .theme-midnight-glass .jail-visiting {
   color: #f8fafc;
+  text-shadow: none;
 }
 
 .theme-midnight-glass .tile-price {
   color: #7dd3fc;
+  text-shadow: none;
 }
 
 .theme-midnight-glass .tile-landmark {
@@ -1670,10 +1674,12 @@
 .theme-obsidian-gold .jail-side-label,
 .theme-obsidian-gold .jail-visiting {
   color: #fefce8;
+  text-shadow: none;
 }
 
 .theme-obsidian-gold .tile-price {
   color: #fde047;
+  text-shadow: none;
 }
 
 .theme-obsidian-gold .tile-corner-place-art {
@@ -1716,16 +1722,16 @@
   }
 
   .tile-name {
-    font-size: clamp(0.28rem, 1.15vw, 0.42rem);
+    font-size: clamp(4.8px, 1.05cqi, 8.5px);
   }
 
   .tile-name.is-long-name {
-    font-size: clamp(0.24rem, 0.94vw, 0.35rem);
+    font-size: clamp(4.2px, 0.88cqi, 7.2px);
     letter-spacing: -0.025em;
   }
 
   .tile-price {
-    font-size: clamp(0.48rem, 1.9vw, 0.64rem);
+    font-size: clamp(6px, 1.28cqi, 10px);
     font-weight: 800;
   }
 
@@ -1802,7 +1808,7 @@
   }
 
   .tile-price {
-    font-size: clamp(10.5px, 1.42cqi, 14.5px);
+    font-size: clamp(9.5px, 1.44cqi, 14.5px);
     font-weight: 800;
   }
 

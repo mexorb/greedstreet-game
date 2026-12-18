@@ -102,7 +102,7 @@ describe('buildContextualCashEvents', () => {
       localOwnerId: 'p1',
     });
     expect(purchase.events[0]).toMatchObject({
-      text: 'Aarav purchased SRINAGAR (-$60)',
+      text: 'Aarav purchased SRINAGAR for $60',
       tone: 'loss',
     });
 
@@ -139,7 +139,19 @@ describe('buildContextualCashEvents', () => {
       localOwnerId: 'p1',
     });
     expect(goSalary.events[0]).toMatchObject({
-      text: 'Aarav passed GO (+$200)',
+      text: 'Aarav passed GO and collected $200',
+      tone: 'gain',
+    });
+
+    const fallbackDiff = buildContextualCashEvents({
+      newTransactions: [],
+      players,
+      board,
+      moneyDiffs: [{ player: players[0], diff: 150 }],
+      localOwnerId: 'p1',
+    });
+    expect(fallbackDiff.events[0]).toMatchObject({
+      text: 'Aarav received $150',
       tone: 'gain',
     });
   });
