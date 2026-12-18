@@ -906,6 +906,36 @@
   .gs-fade-in {
     animation: none;
   }
+
+  .gs-app-shell *,
+  .gs-app-shell *::before,
+  .gs-app-shell *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Keyboard focus indicator for navigation and Home controls (mouse clicks stay unaffected). */
+.gs-app-shell :is(a, button, summary, input, select, textarea, [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: 3px solid #fcd34d;
+  outline-offset: 2px;
+}
+
+.gs-skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  padding: 0.6rem 1rem;
+  border-radius: 9999px;
+  background: #fcd34d;
+  color: #020617;
+  font-weight: 700;
+  transform: translateY(-200%);
+}
+
+.gs-skip-link:focus {
+  transform: translateY(0);
 }
 
 :root[data-app-theme='amoled'] body {

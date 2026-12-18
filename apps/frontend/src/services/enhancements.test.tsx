@@ -139,7 +139,7 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
     expect(goa?.classList.contains('is-long-name')).toBe(false);
   });
 
-  it('removes duplicate PLAY NOW button on /play header while preserving it on / Home', () => {
+  it('removes the duplicate Set Up a Match header action on /play while preserving it on / Home', () => {
     const { unmount } = render(
       <MemoryRouter initialEntries={['/play']}>
         <Layout>
@@ -147,7 +147,7 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
         </Layout>
       </MemoryRouter>
     );
-    expect(screen.queryAllByRole('link', { name: /PLAY NOW/i })).toHaveLength(0);
+    expect(screen.queryAllByRole('link', { name: /Set Up a Match|PLAY NOW/i })).toHaveLength(0);
     unmount();
 
     render(
@@ -157,7 +157,8 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
         </Layout>
       </MemoryRouter>
     );
-    expect(screen.queryAllByRole('link', { name: /PLAY NOW/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryAllByRole('link', { name: /Set Up a Match/i })).toHaveLength(1);
+    expect(screen.queryAllByRole('link', { name: /PLAY NOW|New Game/i })).toHaveLength(0);
   });
 
   it('collapses Step 2 • Board Theme / Edition by default and toggles via accessible accordion', () => {

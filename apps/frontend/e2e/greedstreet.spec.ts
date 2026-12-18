@@ -124,7 +124,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     await expect(page).toHaveTitle(/GREEDSTREET/i);
-    await expect(page.getByRole('heading', { name: /GREEDSTREET/i }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /Build Your Empire/i })).toBeVisible();
     const picker = page.getByRole('region', { name: 'Select Board Edition' });
     const moreEditions = picker.getByText('More Editions', { exact: true });
     const expectControlledPanels = async (toggle: typeof moreEditions, count: number, expanded: boolean) => {
@@ -162,11 +162,11 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await expect(catalog.getByRole('heading', { name: 'City Editions' })).toBeVisible();
     await expect(catalog.getByRole('heading', { name: 'Classic Edition' })).toBeVisible();
 
-    const playNowLink = page.getByRole('link', { name: /PLAY NOW/i }).first();
-    await expect(playNowLink).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Quick Match vs AI$/i }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /^Set Up a Match$/i }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /PLAY NOW|New Game/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Play vs AI$/i }).first()).toBeVisible();
 
-    const howToPlayBtn = page.getByRole('button', { name: /HOW TO PLAY/i }).first();
+    const howToPlayBtn = page.getByRole('button', { name: /How to Play/i }).first();
     await howToPlayBtn.click();
     await expect(
       page.getByRole('heading', { name: /Rulebook|How to Play/i }).first()
@@ -180,35 +180,74 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     expect(manifestRes.ok()).toBe(true);
   });
 
-  test('centers Instant Play without changing its button dimensions', async ({ page }) => {
+  test('centers the AI start button without changing its button dimensions', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    const hero = page.getByRole('region', { name: /GREEDSTREET/i }).filter({
-      has: page.getByRole('button', { name: /^How to Play$/i }),
-    });
-    const actions = [
-      hero.getByRole('link', { name: /^Play Now$/i }),
-      hero.getByRole('button', { name: /^How to Play$/i }),
-      hero.getByRole('button', { name: /^Quick Match vs AI$/i }),
-    ];
+    const quickStart = page.getByRole('region', { name: /VYAPAR INDIA/i });
+    const hero = page.getByRole('region', { name: /^Build Your Empire/i });
+    const start = quickStart.getByRole('button', { name: /^Start AI Game$/i });
+    const setup = hero.getByRole('link', { name: /^Set Up a Match$/i });
+    const playAi = hero.getByRole('button', { name: /^Play vs AI$/i });
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const action of actions) await expect(action).toBeVisible();
-      const [play, rulebook, instant] = await Promise.all(actions.map((action) => action.boundingBox()));
-      expect(instant?.width).toBe(play?.width);
-      expect(instant?.height).toBe(play?.height);
-      expect(instant?.width).toBe(rulebook?.width);
-      expect(instant?.height).toBe(rulebook?.height);
-      const settings = await hero.getByLabel('Guest Display Name').boundingBox();
-      expect(settings).not.toBeNull();
-      expect(instant).not.toBeNull();
-      expect(Math.abs(instant!.x + instant!.width / 2 - settings!.x - settings!.width / 2)).toBeLessThan(1);
+      for (const action of [start, setup, playAi]) await expect(action).toBeVisible();
+      const [startBox, setupBox, playBox] = await Promise.all([start, setup, playAi].map((a) => a.boundingBox()));
+      expect(startBox?.width).toBe(setupBox?.width);
+      expect(startBox?.height).toBe(setupBox?.height);
+      expect(playBox?.width).toBe(setupBox?.width);
+      const nameBox = await quickStart.getByLabel('Guest Display Name').boundingBox();
+      expect(nameBox).not.toBeNull();
+      expect(Math.abs(startBox!.x + startBox!.width / 2 - nameBox!.x - nameBox!.width / 2)).toBeLessThan(1);
     }
+  });
+
+  test('home navigation: Explore menu, mobile menu, skip link and no horizontal overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: /Skip to main content/i })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#main-content')).toBeFocused();
+
+    const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+    const explore = nav.getByRole('button', { name: /Explore/ });
+    await explore.click();
+    await expect(explore).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(explore).toHaveAttribute('aria-expanded', 'false');
+    await explore.click();
+    await nav.getByRole('link', { name: 'FAQ' }).click();
+    await expect(page.locator('#faq')).toBeInViewport();
+    await expect(explore).toHaveAttribute('aria-expanded', 'false');
+
+    await page.getByRole('banner').getByRole('link', { name: /^Set Up a Match$/ }).click();
+    await expect(page).toHaveURL(/\/play$/);
+
+    for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1024, 768], [1280, 800], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `horizontal overflow at ${width}x${height}`).toBeLessThanOrEqual(0);
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const toggle = page.getByRole('button', { name: 'Open navigation menu' });
+    await toggle.click();
+    const mobileNav = page.getByRole('navigation', { name: 'Mobile navigation' });
+    await expect(mobileNav.getByRole('link', { name: /Set Up a Match/ })).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(mobileNav).toHaveCount(0);
+    await toggle.click();
+    await mobileNav.getByRole('link', { name: 'Settings' }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(mobileNav).toHaveCount(0);
   });
 
   test('keeps long Chance and Community Chest content readable at desktop and mobile widths', async ({ page }) => {
     await page.goto('/');
     await page.getByLabel('Guest Display Name').fill('LongPlayerNameWithoutSpacesForWrapping');
-    await page.getByRole('button', { name: /^Quick Match vs AI$/i }).first().click();
+    await page.getByRole('button', { name: /^Start AI Game$/i }).click();
     await page.waitForURL(/\/game\//);
     await expect(page.locator('.gs-board-frame')).toBeVisible();
     const text = `Collect $1,250 after repairs. ${'VeryLongPropertyNameWithoutSpaces '.repeat(2)}End of card.`;
@@ -451,7 +490,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    await page.getByRole('button', { name: /^Quick Match vs AI$/i }).first().click();
+    await page.getByRole('button', { name: /^Start AI Game$/i }).click();
     const board = page.locator('.gs-board-grid');
     await expect(board).toBeVisible();
     await page.evaluate(async (path) => {

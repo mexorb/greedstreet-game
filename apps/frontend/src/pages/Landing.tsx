@@ -15,6 +15,7 @@ import {
   ChevronDown,
   ShieldCheck,
   ExternalLink,
+  Check,
 } from 'lucide-react';
 import {
   AIDifficulty,
@@ -78,8 +79,8 @@ const CORE_FEATURES = [
 const HOW_TO_PLAY_STEPS = [
   {
     step: '01',
-    title: 'Launch Match Setup or Quick Match',
-    body: 'Click PLAY NOW to open Match Setup for Online Quick Match, Friend Rooms, or custom AI games — or hit Quick Match vs AI to jump straight onto the board.',
+    title: 'Set Up a Match or Play vs AI',
+    body: 'Click Set Up a Match to open Match Setup for Online Quick Match, Friend Rooms, or custom AI games — or hit Play vs AI to jump straight onto the board against three AI opponents.',
   },
   {
     step: '02',
@@ -159,7 +160,7 @@ const FAQ_ITEMS = [
   {
     question: 'How do I create a multiplayer game?',
     answer:
-      'Click PLAY NOW to open Match Setup, then choose either Online Multiplayer (Worldwide Quick Match) or click Create Room under Play With Friends to launch a Public or Private room and share the link.',
+      'Click Set Up a Match to open Match Setup, then choose either Online Multiplayer (Worldwide Quick Match) or click Create Room under Play With Friends to launch a Public or Private room and share the link.',
   },
   {
     question: "How do I join a friend's game?",
@@ -292,7 +293,7 @@ function MoreEditionsToggle({
       aria-expanded={open}
       aria-controls={controls}
       onClick={onToggle}
-      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-amber-300/40 bg-amber-400/10 text-xs font-bold text-amber-200 hover:bg-amber-400/20 transition-colors ${className}`}
+      className={`inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 px-3.5 py-1 rounded-full border border-amber-300/40 bg-amber-400/10 text-xs font-bold text-amber-200 hover:bg-amber-400/20 transition-colors ${className}`}
     >
       More Editions
       <ArrowRight
@@ -304,6 +305,55 @@ function MoreEditionsToggle({
 }
 
 const HOME_ACTION_CLASS = "inline-flex h-12 w-[min(100%,8.5rem)] sm:w-44 items-center justify-center gap-1.5 rounded-full border px-2 py-1 text-center font-['Plus_Jakarta_Sans',sans-serif] text-sm font-bold leading-tight active:scale-[0.98] transition";
+
+/** Preview artwork that exists per edition; editions without an asset use the fallback panel. */
+const EDITION_PREVIEW_IMAGES: Partial<Record<BoardEdition, string>> = {
+  indian: 'screenshots/india-edition.jpg',
+  classic: 'screenshots/classic-board.jpg',
+};
+
+function EditionPreview({
+  src,
+  edition,
+  label,
+  title,
+}: {
+  src?: string;
+  edition: BoardEdition;
+  label: string;
+  title: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div
+      data-testid="edition-preview"
+      data-edition={edition}
+      className="rounded-2xl overflow-hidden border border-white/15 bg-black/30 aspect-[16/9]"
+    >
+      {src && !failed ? (
+        <img
+          src={src}
+          alt={`${label} edition board preview`}
+          width={1280}
+          height={800}
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <div
+          role="img"
+          aria-label={`${label} edition board (preview image not available)`}
+          className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-emerald-950 via-[#141926] to-slate-950 text-center px-4"
+        >
+          <EditionFlag id={edition} className="w-10 h-7" />
+          <span className="font-['Lilita_One',sans-serif] text-xl text-amber-200 tracking-wide">{title}</span>
+          <span className="text-[11px] text-slate-300">40-space board · preview coming soon</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const EditionChip = memo(function EditionChip({
   id,
@@ -321,13 +371,14 @@ const EditionChip = memo(function EditionChip({
       type="button"
       aria-pressed={selected}
       onClick={() => onSelect(id)}
-      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${selected
+      className={`inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold border transition-colors ${selected
         ? 'bg-emerald-400 text-slate-950 border-emerald-300 shadow-sm'
-        : 'bg-white/5 border-white/15 text-slate-300 hover:bg-white/10'
+        : 'bg-white/5 border-white/25 text-slate-200 hover:bg-white/10'
         }`}
     >
       <EditionFlag id={id} className="w-4 h-3" />
       <span>{label}</span>
+      {selected && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
     </button>
   );
 });
@@ -371,8 +422,9 @@ const EditionCard = memo(function EditionCard({
       </div>
       <button
         type="button"
+        aria-pressed={selected}
         onClick={() => onSelect(id)}
-        className={`w-full py-1.5 rounded-full text-xs font-bold border transition-colors ${selected
+        className={`min-h-11 w-full py-1.5 rounded-full text-xs font-bold border transition-colors ${selected
           ? 'bg-emerald-400 text-slate-950 border-emerald-300'
           : 'bg-white/10 hover:bg-white/20 text-white border-white/15'
           }`}
@@ -501,31 +553,64 @@ export function Landing() {
             </div>
 
             <div className="space-y-3">
-              <div className="inline-block bg-gradient-to-b from-red-600 to-red-800 border-4 border-amber-300 outline outline-2 outline-slate-950 px-5 py-2 rounded-2xl shadow-2xl transform -rotate-1">
-                <span className="font-['Lilita_One',sans-serif] text-3xl sm:text-5xl tracking-[0.08em] text-amber-200 drop-shadow-[0_3px_0_#451a03] block leading-none">
-                  GREEDSTREET
-                </span>
-              </div>
-
               <h1
                 id="hero-heading"
-                className="font-['Lilita_One',sans-serif] text-3xl sm:text-5xl tracking-wide text-white leading-[1.08]"
+                className="font-['Lilita_One',sans-serif] text-4xl sm:text-5xl tracking-wide text-white leading-[1.08]"
               >
-                GREEDSTREET – Build Your Empire.{' '}
+                Build Your Empire.{' '}
                 <span className="text-amber-300">Rule the Streets.</span>
               </h1>
 
-              <p className="font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-lg text-slate-300 max-w-2xl leading-relaxed">
-                Enter the world of GREEDSTREET, where strategy, negotiation and smart decisions determine who becomes the wealthiest player. Challenge friends, trade properties and build your empire.
+              <p className="font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-lg text-slate-200 max-w-xl leading-relaxed">
+                GREEDSTREET is a free property-trading board game. Buy streets, negotiate trades and outsmart your rivals to become the wealthiest player — solo against AI or online with friends.
               </p>
             </div>
 
+            {/* Primary Calls to Action */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-stretch gap-3">
+                <Link
+                  to="/play"
+                  aria-describedby="hero-setup-hint"
+                  className={`${HOME_ACTION_CLASS} border-transparent bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-lg`}
+                >
+                  <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+                  Set Up a Match
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleQuickMatch}
+                  aria-describedby="hero-ai-hint"
+                  className={`${HOME_ACTION_CLASS} border-transparent bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg`}
+                >
+                  Play vs AI
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <ul className="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-300 max-w-xl list-none p-0 m-0">
+                <li id="hero-setup-hint">
+                  <strong className="text-emerald-300">Set Up a Match:</strong> pick players, online or friend rooms and house rules.
+                </li>
+                <li id="hero-ai-hint">
+                  <strong className="text-amber-300">Play vs AI:</strong> start instantly against three AI opponents.
+                </li>
+              </ul>
+              <button
+                type="button"
+                onClick={() => setShowRulebook(true)}
+                className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-amber-200 underline underline-offset-4 hover:text-amber-100"
+              >
+                <BookOpen className="w-4 h-4" aria-hidden="true" />
+                New here? How to Play
+              </button>
+            </div>
+
             <section aria-labelledby="edition-picker-heading" className="space-y-2">
-              <h2 id="edition-picker-heading" className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <h2 id="edition-picker-heading" className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
                 Select Board Edition
               </h2>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-16 shrink-0">
+              <div role="group" aria-label="Country editions" className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300 w-16 shrink-0">
                   Countries
                 </span>
                 {EDITIONS_BY_CATEGORY.country.map((ed) => (
@@ -546,8 +631,8 @@ export function Landing() {
                       { key: 'classic', label: 'Classic' },
                     ] as const
                   ).map((group) => (
-                    <div key={group.key} className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-16 shrink-0">
+                    <div key={group.key} role="group" aria-label={`${group.label} editions`} className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300 w-16 shrink-0">
                         {group.label}
                       </span>
                       {EDITIONS_BY_CATEGORY[group.key].map((ed) => (
@@ -563,57 +648,38 @@ export function Landing() {
                   ))}
                 </div>
             </section>
-
-            {/* Primary Calls to Action */}
-            <div className="flex flex-wrap items-stretch gap-3 pt-1">
-              <Link
-                to="/play"
-                className={`${HOME_ACTION_CLASS} border-transparent bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-lg`}
-              >
-                <Play className="w-4 h-4 fill-current" />
-                PLAY NOW
-              </Link>
-              <button
-                type="button"
-                onClick={() => setShowRulebook(true)}
-                className={`${HOME_ACTION_CLASS} bg-white/10 hover:bg-white/15 text-slate-100 border-white/20`}
-              >
-                <BookOpen className="w-4 h-4 text-amber-300" />
-                HOW TO PLAY
-              </button>
-            </div>
           </div>
 
           {/* Right: Clean Material 3 Quick-Start Surface + Live Preview Artwork */}
           <div className="lg:col-span-5">
-            <div className="gs-surface bg-[#141926]/95 border border-white/15 rounded-[28px] p-5 sm:p-6 shadow-xl space-y-4">
+            <section
+              aria-labelledby="quick-start-heading"
+              className="gs-surface bg-[#141926]/95 border border-white/15 rounded-[28px] p-5 sm:p-6 shadow-xl space-y-4"
+            >
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-2xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center">
-                  <Globe2 className="w-4 h-4 text-sky-300" />
+                  <Globe2 className="w-4 h-4 text-sky-300" aria-hidden="true" />
                 </div>
                 <div>
-                  <p className="text-sm font-bold text-white leading-tight flex items-center gap-1.5">
+                  <h2 id="quick-start-heading" className="text-sm font-bold text-white leading-tight flex items-center gap-1.5">
                     <EditionFlag id={selectedEditionMeta.id} className="w-4 h-3" />
                     <span>{selectedEditionMeta.centerTitle}</span>
-                  </p>
-                  <p className="text-[11px] text-slate-400">Selected Board Edition · 3 AI Rivals</p>
+                  </h2>
+                  <p className="text-[11px] text-slate-300">Quick Start · Selected Edition · 3 AI Rivals</p>
                 </div>
               </div>
 
-              <div className="rounded-2xl overflow-hidden border border-white/15 bg-black/30 aspect-[16/9]">
-                <img
-                  src={`${assetBase}screenshots/classic-board.jpg`}
-                  alt="GREEDSTREET 2.5D browser board preview with dice, owned property cards, and player standings"
-                  width={1280}
-                  height={800}
-                  decoding="async"
-                  className="w-full h-full object-cover"
-                />
-              </div>
+              <EditionPreview
+                key={selectedEditionMeta.id}
+                src={EDITION_PREVIEW_IMAGES[selectedEditionMeta.id] ? `${assetBase}${EDITION_PREVIEW_IMAGES[selectedEditionMeta.id]}` : undefined}
+                edition={selectedEditionMeta.id}
+                label={selectedEditionMeta.label}
+                title={selectedEditionMeta.centerTitle}
+              />
 
               {/* Top Landmarks */}
               <div className="space-y-1.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
                   Featured Properties ({selectedEditionMeta.label})
                 </p>
                 <div className="grid grid-cols-3 gap-2">
@@ -622,7 +688,7 @@ export function Landing() {
                       key={sp.name}
                       className="rounded-2xl bg-black/25 border border-white/10 p-2 text-center"
                     >
-                      <p className="text-[11px] font-semibold text-amber-200 truncate">
+                      <p className="text-[11px] font-semibold text-amber-200 truncate" title={sp.name}>
                         {sp.name}
                       </p>
                       <p className="text-sm font-bold text-white mt-0.5">
@@ -634,11 +700,11 @@ export function Landing() {
               </div>
 
               {/* Name & Bot Difficulty */}
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <div>
                   <label
                     htmlFor="landing-display-name"
-                    className="block text-[11px] font-semibold text-slate-300 mb-1"
+                    className="block text-[11px] font-semibold text-slate-200 mb-1"
                   >
                     Guest Display Name
                   </label>
@@ -647,18 +713,22 @@ export function Landing() {
                     type="text"
                     value={playerNameInput}
                     onChange={(e) => setPlayerNameInput(e.target.value)}
+                    aria-describedby="landing-display-name-hint"
                     placeholder="Your Name (blank = funny random name)"
-                    className="w-full px-4 py-2 rounded-full bg-black/30 border border-white/15 text-white text-xs focus:outline-none focus:border-emerald-400"
+                    className="w-full min-h-11 px-4 py-2 rounded-full bg-black/30 border border-white/25 text-white text-sm focus:outline-none focus:border-emerald-400"
                   />
+                  <p id="landing-display-name-hint" className="sr-only">
+                    Leave blank to get a random name.
+                  </p>
                 </div>
 
-                <div className="space-y-1.5">
+                <div role="group" aria-labelledby="ai-difficulty-label" className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-semibold text-slate-300 flex items-center gap-1.5">
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" />
+                    <span id="ai-difficulty-label" className="font-semibold text-slate-200 flex items-center gap-1.5">
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                       AI Difficulty
                     </span>
-                    <span className="font-semibold text-amber-300 uppercase">
+                    <span className="font-semibold text-amber-300 uppercase" aria-live="polite">
                       {quickDifficulty}
                     </span>
                   </div>
@@ -667,34 +737,135 @@ export function Landing() {
                       <button
                         key={lvl}
                         type="button"
+                        aria-pressed={quickDifficulty === lvl}
                         onClick={() => setQuickDifficulty(lvl)}
-                        className={`py-1.5 rounded-full text-xs font-semibold capitalize transition-colors ${quickDifficulty === lvl
+                        className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-full text-xs font-semibold capitalize transition-colors ${quickDifficulty === lvl
                           ? 'bg-amber-400 text-slate-950 shadow-sm'
-                          : 'text-slate-300 hover:text-white'
+                          : 'text-slate-200 hover:text-white hover:bg-white/10'
                           }`}
                       >
+                        {quickDifficulty === lvl && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
                         {lvl}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                <div className="flex justify-center">
+                <div className="flex justify-center pt-1">
                   <button
                     type="button"
                     onClick={handleQuickMatch}
                     className={`${HOME_ACTION_CLASS} border-transparent bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg`}
                   >
-                    Quick Match vs AI
-                    <ArrowRight className="w-4 h-4" />
+                    Start AI Game
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
               </div>
-            </div>
+            </section>
           </div>
         </section>
 
-        {/* B. About GREEDSTREET */}
+        {/* B. World Editions */}
+        <section id="editions" aria-labelledby="editions-heading" className="scroll-mt-24 space-y-6">
+          <div className="space-y-1.5">
+            <h2
+              id="editions-heading"
+              className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
+            >
+              12 Playable World Board Editions
+            </h2>
+            <p className="text-sm text-slate-200 max-w-2xl">
+              Explore multi-city Country Editions (India selected by default), iconic City Editions, or Classic GREEDSTREET. Selecting an edition below updates your quick-start board.
+            </p>
+          </div>
+
+          {(
+            [
+              { category: 'country', title: 'Country Editions' },
+              { category: 'city', title: 'City Editions' },
+              { category: 'classic', title: 'Classic Edition' },
+            ] as const
+          ).map((group) => {
+            return (
+              <div
+                key={group.category}
+                id={group.category === 'country' ? undefined : `more-editions-catalog-${group.category}`}
+                hidden={group.category !== 'country' && !catalogMoreOpen}
+                className={`space-y-2.5 ${group.category === 'country' ? '' : 'gs-fade-in'}`}
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <h3 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-amber-300">
+                    {group.title}
+                  </h3>
+                  {group.category === 'country' && (
+                    <MoreEditionsToggle
+                      open={catalogMoreOpen}
+                      controls="more-editions-catalog-city more-editions-catalog-classic"
+                      onToggle={() => setCatalogMoreOpen((open) => !open)}
+                    />
+                  )}
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  {EDITIONS_BY_CATEGORY[group.category].map((ed) => (
+                    <EditionCard
+                      key={ed.id}
+                      id={ed.id}
+                      label={ed.label}
+                      subtitle={ed.subtitle}
+                      description={EDITION_DESCRIPTIONS[ed.id]}
+                      highlight={editionHighlights[ed.id]}
+                      selected={edition === ed.id}
+                      onSelect={handleSelectEdition}
+                    />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+
+        {/* C. How to Play */}
+        <section id="how-to-play" aria-labelledby="howto-heading" className="scroll-mt-24 space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <h2
+                id="howto-heading"
+                className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
+              >
+                How to Play GREEDSTREET
+              </h2>
+              <p className="text-sm text-slate-200 max-w-2xl">
+                New to property trading board games? Follow these six straightforward steps to start your first match.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowRulebook(true)}
+              className="inline-flex min-h-11 items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 text-amber-200 text-xs font-bold border border-white/20 transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+              Open Full Searchable Rule Book
+            </button>
+          </div>
+
+          <ol className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 list-none p-0 m-0">
+            {HOW_TO_PLAY_STEPS.map((item) => (
+              <li
+                key={item.step}
+                className="gs-surface bg-[#141926]/90 border border-white/15 rounded-[24px] p-5 space-y-2.5"
+              >
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 font-['Fredoka',sans-serif] text-xs font-bold">
+                  Step {item.step}
+                </span>
+                <h3 className="text-base font-bold text-white">{item.title}</h3>
+                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{item.body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* D. About GREEDSTREET */}
         <section id="about" aria-labelledby="about-heading" className="scroll-mt-24">
           <div className="gs-surface bg-[#141926]/90 border border-white/15 rounded-[28px] p-6 sm:p-8 space-y-4">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-[11px] font-bold uppercase tracking-wider">
@@ -745,105 +916,6 @@ export function Landing() {
               </article>
             ))}
           </div>
-        </section>
-
-        {/* D. How to Play */}
-        <section id="how-to-play" aria-labelledby="howto-heading" className="scroll-mt-24 space-y-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-1.5">
-              <h2
-                id="howto-heading"
-                className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
-              >
-                How to Play GREEDSTREET
-              </h2>
-              <p className="text-sm text-slate-300 max-w-2xl">
-                New to property trading board games? Follow these six straightforward steps to start your first match.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowRulebook(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/15 text-amber-200 text-xs font-bold border border-white/20 transition-colors"
-            >
-              <BookOpen className="w-3.5 h-3.5" />
-              Open Full Searchable Rule Book
-            </button>
-          </div>
-
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {HOW_TO_PLAY_STEPS.map((item) => (
-              <div
-                key={item.step}
-                className="gs-surface bg-[#141926]/90 border border-white/15 rounded-[24px] p-5 space-y-2.5"
-              >
-                <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/35 text-emerald-300 font-['Fredoka',sans-serif] text-xs font-bold">
-                  Step {item.step}
-                </span>
-                <h3 className="text-base font-bold text-white">{item.title}</h3>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{item.body}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* E. World Editions */}
-        <section id="editions" aria-labelledby="editions-heading" className="scroll-mt-24 space-y-6">
-          <div className="space-y-1.5">
-            <h2
-              id="editions-heading"
-              className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl text-white tracking-wide"
-            >
-              12 Playable World Board Editions
-            </h2>
-            <p className="text-sm text-slate-300 max-w-2xl">
-              Explore multi-city Country Editions (India selected by default), iconic City Editions, or Classic GREEDSTREET. Selecting an edition below updates your quick-start board.
-            </p>
-          </div>
-
-          {(
-            [
-              { category: 'country', title: 'Country Editions' },
-              { category: 'city', title: 'City Editions' },
-              { category: 'classic', title: 'Classic Edition' },
-            ] as const
-          ).map((group) => {
-            return (
-              <div
-                key={group.category}
-                id={group.category === 'country' ? undefined : `more-editions-catalog-${group.category}`}
-                hidden={group.category !== 'country' && !catalogMoreOpen}
-                className={`space-y-2.5 ${group.category === 'country' ? '' : 'gs-fade-in'}`}
-              >
-                <div className="flex flex-wrap items-center gap-3">
-                  <h3 className="font-['Fredoka',sans-serif] text-sm font-bold uppercase tracking-wider text-amber-300">
-                    {group.title}
-                  </h3>
-                  {group.category === 'country' && (
-                    <MoreEditionsToggle
-                      open={catalogMoreOpen}
-                      controls="more-editions-catalog-city more-editions-catalog-classic"
-                      onToggle={() => setCatalogMoreOpen((open) => !open)}
-                    />
-                  )}
-                </div>
-                <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                  {EDITIONS_BY_CATEGORY[group.category].map((ed) => (
-                    <EditionCard
-                      key={ed.id}
-                      id={ed.id}
-                      label={ed.label}
-                      subtitle={ed.subtitle}
-                      description={EDITION_DESCRIPTIONS[ed.id]}
-                      highlight={editionHighlights[ed.id]}
-                      selected={edition === ed.id}
-                      onSelect={handleSelectEdition}
-                    />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
         </section>
 
         {/* F. Genuine Gameplay Screenshots */}
@@ -906,9 +978,9 @@ export function Landing() {
                 key={item.question}
                 className="gs-surface group bg-[#141926]/90 border border-white/15 rounded-2xl p-4"
               >
-                <summary className="cursor-pointer list-none flex items-center justify-between gap-3 font-bold text-sm text-white">
+                <summary className="cursor-pointer list-none flex min-h-11 items-center justify-between gap-3 font-bold text-sm text-white rounded-lg">
                   <span>{item.question}</span>
-                  <ChevronDown className="w-4 h-4 text-amber-300 shrink-0 transition-transform group-open:rotate-180" />
+                  <ChevronDown aria-hidden="true" className="w-4 h-4 text-amber-300 shrink-0 transition-transform group-open:rotate-180" />
                 </summary>
                 <p className="mt-2.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
                   {item.answer}
@@ -934,17 +1006,17 @@ export function Landing() {
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               <Link
                 to="/play"
-                className="inline-flex items-center gap-2 px-8 py-3.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Lilita_One',sans-serif] text-lg tracking-wide shadow-xl active:scale-[0.98] transition-all"
+                className="inline-flex min-h-12 items-center gap-2 px-8 py-3.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Lilita_One',sans-serif] text-lg tracking-wide shadow-xl active:scale-[0.98] transition-all"
               >
-                <Play className="w-5 h-5 fill-current" />
-                PLAY NOW
+                <Play className="w-5 h-5 fill-current" aria-hidden="true" />
+                Set Up a Match
               </Link>
               <button
                 type="button"
                 onClick={handleQuickMatch}
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/15 text-white font-bold text-sm border border-white/20 transition-all"
+                className="inline-flex min-h-12 items-center gap-2 px-6 py-3.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition-all"
               >
-                Quick Match vs AI
+                Play vs AI
               </button>
             </div>
           </div>
@@ -983,6 +1055,9 @@ export function Landing() {
               <a href="#editions" className="hover:text-white transition-colors">
                 Editions
               </a>
+              <a href="#screenshots" className="hover:text-white transition-colors">
+                Screenshots
+              </a>
               <button
                 type="button"
                 onClick={() => setShowRulebook(true)}
@@ -994,7 +1069,7 @@ export function Landing() {
                 FAQ
               </a>
               <Link to="/play" className="text-emerald-300 hover:text-emerald-200 transition-colors">
-                Play Now
+                Set Up a Match
               </Link>
               <Link to="/settings" className="hover:text-white transition-colors">
                 Settings
