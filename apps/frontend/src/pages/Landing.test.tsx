@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -13,6 +13,14 @@ import { Landing } from './Landing';
 import { renderLandingHtml } from '../prerender';
 
 describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
+  // The selected edition is persisted in localStorage, so reset it to keep tests independent.
+  beforeEach(() => {
+    try {
+      localStorage.clear();
+    } catch {
+      // storage unavailable in this environment
+    }
+  });
   it('renders hero, about, features, how-to-play, 12 editions, screenshots, 10 FAQs, CTA, and navigation links', () => {
     const queryClient = new QueryClient();
     render(
