@@ -330,6 +330,7 @@ interface ActiveRoomSession {
   status: 'connecting' | 'ready' | 'error';
   disconnectTimer?: ReturnType<typeof setTimeout>;
   directoryTimer?: ReturnType<typeof setInterval>;
+  snapshotTimer?: ReturnType<typeof setTimeout>;
   advertise: boolean;
   seenEnvelopeIds: Set<string>;
 }
@@ -565,6 +566,33 @@ function publishRetainedSnapshot(session: ActiveRoomSession): void {
   }
 }
 
+function scheduleRetainedSnapshot(session: ActiveRoomSession): void {
+  if (session.snapshotTimer) clearTimeout(session.snapshotTimer);
+  session.snapshotTimer = setTimeout(() => {
+    session.snapshotTimer = undefined;
+    publishRetainedSnapshot(session);
+  }, 120);
+}
+
+function publishPublicDirectoryHeartbeat(session: ActiveRoomSession): void {
+  const { roomCode, client } = session;
+  if (!session.advertise || !client?.connected || session.status !== 'ready') return;
+  const meta = loadRoomMeta(roomCode);
+  if (!meta || meta.visibility !== 'public') return;
+  const roster = loadRoomRoster(roomCode);
+  const safeMeta: RoomMeta = {
+    ...meta,
+    password: undefined,
+    playerCount: roster.length || 1,
+    lastActivityAt: Date.now(),
+  };
+  try {
+    client.publish(publicRoomTopic(roomCode), JSON.stringify(safeMeta), { retain: true, qos: 0 });
+  } catch {
+    // ignore
+  }
+}
+
 export function openRoomChannel(
   roomCode: string,
   onMessage: (msg: RoomSyncMessage, envelope?: InboundRoomMessage) => void,
@@ -662,9 +690,9 @@ export function openRoomChannel(
       const client = mqtt.connect(MQTT_BROKER, {
         clientId: `gs-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`,
         clean: true,
-        connectTimeout: 5500,
-        reconnectPeriod: 2500,
-        keepalive: 25,
+        connectTimeout: 4500,
+        reconnectPeriod: 1200,
+        keepalive: 20,
         resubscribe: false,
         queueQoSZero: false,
       });
@@ -688,7 +716,7 @@ export function openRoomChannel(
             publishRetainedSnapshot(session);
             clearInterval(session.directoryTimer);
             session.directoryTimer = setInterval(() => {
-              if (session.advertise) publishRetainedSnapshot(session);
+              if (session.advertise) publishPublicDirectoryHeartbeat(session);
             }, 20_000);
           }
         });
@@ -837,11 +865,12 @@ export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): bo
   const payload = JSON.stringify(env);
 
   try {
-    session.client.publish(eventsTopic(roomCode), payload, { qos: 1 }, (error) => {
+    const qos = msg.type === 'EMOTE' ? 0 : 1;
+    session.client.publish(eventsTopic(roomCode), payload, { qos }, (error) => {
       if (error) relayDebug('room publish failed', msg.type);
     });
     if (session.isHost && (msg.type === 'LOBBY_ROSTER' || msg.type === 'ROOM_META' || msg.type === 'ROOM_CONFIG')) {
-      publishRetainedSnapshot(session);
+      scheduleRetainedSnapshot(session);
     }
     return true;
   } catch {
@@ -950,8 +979,8 @@ export function joinOnlineQueue(
     client = mqtt.connect(MQTT_BROKER, {
       clientId: `gs-q-${TAB_CLIENT_ID.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
       clean: true,
-      connectTimeout: 5500,
-      reconnectPeriod: 2500,
+      connectTimeout: 4500,
+      reconnectPeriod: 1200,
       keepalive: 15,
       resubscribe: false,
       will: {

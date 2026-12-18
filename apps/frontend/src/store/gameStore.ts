@@ -198,10 +198,15 @@ interface GameStore {
 let aiTimer: ReturnType<typeof setTimeout> | null = null;
 let aiTradeTimer: ReturnType<typeof setTimeout> | null = null;
 let saveOfflineTimer: ReturnType<typeof setTimeout> | null = null;
+let stateSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingStateSync: { roomCode: string; state: GameState } | null = null;
 
 export function cancelPendingGameAutosave(): void {
   if (saveOfflineTimer) clearTimeout(saveOfflineTimer);
   saveOfflineTimer = null;
+  if (stateSyncTimer) clearTimeout(stateSyncTimer);
+  stateSyncTimer = null;
+  pendingStateSync = null;
 }
 let diceRollTimer: ReturnType<typeof setTimeout> | null = null;
 const aiRentTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -516,14 +521,23 @@ export const useGameStore = create<GameStore>((set, get) => {
       saveGameOffline(state.id, state).catch(() => { });
     }, 650);
 
-    // Host-only state broadcast in room mode
+    // Host-only coalesced state broadcast in room mode (collapses rapid bursts into latest snapshot)
     const roomCode = get().activeRoomCode;
     if (broadcast && roomCode && isLocalRoomHost(roomCode)) {
-      broadcastRoomMessage(roomCode, {
-        type: 'STATE_SYNC',
-        gameState: state,
-        senderTabId: TAB_CLIENT_ID,
-      });
+      pendingStateSync = { roomCode, state };
+      if (!stateSyncTimer) {
+        stateSyncTimer = setTimeout(() => {
+          stateSyncTimer = null;
+          const pending = pendingStateSync;
+          pendingStateSync = null;
+          if (!pending || get().activeRoomCode !== pending.roomCode) return;
+          broadcastRoomMessage(pending.roomCode, {
+            type: 'STATE_SYNC',
+            gameState: pending.state,
+            senderTabId: TAB_CLIENT_ID,
+          });
+        }, 40);
+      }
     }
 
     // Schedule AI turn / auction bidding / trade response if needed
