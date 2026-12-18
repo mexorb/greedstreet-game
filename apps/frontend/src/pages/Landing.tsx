@@ -553,11 +553,24 @@ export function Landing() {
             </div>
 
             <div className="space-y-3">
+              <div
+                role="img"
+                aria-label="GREEDSTREET logo"
+                className="inline-block -rotate-1 rounded-2xl border-4 border-amber-300 bg-gradient-to-b from-red-600 to-red-800 px-5 py-2 shadow-2xl outline outline-2 outline-slate-950"
+              >
+                <span
+                  aria-hidden="true"
+                  className="block font-['Lilita_One',sans-serif] text-3xl leading-none tracking-[0.08em] text-amber-200 drop-shadow-[0_3px_0_#451a03] sm:text-5xl"
+                >
+                  GREEDSTREET
+                </span>
+              </div>
+
               <h1
                 id="hero-heading"
                 className="font-['Lilita_One',sans-serif] text-4xl sm:text-5xl tracking-wide text-white leading-[1.08]"
               >
-                Build Your Empire.{' '}
+                GREEDSTREET – Build Your Empire.{' '}
                 <span className="text-amber-300">Rule the Streets.</span>
               </h1>
 

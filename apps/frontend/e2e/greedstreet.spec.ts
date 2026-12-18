@@ -124,7 +124,8 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     await expect(page).toHaveTitle(/GREEDSTREET/i);
-    await expect(page.getByRole('heading', { level: 1, name: /Build Your Empire/i })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'GREEDSTREET logo' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /GREEDSTREET.*Build Your Empire/i })).toBeVisible();
     const picker = page.getByRole('region', { name: 'Select Board Edition' });
     const moreEditions = picker.getByText('More Editions', { exact: true });
     const expectControlledPanels = async (toggle: typeof moreEditions, count: number, expanded: boolean) => {
