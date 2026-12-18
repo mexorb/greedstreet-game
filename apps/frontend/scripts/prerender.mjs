@@ -37,7 +37,7 @@ if (gscToken && !html.includes('name="google-site-verification"')) {
 fs.writeFileSync(indexHtmlPath, html, 'utf-8');
 fs.rmSync(distSsrDir, { recursive: true, force: true });
 
-if (!html.includes('Build Your Empire.')) {
+if (!html.includes('GREEDSTREET – Build Your Empire.')) {
   throw new Error('Prerendered dist/index.html verification failed: missing Hero H1 content');
 }
 

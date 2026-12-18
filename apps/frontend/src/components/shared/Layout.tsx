@@ -1,8 +1,9 @@
 // Game Shell Layout
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Home,
+  PlusCircle,
   Gamepad2,
   Settings,
   User,
@@ -13,25 +14,11 @@ import {
   Contrast,
   Menu,
   Play,
-  ChevronDown,
-  BookOpen,
-  Compass,
 } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { useAuth } from '../../hooks/useAuth';
 import { useAppTheme, type AppThemeMode } from '../../services/appTheme';
 import clsx from 'clsx';
-
-const HOW_TO_PLAY_SECTION = { label: 'How to Play', id: 'how-to-play' };
-const EXPLORE_SECTIONS = [
-  { label: 'About', id: 'about' },
-  { label: 'Features', id: 'features' },
-  { label: 'Screenshots', id: 'screenshots' },
-  { label: 'FAQ', id: 'faq' },
-];
-const EXPLORE_IDS = EXPLORE_SECTIONS.map((s) => s.id);
-// Order matches the section order on the Home page so scroll-spy picks the last section passed.
-const TRACKED_SECTION_IDS = ['how-to-play', 'about', 'features', 'screenshots', 'faq'];
 
 export function Layout({ children }: { children?: React.ReactNode }) {
   const location = useLocation();
@@ -46,10 +33,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   };
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [exploreOpen, setExploreOpen] = useState(false);
-  const exploreRef = useRef<HTMLDivElement | null>(null);
-  const exploreButtonRef = useRef<HTMLButtonElement | null>(null);
-  const mobileToggleRef = useRef<HTMLButtonElement | null>(null);
   const [guestName, setGuestName] = useState(() => user?.username || '');
   const [activeSection, setActiveSection] = useState<string>(() =>
     location.pathname === '/' && location.hash ? location.hash.slice(1) : ''
@@ -61,7 +44,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
 
   useEffect(() => {
     setMobileMenuOpen(false);
-    setExploreOpen(false);
     if (location.pathname !== '/') {
       setActiveSection('');
     } else if (location.hash) {
@@ -85,6 +67,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   // Throttled to one measurement per animation frame to avoid layout thrash while scrolling.
   useEffect(() => {
     if (location.pathname !== '/' || typeof window === 'undefined') return;
+    const trackedIds = ['about', 'features', 'how-to-play', 'editions', 'faq'];
     let frame = 0;
     const updateActiveFromScroll = () => {
       frame = 0;
@@ -95,7 +78,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
       }
       const headerOffset = 140;
       let current = '';
-      for (const id of TRACKED_SECTION_IDS) {
+      for (const id of trackedIds) {
         const el = document.getElementById(id);
         if (!el) continue;
         if (el.getBoundingClientRect().top <= headerOffset) {
@@ -117,40 +100,11 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   useEffect(() => {
     if (!mobileMenuOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMobileMenuOpen(false);
-        mobileToggleRef.current?.focus();
-      }
+      if (e.key === 'Escape') setMobileMenuOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileMenuOpen]);
-
-  const closeExplore = useCallback((restoreFocus: boolean) => {
-    setExploreOpen(false);
-    if (restoreFocus) exploreButtonRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    if (!exploreOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeExplore(true);
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      if (exploreRef.current && !exploreRef.current.contains(e.target as Node)) closeExplore(false);
-    };
-    const onFocusIn = (e: FocusEvent) => {
-      if (exploreRef.current && !exploreRef.current.contains(e.target as Node)) closeExplore(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('focusin', onFocusIn);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('focusin', onFocusIn);
-    };
-  }, [exploreOpen, closeExplore]);
 
   const handleHomeNavigate = (e?: React.MouseEvent) => {
     setMobileMenuOpen(false);
@@ -169,7 +123,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
 
   const handleSectionNavigate = (sectionId: string) => {
     setMobileMenuOpen(false);
-    setExploreOpen(false);
     if (location.pathname === '/') {
       manualScrollUntilRef.current = Date.now() + 900;
       setActiveSection(sectionId);
@@ -192,10 +145,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     const measure = () => {
       const activeEl = navEl.querySelector<HTMLElement>('.gs-nav-pill-active');
       if (activeEl && activeEl.offsetWidth > 0) {
-        setPillRect({
-          left: activeEl.getBoundingClientRect().left - navEl.getBoundingClientRect().left,
-          width: activeEl.offsetWidth,
-        });
+        setPillRect({ left: activeEl.offsetLeft, width: activeEl.offsetWidth });
       } else {
         setPillRect(null);
       }
@@ -208,14 +158,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
   const basePrefix =
     (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || '/';
 
-  // Hash links would otherwise be rewritten by the router; move focus to <main> manually.
-  const focusMainContent = (e: React.MouseEvent) => {
-    e.preventDefault();
-    const main = document.getElementById('main-content');
-    main?.focus();
-    main?.scrollIntoView?.({ block: 'start' });
-  };
-
   // During active gameplay, let Game.tsx own the full viewport without extra chrome
   if (isInGameRoute) {
     return (
@@ -225,17 +167,25 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     );
   }
 
-  const isSetupRoute = location.pathname === '/play' || location.pathname.startsWith('/play/');
-  const onHome = location.pathname === '/';
-  const howToPlayActive = onHome && activeSection === HOW_TO_PLAY_SECTION.id;
-  const exploreActive = onHome && EXPLORE_IDS.includes(activeSection);
-  const homeActive = onHome && !howToPlayActive && !exploreActive;
+  const navItems = [
+    { name: 'Home', href: '/', icon: Home },
+    { name: 'New Game', href: '/play', icon: PlusCircle },
+    ...(currentGameId
+      ? [{ name: 'Resume Game', href: `/game/${currentGameId}`, icon: Gamepad2 }]
+      : []),
+    { name: 'Settings', href: '/settings', icon: Settings },
+  ];
+
+  const sectionLinks = [
+    { label: 'About', id: 'about' },
+    { label: 'Features', id: 'features' },
+    { label: 'How to Play', id: 'how-to-play' },
+    { label: 'Editions', id: 'editions' },
+    { label: 'FAQ', id: 'faq' },
+  ];
 
   return (
     <div className="gs-app-shell min-h-screen bg-[radial-gradient(ellipse_at_top,_#123524_0%,_#081710_55%,_#040c08_100%)] text-white flex flex-col">
-      <a href="#main-content" className="gs-skip-link" onClick={focusMainContent}>
-        Skip to main content
-      </a>
       {/* Sleek Game Top Bar */}
       <header className="gs-app-header sticky top-0 z-40 border-b border-emerald-800/40 bg-[#07160f]/95">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
@@ -269,100 +219,73 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               />
             )}
             {(() => {
+              const homeActive = location.pathname === '/' && !activeSection;
               const fallbackPill = !pillRect ? 'bg-gradient-to-r from-red-600 to-red-700 shadow-md' : '';
-              const pillBase =
-                'relative z-10 flex min-h-9 items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap';
-              const pillIdle = 'text-emerald-100 hover:text-white hover:bg-emerald-900/40';
-              const pillOn = `gs-nav-pill-active text-white ${fallbackPill}`;
               return (
                 <>
                   <NavLink
                     to="/"
                     end
                     onClick={handleHomeNavigate}
-                    aria-current={homeActive ? 'page' : undefined}
-                    className={clsx(pillBase, homeActive ? pillOn : pillIdle)}
+                    className={clsx(
+                      'relative z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                      homeActive
+                        ? `gs-nav-pill-active text-white ${fallbackPill}`
+                        : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                    )}
                   >
-                    <Home className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Home className="w-3.5 h-3.5" />
                     <span>Home</span>
                   </NavLink>
-                  <a
-                    href={`${basePrefix}#${HOW_TO_PLAY_SECTION.id}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleSectionNavigate(HOW_TO_PLAY_SECTION.id);
-                    }}
-                    aria-current={howToPlayActive ? 'location' : undefined}
-                    className={clsx(pillBase, howToPlayActive ? pillOn : pillIdle)}
-                  >
-                    <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{HOW_TO_PLAY_SECTION.label}</span>
-                  </a>
-                  <div ref={exploreRef} className="relative z-10">
-                    <button
-                      ref={exploreButtonRef}
-                      type="button"
-                      aria-expanded={exploreOpen}
-                      aria-controls="explore-menu"
-                      onClick={() => setExploreOpen((open) => !open)}
-                      className={clsx(pillBase, exploreActive ? pillOn : pillIdle)}
-                    >
-                      <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Explore</span>
-                      <ChevronDown
-                        aria-hidden="true"
-                        className={clsx('w-3.5 h-3.5 transition-transform duration-200', exploreOpen && 'rotate-180')}
-                      />
-                    </button>
-                    {exploreOpen && (
-                      <ul
-                        id="explore-menu"
-                        className="gs-fade-in absolute left-0 top-full mt-2 w-48 list-none m-0 p-1.5 rounded-2xl border border-emerald-800/60 bg-[#07160f] shadow-xl"
+                  {sectionLinks.map((sec) => {
+                    const secActive = location.pathname === '/' && activeSection === sec.id;
+                    return (
+                      <a
+                        key={sec.id}
+                        href={`${basePrefix}#${sec.id}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleSectionNavigate(sec.id);
+                        }}
+                        className={clsx(
+                          'relative z-10 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                          secActive
+                            ? `gs-nav-pill-active text-white ${fallbackPill}`
+                            : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                        )}
                       >
-                        {EXPLORE_SECTIONS.map((sec) => (
-                          <li key={sec.id}>
-                            <a
-                              href={`${basePrefix}#${sec.id}`}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                handleSectionNavigate(sec.id);
-                              }}
-                              aria-current={onHome && activeSection === sec.id ? 'location' : undefined}
-                              className={clsx(
-                                'flex min-h-10 items-center rounded-xl px-3 text-sm font-semibold transition-colors',
-                                onHome && activeSection === sec.id
-                                  ? 'bg-red-700 text-white'
-                                  : 'text-emerald-50 hover:bg-emerald-900/50'
-                              )}
-                            >
-                              {sec.label}
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                        <span>{sec.label}</span>
+                      </a>
+                    );
+                  })}
                   {currentGameId && (
                     <NavLink
                       to={`/game/${currentGameId}`}
                       className={({ isActive }) =>
                         clsx(
-                          'relative z-10 flex min-h-9 items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                          'relative z-10 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
                           isActive
                             ? 'bg-amber-400 text-slate-950 shadow'
                             : 'text-amber-200 hover:bg-emerald-900/40'
                         )
                       }
                     >
-                      <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Gamepad2 className="w-3.5 h-3.5" />
                       Resume Game
                     </NavLink>
                   )}
                   <NavLink
                     to="/settings"
-                    className={({ isActive }) => clsx(pillBase, isActive ? pillOn : pillIdle)}
+                    className={({ isActive }) =>
+                      clsx(
+                        'relative z-10 flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap',
+                        isActive
+                          ? `gs-nav-pill-active text-white ${fallbackPill}`
+                          : 'text-emerald-100/80 hover:text-white hover:bg-emerald-900/40'
+                      )
+                    }
                   >
-                    <Settings className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Settings className="w-3.5 h-3.5" />
                     <span>Settings</span>
                   </NavLink>
                 </>
@@ -371,13 +294,13 @@ export function Layout({ children }: { children?: React.ReactNode }) {
           </nav>
 
           <div className="flex items-center gap-2 flex-shrink-0 whitespace-nowrap">
-            {!isSetupRoute && (
+            {location.pathname !== '/play' && !location.pathname.startsWith('/play/') && (
               <Link
                 to="/play"
-                className="hidden sm:inline-flex min-h-10 items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide shadow transition-all"
+                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide shadow transition-all"
               >
-                <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                Set Up a Match
+                <Play className="w-3.5 h-3.5 fill-current" />
+                PLAY NOW
               </Link>
             )}
             <button
@@ -385,7 +308,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               onClick={cycleAppTheme}
               title={`Theme: ${appTheme.toUpperCase()} (Click to switch Dark / Light / AMOLED)`}
               aria-label={`Switch theme (current: ${appTheme})`}
-              className="flex min-h-10 items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-[11px] font-bold whitespace-nowrap"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-[11px] font-bold whitespace-nowrap"
             >
               {appTheme === 'light' ? (
                 <Sun className="w-3.5 h-3.5 text-amber-400" />
@@ -433,23 +356,21 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                   );
                   setShowAuthModal(true);
                 }}
-                className="inline-flex min-h-10 items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-['Fredoka',sans-serif] font-bold text-white whitespace-nowrap shrink-0 transition-all"
-                aria-label="Guest sign in"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-['Fredoka',sans-serif] font-bold text-white whitespace-nowrap shrink-0 transition-all"
               >
-                <User className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                <User className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 <span className="hidden sm:inline">Guest Sign In</span>
               </button>
             )}
             <button
-              ref={mobileToggleRef}
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-navigation"
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white"
+              className="lg:hidden p-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white"
             >
-              {mobileMenuOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
+              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
           </div>
         </div>
@@ -459,102 +380,64 @@ export function Layout({ children }: { children?: React.ReactNode }) {
           <nav
             id="mobile-navigation"
             aria-label="Mobile navigation"
-            className="lg:hidden max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-emerald-800/40 bg-[#07160f] px-4 py-3"
+            className="lg:hidden border-t border-emerald-800/40 bg-[#07160f]/98 px-4 py-3 space-y-2"
           >
-            {(() => {
-              const itemBase =
-                'flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-sm font-semibold transition-colors';
-              const itemIdle = 'text-slate-100 hover:bg-white/10';
-              const itemOn = 'gs-nav-pill-active bg-red-700 text-white';
-              const sectionItem = (sec: { label: string; id: string }) => {
-                const active = onHome && activeSection === sec.id;
+            <div className="flex flex-wrap gap-1.5">
+              {navItems.map((item) => (
+                <NavLink
+                  key={item.name}
+                  to={item.href}
+                  end={item.href === '/'}
+                  onClick={item.href === '/' ? handleHomeNavigate : undefined}
+                  className={({ isActive }) => {
+                    const active =
+                      item.href === '/'
+                        ? isActive && !activeSection
+                        : isActive;
+                    return clsx(
+                      'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
+                      active
+                        ? 'gs-nav-pill-active bg-red-600 text-white border-red-400'
+                        : 'bg-white/5 text-slate-200 border-white/15'
+                    );
+                  }}
+                >
+                  <item.icon className="w-3.5 h-3.5" />
+                  {item.name}
+                </NavLink>
+              ))}
+              {sectionLinks.map((sec) => {
+                const secActive = location.pathname === '/' && activeSection === sec.id;
                 return (
-                  <li key={sec.id}>
-                    <a
-                      href={`${basePrefix}#${sec.id}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        handleSectionNavigate(sec.id);
-                      }}
-                      aria-current={active ? 'location' : undefined}
-                      className={clsx(itemBase, active ? itemOn : itemIdle)}
-                    >
-                      {sec.label}
-                    </a>
-                  </li>
+                  <a
+                    key={sec.id}
+                    href={`${basePrefix}#${sec.id}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleSectionNavigate(sec.id);
+                    }}
+                    className={clsx(
+                      'inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
+                      secActive
+                        ? 'gs-nav-pill-active bg-red-600 text-white border-red-400'
+                        : 'bg-white/5 text-slate-200 border-white/15'
+                    )}
+                  >
+                    {sec.label}
+                  </a>
                 );
-              };
-              return (
-                <ul className="list-none m-0 p-0 space-y-1">
-                  {!isSetupRoute && (
-                    <li className="sm:hidden pb-2">
-                      <Link
-                        to="/play"
-                        onClick={() => setMobileMenuOpen(false)}
-                        className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-emerald-400 text-slate-950 font-['Lilita_One',sans-serif] text-base tracking-wide"
-                      >
-                        <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                        Set Up a Match
-                      </Link>
-                    </li>
-                  )}
-                  <li>
-                    <NavLink
-                      to="/"
-                      end
-                      onClick={handleHomeNavigate}
-                      aria-current={homeActive ? 'page' : undefined}
-                      className={clsx(itemBase, homeActive ? itemOn : itemIdle)}
-                    >
-                      <Home className="w-4 h-4" aria-hidden="true" />
-                      Home
-                    </NavLink>
-                  </li>
-                  {currentGameId && (
-                    <li>
-                      <NavLink
-                        to={`/game/${currentGameId}`}
-                        className={clsx(itemBase, 'text-amber-200 hover:bg-white/10')}
-                      >
-                        <Gamepad2 className="w-4 h-4" aria-hidden="true" />
-                        Resume Game
-                      </NavLink>
-                    </li>
-                  )}
-                  <li>
-                    <a
-                      href={`${basePrefix}#${HOW_TO_PLAY_SECTION.id}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        handleSectionNavigate(HOW_TO_PLAY_SECTION.id);
-                      }}
-                      aria-current={howToPlayActive ? 'location' : undefined}
-                      className={clsx(itemBase, howToPlayActive ? itemOn : itemIdle)}
-                    >
-                      <BookOpen className="w-4 h-4" aria-hidden="true" />
-                      {HOW_TO_PLAY_SECTION.label}
-                    </a>
-                  </li>
-                  <li>
-                    <NavLink
-                      to="/settings"
-                      className={({ isActive }) => clsx(itemBase, isActive ? itemOn : itemIdle)}
-                    >
-                      <Settings className="w-4 h-4" aria-hidden="true" />
-                      Settings
-                    </NavLink>
-                  </li>
-                  <li className="pt-2">
-                    <p id="mobile-explore-label" className="px-3 text-[11px] font-bold uppercase tracking-wider text-amber-300">
-                      Explore
-                    </p>
-                    <ul aria-labelledby="mobile-explore-label" className="list-none m-0 mt-1 p-0 space-y-1">
-                      {EXPLORE_SECTIONS.map(sectionItem)}
-                    </ul>
-                  </li>
-                </ul>
-              );
-            })()}
+              })}
+              {location.pathname !== '/play' && !location.pathname.startsWith('/play/') && (
+                <Link
+                  to="/play"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-emerald-400 text-slate-950 font-['Lilita_One',sans-serif] text-xs tracking-wide"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  PLAY NOW
+                </Link>
+              )}
+            </div>
           </nav>
         )}
       </header>
@@ -622,7 +505,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">{children ?? <Outlet />}</main>
+      <main className="flex-1">{children ?? <Outlet />}</main>
     </div>
   );
 }
