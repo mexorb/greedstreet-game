@@ -317,7 +317,22 @@ export function Game() {
   const [rentPopPlayerId, setRentPopPlayerId] = useState<string | null>(null);
   const [showEmoteBar, setShowEmoteBar] = useState(false);
   const [confirmBankrupt, setConfirmBankrupt] = useState(false);
-  const [buildViewMode, setBuildViewMode] = useState<'cards' | 'bars'>('cards');
+  const [copiedRoomCode, setCopiedRoomCode] = useState(false);
+  const [buildViewMode, setBuildViewMode] = useState<'cards' | 'bars'>(() => {
+    try {
+      return localStorage.getItem('greedstreet_prop_view_mode') === 'bars' ? 'bars' : 'cards';
+    } catch {
+      return 'cards';
+    }
+  });
+  const handleSetBuildViewMode = (mode: 'cards' | 'bars') => {
+    setBuildViewMode(mode);
+    try {
+      localStorage.setItem('greedstreet_prop_view_mode', mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [floatingCashEvents, setFloatingCashEvents] = useState<{ id: string; text: string; tone?: 'gain' | 'loss' }[]>([]);
   const [animatedPositions, setAnimatedPositions] = useState<Record<string, number>>({});
   const [isPawnMoving, setIsPawnMoving] = useState<boolean>(false);
@@ -2190,6 +2205,30 @@ export function Game() {
                 </span>
               </button>
 
+              {roomCode && (
+                <button
+                  type="button"
+                  title="Copy room invite code"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(roomCode).catch(() => {});
+                    setCopiedRoomCode(true);
+                    setTimeout(() => setCopiedRoomCode(false), 1800);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/75 border border-white/20 text-[10px] font-bold text-slate-100 hover:bg-slate-900 shrink-0"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      roomTransportStatus === 'connected'
+                        ? 'bg-emerald-400'
+                        : roomTransportStatus === 'room_ended'
+                          ? 'bg-rose-500'
+                          : 'bg-amber-400 animate-pulse'
+                    }`}
+                  />
+                  <span>{copiedRoomCode ? 'Copied!' : roomCode}</span>
+                </button>
+              )}
+
               {/* Mobile & Tablet top-right utility buttons (full feature parity with PC) */}
               <div className="flex lg:hidden items-center gap-1 sm:gap-1.5 flex-wrap justify-end">
                 <button
@@ -3154,7 +3193,7 @@ export function Game() {
                 >
                   <button
                     type="button"
-                    onClick={() => setBuildViewMode('cards')}
+                    onClick={() => handleSetBuildViewMode('cards')}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${buildViewMode === 'cards'
                       ? 'bg-emerald-400 text-slate-950 shadow'
                       : 'text-slate-300 hover:text-white'
@@ -3164,7 +3203,7 @@ export function Game() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setBuildViewMode('bars')}
+                    onClick={() => handleSetBuildViewMode('bars')}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${buildViewMode === 'bars'
                       ? 'bg-emerald-400 text-slate-950 shadow'
                       : 'text-slate-300 hover:text-white'

@@ -70,7 +70,21 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
 }) => {
   const [tab, setTab] = useState<'propose' | 'active'>(initialTab);
   const [selectedTradeId, setSelectedTradeId] = useState<string | null>(activeTrade?.id ?? null);
-  const [propViewMode, setPropViewMode] = useState<'cards' | 'bars'>('cards');
+  const [propViewMode, setPropViewMode] = useState<'cards' | 'bars'>(() => {
+    try {
+      return localStorage.getItem('greedstreet_prop_view_mode') === 'bars' ? 'bars' : 'cards';
+    } catch {
+      return 'cards';
+    }
+  });
+  const handleSetPropViewMode = (mode: 'cards' | 'bars') => {
+    setPropViewMode(mode);
+    try {
+      localStorage.setItem('greedstreet_prop_view_mode', mode);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const pendingTrades =
     gameState.pendingTrades && gameState.pendingTrades.length > 0
@@ -476,7 +490,7 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                     >
                       <button
                         type="button"
-                        onClick={() => setPropViewMode('cards')}
+                        onClick={() => handleSetPropViewMode('cards')}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${
                           propViewMode === 'cards'
                             ? 'bg-emerald-400 text-slate-950 shadow'
@@ -488,7 +502,7 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setPropViewMode('bars')}
+                        onClick={() => handleSetPropViewMode('bars')}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all ${
                           propViewMode === 'bars'
                             ? 'bg-emerald-400 text-slate-950 shadow'

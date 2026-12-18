@@ -159,6 +159,7 @@
   padding: 4px 10px;
   box-shadow: none;
   transform: rotate(-4deg);
+  opacity: 0.72;
 }
 
 .center-brand-text {
