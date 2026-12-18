@@ -1195,12 +1195,30 @@ export function Game() {
     const newTransactions = txList.slice(prevTxCount);
     prevTxCountRef.current = txList.length;
 
+    const recentLogs: string[] = [];
+    const lastChance = gameState.chanceDiscard?.[gameState.chanceDiscard.length - 1];
+    if (lastChance?.text) {
+      recentLogs.push(`Chance: ${lastChance.text}`);
+    }
+    const lastChest = gameState.communityChestDiscard?.[gameState.communityChestDiscard.length - 1];
+    if (lastChest?.text) {
+      recentLogs.push(`Community Chest: ${lastChest.text}`);
+    }
+    if (gameState.lastTaxPaid) {
+      const taxPayer =
+        gameState.players.find((p) => p.id === gameState.lastTaxPaid?.playerId)?.name ?? 'Player';
+      recentLogs.push(
+        `${taxPayer} paid ${formatMoney(gameState.lastTaxPaid.amount)} ${gameState.lastTaxPaid.taxName}`
+      );
+    }
+
     const { events: newEvents, playGainChime } = buildContextualCashEvents({
       newTransactions,
       players: gameState.players,
       board: gameState.board,
       moneyDiffs,
       localOwnerId,
+      recentLogs,
     });
     if (playGainChime && Date.now() - lastCashChimeAtRef.current > 250) {
       lastCashChimeAtRef.current = Date.now();
@@ -1208,6 +1226,14 @@ export function Game() {
     }
     if (newEvents.length > 0) {
       setFloatingCashEvents((curr) => [...curr.slice(-2), ...newEvents]);
+      const latestEvent = newEvents[newEvents.length - 1];
+      if (latestEvent && !latestEvent.text.includes('rent')) {
+        showBoardNotification({
+          id: `cash-${latestEvent.id}`,
+          tone: latestEvent.tone === 'loss' ? 'tax' : 'chance',
+          text: latestEvent.text,
+        });
+      }
       if (floatingCashTimerRef.current) clearTimeout(floatingCashTimerRef.current);
       floatingCashTimerRef.current = setTimeout(() => {
         floatingCashTimerRef.current = null;
@@ -1216,7 +1242,7 @@ export function Game() {
         );
       }, 2400);
     }
-  }, [gameState?.id, gameState?.players, gameState?.transactions, gameState?.board]);
+  }, [gameState?.id, gameState?.players, gameState?.transactions, gameState?.board, gameState?.moveLog, showBoardNotification]);
 
   // Clean up pawn, chance, rent, chat, and board notification timers cleanly on unmount
   useEffect(() => {

@@ -611,28 +611,26 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                                 key={prop.id}
                                 type="button"
                                 onClick={() => onToggleOfferProp(prop.id)}
-                                className={`relative overflow-hidden rounded-xl border text-left transition-all flex flex-col justify-between bg-slate-950/65 ${
+                                style={{ backgroundColor: barColor }}
+                                className={`relative overflow-hidden px-2.5 py-1.5 rounded-xl font-['Fredoka',sans-serif] text-xs font-bold border text-left transition-all flex items-center justify-between gap-1 shadow-sm ${
+                                  isLight ? 'text-slate-950' : 'text-white'
+                                } ${
                                   selected
-                                    ? 'ring-2 ring-emerald-300 border-white shadow-lg'
-                                    : 'border-white/20 opacity-85 hover:opacity-100'
+                                    ? 'ring-2 ring-emerald-300 border-white shadow-lg opacity-100'
+                                    : 'border-white/35 opacity-80 hover:opacity-100'
                                 }`}
                               >
-                                <div className="h-2.5 w-full" style={{ backgroundColor: barColor }} />
-                                <div className="p-2 space-y-1">
-                                  <p className="font-['Fredoka',sans-serif] text-xs font-bold text-white leading-tight truncate">
-                                    {prop.name}
-                                  </p>
-                                  <div className="flex items-center justify-between gap-1">
-                                    <span className="text-[10px] font-semibold text-slate-300">
-                                      {formatMoney(prop.price)}
+                                <span className="truncate">{prop.name}</span>
+                                <span className="flex items-center gap-1 shrink-0">
+                                  <span className="text-[10px] font-extrabold opacity-90">
+                                    {formatMoney(prop.price)}
+                                  </span>
+                                  {selected && (
+                                    <span className="px-1 py-0.2 rounded bg-emerald-300 text-slate-950 text-[8px] font-black">
+                                      GIVE
                                     </span>
-                                    {selected && (
-                                      <span className="px-1.5 py-0.2 rounded bg-emerald-400 text-slate-950 text-[9px] font-black">
-                                        GIVE
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
+                                  )}
+                                </span>
                               </button>
                             );
                           })
@@ -708,28 +706,26 @@ export const TradeCenterModal: React.FC<TradeCenterModalProps> = React.memo(({
                                 key={prop.id}
                                 type="button"
                                 onClick={() => onToggleRequestProp(prop.id)}
-                                className={`relative overflow-hidden rounded-xl border text-left transition-all flex flex-col justify-between bg-slate-950/65 ${
+                                style={{ backgroundColor: barColor }}
+                                className={`relative overflow-hidden px-2.5 py-1.5 rounded-xl font-['Fredoka',sans-serif] text-xs font-bold border text-left transition-all flex items-center justify-between gap-1 shadow-sm ${
+                                  isLight ? 'text-slate-950' : 'text-white'
+                                } ${
                                   selected
-                                    ? 'ring-2 ring-amber-300 border-white shadow-lg'
-                                    : 'border-white/20 opacity-85 hover:opacity-100'
+                                    ? 'ring-2 ring-amber-300 border-white shadow-lg opacity-100'
+                                    : 'border-white/35 opacity-80 hover:opacity-100'
                                 }`}
                               >
-                                <div className="h-2.5 w-full" style={{ backgroundColor: barColor }} />
-                                <div className="p-2 space-y-1">
-                                  <p className="font-['Fredoka',sans-serif] text-xs font-bold text-white leading-tight truncate">
-                                    {prop.name}
-                                  </p>
-                                  <div className="flex items-center justify-between gap-1">
-                                    <span className="text-[10px] font-semibold text-slate-300">
-                                      {formatMoney(prop.price)}
+                                <span className="truncate">{prop.name}</span>
+                                <span className="flex items-center gap-1 shrink-0">
+                                  <span className="text-[10px] font-extrabold opacity-90">
+                                    {formatMoney(prop.price)}
+                                  </span>
+                                  {selected && (
+                                    <span className="px-1 py-0.2 rounded bg-amber-300 text-slate-950 text-[8px] font-black">
+                                      WANT
                                     </span>
-                                    {selected && (
-                                      <span className="px-1.5 py-0.2 rounded bg-amber-300 text-slate-950 text-[9px] font-black">
-                                        WANT
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
+                                  )}
+                                </span>
                               </button>
                             );
                           })

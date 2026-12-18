@@ -12,9 +12,7 @@ export interface ContextualCashResult {
 }
 
 function summarizeCardText(description: string): string {
-  const cleaned = description.replace(/^(Chance|Community Chest):\s*/i, '').trim();
-  if (cleaned.length <= 28) return cleaned;
-  return `${cleaned.slice(0, 25).trimEnd()}…`;
+  return description.replace(/\s+/g, ' ').trim();
 }
 
 export function buildContextualCashEvents(params: {
@@ -23,8 +21,9 @@ export function buildContextualCashEvents(params: {
   board: Property[];
   moneyDiffs: Array<{ player: Player; diff: number }>;
   localOwnerId?: string;
+  recentLogs?: string[];
 }): ContextualCashResult {
-  const { newTransactions, players, board, moneyDiffs, localOwnerId } = params;
+  const { newTransactions, players, board, moneyDiffs, localOwnerId, recentLogs = [] } = params;
   const playersById = new Map(players.map((p) => [p.id, p]));
   const boardById = new Map(board.map((p) => [p.id, p]));
   const events: FloatingCashEvent[] = [];
@@ -170,12 +169,18 @@ export function buildContextualCashEvents(params: {
     for (const { player, diff } of moneyDiffs) {
       if (viewerLost && player.isAI && diff > 0) continue;
       const tone: 'gain' | 'loss' = diff > 0 ? 'gain' : 'loss';
+      const matchingLog = [...recentLogs]
+        .reverse()
+        .find((entry) => entry.toLowerCase().includes(player.name.toLowerCase()));
+      const amountLabel = formatMoney(Math.abs(diff));
+      const fallbackText = matchingLog
+        ? `${matchingLog} (${diff > 0 ? `+${amountLabel}` : `-${amountLabel}`})`
+        : diff > 0
+          ? `${player.name} received ${amountLabel}`
+          : `${player.name} paid ${amountLabel}`;
       events.push({
         id: `${player.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        text:
-          diff > 0
-            ? `${player.name} received ${formatMoney(diff)}`
-            : `${player.name} paid ${formatMoney(Math.abs(diff))}`,
+        text: fallbackText,
         tone,
       });
       if (diff > 0 && player.id === localOwnerId) {

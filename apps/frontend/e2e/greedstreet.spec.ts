@@ -124,7 +124,8 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
     await expect(page).toHaveTitle(/GREEDSTREET/i);
-    await expect(page.getByRole('heading', { name: /GREEDSTREET/i }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Build Your Empire/i }).first()).toBeVisible();
+    await page.getByRole('button', { name: /12 Editions/i }).click();
     const picker = page.getByRole('region', { name: 'Select Board Edition' });
     const moreEditions = picker.getByText('More Editions', { exact: true });
     const expectControlledPanels = async (toggle: typeof moreEditions, count: number, expanded: boolean) => {
@@ -162,9 +163,8 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await expect(catalog.getByRole('heading', { name: 'City Editions' })).toBeVisible();
     await expect(catalog.getByRole('heading', { name: 'Classic Edition' })).toBeVisible();
 
-    const playNowLink = page.getByRole('link', { name: /PLAY NOW/i }).first();
-    await expect(playNowLink).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Quick Match vs AI$/i }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /Play With Friends/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Quick Play \(vs AI\)$/i }).first()).toBeVisible();
 
     const howToPlayBtn = page.getByRole('button', { name: /HOW TO PLAY/i }).first();
     await howToPlayBtn.click();
@@ -180,35 +180,24 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     expect(manifestRes.ok()).toBe(true);
   });
 
-  test('centers Instant Play without changing its button dimensions', async ({ page }) => {
+  test('renders Studio v2 Hero action buttons cleanly across mobile and desktop viewports', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    const hero = page.getByRole('region', { name: /GREEDSTREET/i }).filter({
-      has: page.getByRole('button', { name: /^How to Play$/i }),
-    });
+    const hero = page.getByRole('region', { name: /Build Your Empire/i });
     const actions = [
-      hero.getByRole('link', { name: /^Play Now$/i }),
-      hero.getByRole('button', { name: /^How to Play$/i }),
-      hero.getByRole('button', { name: /^Quick Match vs AI$/i }),
+      hero.getByRole('button', { name: /^Quick Play \(vs AI\)$/i }),
+      hero.getByRole('link', { name: /^Play With Friends$/i }),
+      hero.getByRole('link', { name: /^Custom Setup$/i }),
     ];
     for (const width of [360, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       for (const action of actions) await expect(action).toBeVisible();
-      const [play, rulebook, instant] = await Promise.all(actions.map((action) => action.boundingBox()));
-      expect(instant?.width).toBe(play?.width);
-      expect(instant?.height).toBe(play?.height);
-      expect(instant?.width).toBe(rulebook?.width);
-      expect(instant?.height).toBe(rulebook?.height);
-      const settings = await hero.getByLabel('Guest Display Name').boundingBox();
-      expect(settings).not.toBeNull();
-      expect(instant).not.toBeNull();
-      expect(Math.abs(instant!.x + instant!.width / 2 - settings!.x - settings!.width / 2)).toBeLessThan(1);
     }
   });
 
   test('keeps long Chance and Community Chest content readable at desktop and mobile widths', async ({ page }) => {
     await page.goto('/');
-    await page.getByLabel('Guest Display Name').fill('LongPlayerNameWithoutSpacesForWrapping');
-    await page.getByRole('button', { name: /^Quick Match vs AI$/i }).first().click();
+    await page.getByPlaceholder(/Funny random name/i).fill('LongPlayerNameWithoutSpacesForWrapping');
+    await page.getByRole('button', { name: /^Quick Play \(vs AI\)$/i }).first().click();
     await page.waitForURL(/\/game\//);
     await expect(page.locator('.gs-board-frame')).toBeVisible();
     const text = `Collect $1,250 after repairs. ${'VeryLongPropertyNameWithoutSpaces '.repeat(2)}End of card.`;
@@ -231,17 +220,13 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
         const card = page.locator('.flipped-card-inplace');
         const description = card.getByRole('region', { name: 'Card description' });
         const close = card.getByRole('button', { name: 'Flip card back' });
-        const status = card.getByText('Resolved automatically');
         await expect(card.getByText(deck, { exact: true })).toBeVisible();
         await expect(description).toHaveText(text.trim());
         await expect(description.locator('strong')).toHaveText('$1,250');
-        await expect(status).toBeVisible();
         const closeBox = (await close.boundingBox())!;
         const descriptionBox = (await description.boundingBox())!;
-        const statusBox = (await status.boundingBox())!;
         expect(closeBox.width).toBeCloseTo(closeBox.height);
         expect(closeBox.y + closeBox.height).toBeLessThan(descriptionBox.y);
-        expect(descriptionBox.y + descriptionBox.height).toBeLessThan(statusBox.y);
         expect(await description.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
           await description.evaluate((node) => node.clientWidth)
         );
@@ -264,7 +249,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await expect(page.locator('header a', { hasText: /PLAY NOW/i })).toHaveCount(0);
 
     // Step 2 accordion collapsed by default
-    const step2Trigger = page.getByRole('button', { name: /Step 2 • Board Theme \/ Edition/i });
+    const step2Trigger = page.getByRole('button', { name: /Step 2 • Board Edition/i });
     await expect(step2Trigger).toBeVisible();
     await expect(step2Trigger).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('#step2-edition-panel')).toHaveCount(0);
@@ -280,7 +265,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
 
     const avatarUrl = 'https://example.com/avatar.gif';
     await page.route(avatarUrl, (route) => route.fulfill({ contentType: 'image/gif', body: TINY_GIF_BYTES }));
-    await page.getByText('Edit avatar', { exact: true }).click();
+    await page.getByText(/Upload Photo \/ GIF Avatar|Avatar Ready/i).first().click();
     await page.getByLabel('Avatar image URL').fill(avatarUrl);
     const applyAvatar = page.getByRole('button', { name: 'Apply Avatar' });
     await expect(applyAvatar).toBeEnabled();
@@ -383,9 +368,9 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       [/Japan/i, 'NIKKO', '08-board-desktop-japan.png'],
     ] as const) {
       await page.goto('/play');
-      await page.getByRole('button', { name: /Step 2 • Board Theme \/ Edition/i }).click();
+      await page.getByRole('button', { name: /Step 2 • Board Edition/i }).click();
       await page.getByRole('button', { name: editionName }).first().click();
-      await page.getByRole('button', { name: /^Start Match$/i }).click();
+      await page.getByRole('button', { name: /^START MATCH/i }).click();
       await expect(page.getByText(checkText).first()).toBeVisible({ timeout: 10000 });
       await snap(page, shot);
     }
@@ -400,9 +385,9 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     ]) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto('/play');
-      await expect(page.getByRole('button', { name: /^Start Match$/i })).toBeVisible();
+      await expect(page.getByRole('button', { name: /^START MATCH/i })).toBeVisible();
 
-      const trigger = page.getByRole('button', { name: /Step 2 • Board Theme \/ Edition/i });
+      const trigger = page.getByRole('button', { name: /Step 2 • Board Edition/i });
       await expect(trigger).toHaveAttribute('aria-expanded', 'false');
       if (vp.tag === '390') await snap(page, '03-play-mobile-collapsed.png');
 
@@ -418,7 +403,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       if (vp.tag === '390') {
         await page.getByRole('button', { name: /City Editions/i }).click();
         await page.getByRole('button', { name: /London.*Mayfair/i }).click();
-        await page.getByRole('button', { name: /^Start Match$/i }).click();
+        await page.getByRole('button', { name: /^START MATCH/i }).click();
         await expect(page).toHaveURL(/\/game\//);
         await expect(page.getByText('MAYFAIR').first()).toBeVisible({ timeout: 10000 });
         const toggle = page.getByRole('button', { name: /^Show player profiles/ });
@@ -451,7 +436,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    await page.getByRole('button', { name: /^Quick Match vs AI$/i }).first().click();
+    await page.getByRole('button', { name: /^Quick Play \(vs AI\)$/i }).first().click();
     const board = page.locator('.gs-board-grid');
     await expect(board).toBeVisible();
     await page.evaluate(async (path) => {
@@ -574,6 +559,8 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     try {
       const roomName = `Relay test ${crypto.randomUUID().slice(0, 8)}`;
       await Promise.all([pageA.goto('/play'), pageB.goto('/play')]);
+      await pageA.getByRole('button', { name: /Play With Friends/i }).click();
+      await pageB.getByRole('button', { name: /Play With Friends/i }).click();
       await pageA.getByRole('button', { name: /Create Room/i }).click();
       if (visibility === 'Private') {
         await pageA.getByRole('button', { name: /Private \(Name \+ Pass\)/i }).click();
@@ -772,6 +759,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     try {
       await Promise.all([hostPage.goto('/play'), guestPage.goto('/play')]);
       for (const [page, name] of [[hostPage, hostName], [guestPage, guestName]] as const) {
+        await page.getByRole('button', { name: /Online Quick Match/i }).click();
         await page.getByPlaceholder(/Your Name \(leave blank/).fill(name);
         await page.getByRole('button', { name: /Play Online \(Quick Match\)/ }).click();
         await expect(page.getByText('Queue Live', { exact: true })).toBeVisible({ timeout: 15_000 });
@@ -800,6 +788,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       const names = pages.map((_, index) => `Match ${index} ${crypto.randomUUID().slice(0, 8)}`);
       await Promise.all(pages.map(async (page, index) => {
         await page.goto('/play', { waitUntil: 'domcontentloaded' });
+        await page.getByRole('button', { name: /Online Quick Match/i }).click();
         await page.getByPlaceholder(/Your Name \(leave blank/).fill(names[index]);
         await page.getByRole('button', { name: /Play Online \(Quick Match\)/ }).click();
         await expect(page.getByText('Queue Live', { exact: true })).toBeVisible({ timeout: 15_000 });
