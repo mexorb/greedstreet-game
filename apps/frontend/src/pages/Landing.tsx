@@ -1000,7 +1000,7 @@ export function Landing() {
                 Settings
               </Link>
               <a
-                href="https://github.com/mohitwarke/greedstreet-game"
+                href="https://github.com/mexorb/greedstreet-game"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 hover:text-white transition-colors"

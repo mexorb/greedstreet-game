@@ -57,6 +57,6 @@
       "cache": false
     }
   },
-  "globalEnv": ["NODE_ENV", "DATABASE_URL", "REDIS_URL", "JWT_SECRET"],
+  "globalEnv": ["NODE_ENV", "VITE_MQTT_BROKER_URL", "VITE_GOOGLE_CLIENT_ID"],
   "globalDependencies": [".env*"]
 }

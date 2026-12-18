@@ -1,576 +1,297 @@
 # GREEDSTREET — Architecture Document
 
-> **Current Reality**: `apps/frontend` runs **100% browser-only** using `@greedstreet/shared`, `@greedstreet/game-engine`, `@greedstreet/rules-engine`, and `@greedstreet/ui-components` with IndexedDB persistence (`apps/backend` and `apps/ai-worker` are unimplemented future blueprints). See [Agent.md](./Agent.md) for the exact live file map.
+This document describes the architecture that is genuinely implemented and integrated into the running GREEDSTREET application. Proposed but unimplemented ideas are documented separately in [FUTURE_ARCHITECTURE.md](./FUTURE_ARCHITECTURE.md).
 
 ## Project Overview
-A web-based, real-time multiplayer GreedStreet game with:
-- Real-time multiplayer with friend lobbies
-- Custom rules/house rules engine
-- AI opponents with difficulty levels
-- Tournament/leaderboard system
-- Modding/plugin system
-- Cross-platform sync
 
----
+GREEDSTREET is a **100% browser-only** property-trading strategy game. The frontend, game engine, AI, multiplayer networking, and persistence all run in the browser. No backend server, database, or application infrastructure is required to build or play the game.
 
-## Tech Stack Recommendation
+Multiplayer rooms use MQTT over WebSocket through a public broker (default: `wss://broker.emqx.io:8084/mqtt`, overridable via `VITE_MQTT_BROKER_URL`). Game state is synchronized peer-to-peer within a room, with the host acting as the authoritative state source.
 
-### Monorepo Structure (Nx or Turborepo)
+## Tech Stack
+
+### Monorepo Structure (Turborepo)
+
 ```
 greedstreet-game/
 ├── apps/
-│   ├── frontend/          # React + TypeScript + Vite
-│   ├── backend/           # Node.js + TypeScript + Fastify
-│   └── ai-worker/         # AI computation (Web Worker or separate service)
+│   └── frontend/          # React + TypeScript + Vite + Playwright
 ├── packages/
-│   ├── shared/            # Shared types, constants, utilities
-│   ├── game-engine/       # Core game logic (rules, state machine)
-│   ├── rules-engine/      # Custom rules/house rules system
-│   ├── networking/        # WebSocket protocols, message types
-│   ├── modding/           # Plugin system, sandboxing
-│   └── ui-components/     # Shared React components
-├── tools/
-│   ├── eslint-config/
-│   ├── tsconfig/
-│   └── jest-preset/
-└── docker/
-    ├── docker-compose.yml
-    ├── Dockerfile.frontend
-    ├── Dockerfile.backend
-    └── Dockerfile.ai-worker
+│   ├── shared/            # Shared game types, constants, utilities, Zod schemas
+│   ├── game-engine/       # Game state machine, move validation, rules, serialization
+│   ├── rules-engine/      # Custom rule definitions and processor (standalone, not imported by frontend)
+│   ├── networking/        # Socket.IO client/server package (standalone, not used by browser app)
+│   ├── modding/           # Plugin API and sandbox (standalone, not used by browser app)
+│   └── ui-components/     # Board, deed, dice, cards, and reusable UI components
+└── tools/
+    ├── eslint-config/     # Shared ESLint configuration
+    └── tsconfig/          # Shared TypeScript configuration
 ```
 
-### Frontend (apps/frontend)
-- **Framework**: React 18 + TypeScript + Vite
-- **State Management**: Zustand (lightweight) + React Query (server state)
-- **Real-time**: Socket.io-client
-- **Styling**: Tailwind CSS + Headless UI
-- **Animation**: Framer Motion
-- **Testing**: Vitest + React Testing Library
-- **Build**: Vite + TypeScript
+### Frontend (`apps/frontend`)
 
-### Backend (apps/backend)
-- **Runtime**: Node.js 20+ (LTS)
-- **Framework**: Fastify (fast, TypeScript-native)
-- **Real-time**: Socket.io (WebSocket + fallback)
-- **Database**: PostgreSQL 15+ (Prisma ORM)
-- **Cache/Session**: Redis 7+ (ioredis)
-- **Auth**: JWT + bcrypt (or NextAuth if adding social login)
-- **Validation**: Zod
-- **Testing**: Vitest + Supertest
-- **Observability**: Pino (logging), OpenTelemetry
-
-### AI Worker (apps/ai-worker)
-- **Option A**: Web Worker in frontend (simpler, no extra infra)
-- **Option B**: Separate Node.js service (better for complex AI, scales independently)
-- **Algorithm**: Minimax with alpha-beta pruning + Monte Carlo Tree Search (MCTS)
-- **Difficulty**: Configurable search depth, evaluation function weights
+- **Framework**: React 18 + TypeScript
+- **Build tool**: Vite
+- **Styling**: Tailwind CSS
+- **Animations**: Framer Motion
+- **State management**: Zustand (`gameStore`, `authStore`)
+- **Persistence**: IndexedDB (via `idb`) and localStorage
+- **Real-time networking**: MQTT (`mqtt` package) over WebSocket
+- **Testing**: Vitest (unit), Playwright (E2E)
+- **Linting**: ESLint
+- **Type checking**: TypeScript (`tsc --noEmit`)
 
 ### Shared Packages
-- **shared**: Types, enums, constants, utility functions
-- **game-engine**: Pure TypeScript, no dependencies - core rules, state machine, serialization
-- **rules-engine**: Rule definition DSL, validation, composition
-- **networking**: Message types, protocol definitions, serialization
-- **modding**: Plugin API, sandbox (VM2 or isolated-vm), manifest schema
-- **ui-components**: Reusable React components (board, pieces, cards, dice)
 
----
+| Package | Role | Used by browser app? |
+|---------|------|---------------------|
+| `@greedstreet/shared` | Game types, constants, board editions, Zod validation schemas | Yes |
+| `@greedstreet/game-engine` | Game state machine, move validation, rules, serialization | Yes |
+| `@greedstreet/rules-engine` | Custom rule DSL, rule processor, built-in house rules | No (standalone) |
+| `@greedstreet/ui-components` | Board, pieces, cards, dice, UI components | Yes |
+| `@greedstreet/networking` | Socket.IO client/server protocol and classes | No (standalone prototype) |
+| `@greedstreet/modding` | Plugin manifest, sandbox (isolated-vm), plugin API | No (standalone prototype) |
 
-## Core Game Engine Design
+See section **Unused or Partially Integrated Packages** for details on packages that exist in the repository but are not part of the active runtime.
 
-### State Machine
+## Game Architecture
+
+### Game Engine and State Machine
+
+The game engine (`@greedstreet/game-engine`) implements a deterministic state machine with these phases:
+
 ```
-GamePhase:
-  LOBBY -> SETUP -> PLAYING -> AUCTION -> TRADING -> JAIL_DECISION -> TURN_END -> GAME_OVER
-```
-
-### Core Entities
-- **Game**: id, phase, players[], board, currentPlayerIndex, turnCount, rulesConfig, createdAt
-- **Player**: id, name, color, money, properties[], position, inJail, jailTurns, isAI, aiDifficulty
-- **Property**: id, name, type (street/railroad/utility), price, rent[], ownerId, mortgaged, houses, hotel
-- **Card**: id, type (chance/community), text, action
-- **Move**: playerId, type, data, timestamp
-
-### Serialization
-- Full game state serializable to JSON
-- Deterministic replay from initial state + move log
-- Optimistic UI updates with server reconciliation
-
----
-
-## Real-Time Multiplayer Architecture
-
-### WebSocket Protocol (Socket.io)
-```
-Client -> Server Events:
-  - create-lobby { rulesConfig, isPrivate, maxPlayers }
-  - join-lobby { lobbyId, playerName }
-  - leave-lobby
-  - start-game
-  - make-move { move }
-  - propose-trade { targetPlayerId, offer, request }
-  - respond-trade { tradeId, accept }
-  - chat-message { text }
-
-Server -> Client Events:
-  - lobby-created { lobbyId, state }
-  - lobby-updated { state }
-  - player-joined { player }
-  - player-left { playerId }
-  - game-started { gameState }
-  - game-state-update { gameState }
-  - move-made { move, newState }
-  - trade-proposed { trade }
-  - trade-resolved { tradeId, accepted }
-  - player-eliminated { playerId }
-  - game-ended { winner, finalState }
-  - error { code, message }
-  - sync-request { gameId } (for cross-platform sync)
+LOBBY → SETUP → PLAYING → AUCTION → TRADING → JAIL_DECISION → TURN_END → GAME_OVER
 ```
 
-### Lobby System
-- Public lobbies (quick match)
-- Private lobbies (invite code, friends only)
-- Lobby settings: rules config, max players, AI fill
-- Host migration on disconnect
-- Reconnection support with state sync
+Core actions include:
+- `rollDice`, `buyProperty`, `startAuction`, `auctionBid`, `passAuction`
+- `payJailBail`, `useGetOutOfJailFree`, `buildHouse`, `sellHouse`
+- `mortgageProperty`, `unmortgageProperty`
+- `proposeTrade`, `acceptTrade`, `rejectTrade`, `expireTrade`
+- `endTurn`, `declareBankruptcy`, `collectRent`, `expireRent`
 
----
+The engine validates moves, executes them, logs them, and detects game-over conditions. Full game state is serializable to JSON for saving and replay.
 
-## Custom Rules / House Rules Engine
+### Shared Types
 
-### Rule Definition (JSON/YAML)
-```yaml
-rules:
-  - id: "free-parking-jackpot"
-    name: "Free Parking Jackpot"
-    description: "Taxes and fees go to Free Parking"
-    category: "economy"
-    enabled: true
-    config:
-      collectOnLanding: true
-  
-  - id: "auction-on-decline"
-    name: "Mandatory Auction"
-    description: "Unbought properties go to auction immediately"
-    category: "property"
-    enabled: true
-```
+`@greedstreet/shared` defines all TypeScript types and constants:
+- `GameState`, `Player`, `Property`, `TradeOffer`, `Auction`, `Move`, `Card`
+- `RulesConfig` with house-rule settings (Free Parking jackpot, taxes, auction behavior, jail rules, building limits, trading, victory conditions)
+- `BoardEdition` union type: `classic`, `indian`, `usa`, `uk`, `japan`, `uae`, `france`, `london`, `tokyo`, `newyork`, `dubai`, `paris`
+- `AIDifficulty`: `easy`, `medium`, `hard`, `expert`
+- `GamePhase`, `PlayerAction`, `PropertyType`, `PropertyGroup`
+- Zod schemas for runtime validation of game state, players, properties, lobbies, and moves
 
-### Rule Categories
-- **Economy**: Starting money, salary, taxes, free parking
-- **Property**: Auctions, building limits, mortgages
-- **Jail**: Turns to escape, double roll rules, bail cost
-- **Trading**: Restrictions, forced trades
-- **Winning**: Bankruptcy only, time limit, wealth threshold
-- **Custom**: User-defined via modding system
+### Zustand State Management
 
-### Implementation
-- Rule registry with validation
-- Composable rule modifiers (decorator pattern)
-- Server-authoritative rule enforcement
-- Client-side prediction for UI
+The frontend uses Zustand stores:
+- `useGameStore` — current game state, engine instance, player actions, AI timers, auction/trade UI state, room transport status, avatar sync
+- `useAuthStore` — user/session state, guest login, profile updates
 
----
+### Game Actions, Rules, and State Updates
 
-## AI Opponents
+Game actions flow through `GameEngine.applyMove()`. House rules are defined in `@greedstreet/game-engine/src/rules.ts` as built-in `CustomRule` definitions (Free Parking jackpot, double GO salary, no auctions, unlimited houses, free bail, snake eyes bonus, trade anytime, etc.) and applied through the `RulesConfig` passed to each game.
 
-### Difficulty Levels
-| Level | Search Depth | MCTS Sims | Evaluation Complexity | Personality |
-|-------|-------------|-----------|----------------------|-------------|
-| Easy  | 1-2         | 50        | Basic (money + props) | Random-ish  |
-| Medium| 3-4         | 200       | Standard             | Balanced    |
-| Hard  | 5-6         | 1000      | Advanced             | Aggressive  |
-| Expert| 7+          | 5000      | Full (ML-enhanced)   | Optimal     |
+The frontend game store (`gameStore.ts`) wraps engine calls, handles optimistic updates, AI turn scheduling, offline persistence via IndexedDB, and multiplayer state synchronization.
 
-### AI Architecture
-- **Evaluation Function**: Weighted features (liquidity, property sets, development, opponent threat)
-- **Search**: Minimax + Alpha-Beta + MCTS hybrid
-- **Personality**: Configurable risk tolerance, trading aggression, building strategy
-- **Learning**: Optional - record games for ML training (future)
+### UI Component Packages
 
-### Integration
-- AI runs in Web Worker (frontend) or separate service (backend)
-- Same interface as human player (makeMove callback)
-- Deterministic for replay (seeded RNG)
+`@greedstreet/ui-components` provides:
+- `Board` — 40-space board with property tiles, player tokens, houses/hotels
+- `PropertyDetail` — property information modal
+- `PlayerPanel` — player money, properties, and status
+- `AuctionModal`, `TradeModals` — auction and trading UI
+- `MiniHouse3D`, `MiniHotel3D` — 3D building models
+- `CubeDice3D` — 3D dice
+- `PlayerAvatar` — URL-based avatar rendering
+- Button, Input, Select, Modal, Toast, and other shared UI primitives
 
----
+## Persistence
 
-## Tournament & Leaderboard System
+### IndexedDB and Browser-Local Persistence
 
-### Data Model
-- **Tournament**: id, name, format, rulesConfig, status, schedule, participants[], prizes
-- **Match**: id, tournamentId, round, players[], gameId, result
-- **Leaderboard**: playerId, rating (Elo/Glicko), wins, losses, streak, season
-- **Season**: id, startDate, endDate, leaderboardSnapshot
+The frontend uses IndexedDB (via the `idb` library) for offline-first persistence:
+- **Saved games**: `games` object store with game state, last-synced timestamp
+- **Lobbies**: room metadata and rosters stored in localStorage
+- **Settings**: app theme, AI speed, animations, player name, avatar URL
+- **Plugins**: stored plugin manifests and code (modding package, not active in browser app)
 
-### Features
-- Swiss/Elimination/Round-robin formats
-- Real-time bracket updates
-- Spectator mode for tournament games
-- Rating system (Glicko-2 for accuracy)
-- Seasonal rewards
+`apps/frontend/src/services/storage.ts` provides `saveGameOffline()` and `getGameOffline()` for game save/load. The game store autosaves on state changes and loads saved games on startup.
 
----
+### Saved Game Functionality
 
-## Modding / Plugin System
+Players can save and load games locally. Saved games persist across browser sessions. A confirmation-protected clear-saves action is available. Existing local saves remain readable across versions; a few old internal identifiers are intentionally retained for compatibility.
 
-### Plugin Manifest
-```json
-{
-  "name": "Custom Board",
-  "version": "1.0.0",
-  "author": "User",
-  "description": "Space-themed board",
-  "type": "board-skin",
-  "entry": "index.js",
-  "apiVersion": "1.0",
-  "permissions": ["board:render", "assets:load"]
-}
-```
+## AI
 
-### Plugin Types
-- **Board Skins**: Visual themes, custom property names/art
-- **Rule Packs**: Bundled house rules
-- **Piece Sets**: Custom token models
-- **AI Personalities**: Custom evaluation weights
-- **Game Modes**: Variants (speed, team, etc.)
+### Local AI Implementation
 
-### Sandboxing
-- VM2 or isolated-vm for code execution
-- Permission system (file system, network, game API)
-- Resource limits (CPU, memory, time)
-- Content Security Policy for assets
+AI opponents run entirely in the browser (`apps/frontend/src/services/localAI.ts`). There is no separate AI worker service and no server-side AI.
 
-### Distribution
-- Local plugins (user folder)
-- Workshop/registry (future)
-- Version compatibility checking
+### Decision-Making and Gameplay Integration
 
----
+The AI implements:
+- `decideAIMove()` — selects the AI's move for the current game state
+- `evaluateAIAuctionBid()` — determines auction bidding behavior
+- `evaluateAITradeOffer()` — evaluates incoming trade offers
+- `maybeProposeAITrade()` — initiates trade offers from AI players
+- `evaluateAIRentCollection()` — AI rent collection decisions
 
-## Cross-Platform Sync
+Four difficulty levels are supported: Easy, Medium, Hard, and Expert. AI behavior includes human-like mistakes, occasional mortgage/unmortgage/sell decisions, and dynamic bidding/trading. AI players are integrated into the game store's turn scheduler and run on timers to simulate thinking delay.
 
-### Strategy
-- **Account System**: Email/password + OAuth (Google, GitHub, Discord)
-- **Cloud Save**: Game state, preferences, replays, custom rules synced to PostgreSQL
-- **Device Management**: List linked devices, revoke access
-- **Conflict Resolution**: Last-write-wins with manual merge for complex state
-- **Offline Support**: Local-first (IndexedDB), sync on reconnect
+**No Minimax, MCTS, or separate AI worker is implemented.** The AI uses heuristic evaluation functions rather than tree-search algorithms.
 
-### Implementation
-- Backend: REST API + WebSocket for real-time sync
-- Frontend: Dexie.js (IndexedDB wrapper) + sync engine
-- Conflict-free replicated data types (CRDTs) for concurrent edits
+## Multiplayer
 
----
+### MQTT-Based Networking
 
-## Database Schema (Prisma)
+Multiplayer uses MQTT over WebSocket (`mqtt` package). The default broker is `wss://broker.emqx.io:8084/mqtt`, overridable via the `VITE_MQTT_BROKER_URL` environment variable. All clients in a deployment must use the same broker.
 
-```prisma
-model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  username      String    @unique
-  passwordHash  String
-  avatarUrl     String?
-  rating        Int       @default(1200)
-  ratingDeviation Float   @default(350)
-  volatility    Float     @default(0.06)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  games         GamePlayer[]
-  tournaments   TournamentParticipant[]
-  devices       Device[]
-  plugins       Plugin[]
-  customRules   CustomRules[]
-}
+### Public and Private Rooms
 
-model Game {
-  id            String    @id @default(cuid())
-  lobbyId       String?   @unique
-  phase         GamePhase
-  rulesConfig   Json
-  state         Json      // Full serialized state
-  moveLog       Json[]    // For replay
-  currentTurn   Int       @default(0)
-  winnerId      String?
-  startedAt     DateTime?
-  endedAt       DateTime?
-  createdAt     DateTime  @default(now())
-  players       GamePlayer[]
-  tournamentId  String?
-  tournament    Tournament? @relation(fields: [tournamentId], references: [id])
-}
+- **Public rooms**: Listed in a public directory, joinable by anyone with the room code.
+- **Private rooms**: Require a password to join. Room metadata (including password) is stored in localStorage.
 
-model GamePlayer {
-  id        String  @id @default(cuid())
-  gameId    String
-  userId    String?
-  user      User?   @relation(fields: [userId], references: [id])
-  playerIndex Int
-  name      String
-  color     String
-  isAI      Boolean @default(false)
-  aiDifficulty String?
-  finalRank Int?
-  game      Game    @relation(fields: [gameId], references: [id], onDelete: Cascade)
-}
+Room codes use the `GR-` prefix followed by random alphanumeric characters. Rooms can be shared via URL (`/play?room=<code>`).
 
-model Lobby {
-  id            String    @id @default(cuid())
-  code          String    @unique // 6-char invite code
-  hostId        String
-  host          User      @relation(fields: [hostId], references: [id])
-  name          String
-  isPrivate     Boolean   @default(true)
-  maxPlayers    Int       @default(6)
-  rulesConfig   Json
-  status        LobbyStatus
-  players       LobbyPlayer[]
-  gameId        String?   @unique
-  game          Game?     @relation(fields: [gameId], references: [id])
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-}
+### Quick Match
 
-model LobbyPlayer {
-  id        String  @id @default(cuid())
-  lobbyId   String
-  lobby     Lobby   @relation(fields: [lobbyId], references: [id], onDelete: Cascade)
-  userId    String?
-  user      User?   @relation(fields: [userId], references: [id])
-  playerIndex Int
-  name      String
-  color     String
-  isReady   Boolean @default(false)
-  isAI      Boolean @default(false)
-  aiDifficulty String?
-}
+Quick Match places the player into an available public room or creates one, with a countdown timer to start the game.
 
-model Tournament {
-  id          String   @id @default(cuid())
-  name        String
-  format      TournamentFormat
-  rulesConfig Json
-  status      TournamentStatus
-  maxPlayers  Int
-  currentRound Int    @default(0)
-  startedAt   DateTime?
-  endedAt     DateTime?
-  createdAt   DateTime @default(now())
-  participants TournamentParticipant[]
-  matches     Match[]
-}
+### Host/Guest State Synchronization
 
-model TournamentParticipant {
-  id            String     @id @default(cuid())
-  tournamentId  String
-  tournament    Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
-  userId        String
-  user          User       @relation(fields: [userId], references: [id])
-  seed          Int?
-  eliminatedAt  DateTime?
-  finalRank     Int?
-}
+The host acts as the authoritative state source:
+- Host sends `STATE_SYNC` messages with the full game state after each action.
+- Guests receive and apply state updates via `applyRemoteGameState()`.
+- Guests send `ACTION_REQUEST` messages; the host validates and responds with `ACTION_ACK`.
+- Spectators can join rooms as read-only observers.
 
-model Match {
-  id            String   @id @default(cuid())
-  tournamentId  String
-  tournament    Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
-  round         Int
-  player1Id     String
-  player2Id     String
-  gameId        String?  @unique
-  game          Game?    @relation(fields: [gameId], references: [id])
-  winnerId      String?
-  status        MatchStatus
-  scheduledAt   DateTime?
-  startedAt     DateTime?
-  endedAt       DateTime?
-}
+### Reconnection and Recovery
 
-model Device {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name      String
-  platform  String
-  token     String   @unique
-  lastSeen  DateTime @default(now())
-  createdAt DateTime @default(now())
-}
+- Clients persist their `TAB_CLIENT_ID` in localStorage/sessionStorage.
+- On reconnect, clients can request state sync via `SYNC_REQUEST`.
+- Active room matches are tracked in localStorage for recovery after page reload.
+- Guest sync retry logic handles transient disconnections.
 
-model Plugin {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name        String
-  version     String
-  type        PluginType
-  manifest    Json
-  code        String   // Source code
-  isPublic    Boolean  @default(false)
-  downloads   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-}
+### Message and State Synchronization Flow
 
-model CustomRules {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name        String
-  description String?
-  rules       Json     // Rule definitions
-  isPublic    Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-}
+1. Player action → `ACTION_REQUEST` (with `requestId`, `expectedStateVersion`, `move`)
+2. Host validates via `validateHostActionEnvelope()` (sender match, turn order, state version)
+3. Host applies move via `GameEngine.applyMove()`
+4. Host broadcasts `STATE_SYNC` with updated `GameState`
+5. Guests apply the state and send `ACTION_ACK` back to the requester
+6. Avatar updates use `AVATAR_SYNC` / `AVATAR_REQUEST` for cross-peer synchronization
 
-model Replay {
-  id        String   @id @default(cuid())
-  gameId    String   @unique
-  game      Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
-  data      Json     // Compressed move log + initial state
-  views     Int      @default(0)
-  createdAt DateTime @default(now())
-}
+All inbound MQTT messages are validated by `parseAndValidateRoomEnvelope()` in `roomProtocol.ts`, which checks message size, sender identity, payload shape, and allowed message types.
 
-enum GamePhase {
-  LOBBY
-  SETUP
-  PLAYING
-  AUCTION
-  TRADING
-  JAIL_DECISION
-  TURN_END
-  GAME_OVER
-}
-
-enum LobbyStatus {
-  WAITING
-  STARTING
-  IN_GAME
-  FINISHED
-}
-
-enum TournamentFormat {
-  SWISS
-  ELIMINATION
-  ROUND_ROBIN
-}
-
-enum TournamentStatus {
-  UPCOMING
-  REGISTRATION
-  IN_PROGRESS
-  COMPLETED
-  CANCELLED
-}
-
-enum MatchStatus {
-  PENDING
-  IN_PROGRESS
-  COMPLETED
-  FORFEIT
-}
-
-enum PluginType {
-  BOARD_SKIN
-  RULE_PACK
-  PIECE_SET
-  AI_PERSONALITY
-  GAME_MODE
-}
-```
-
----
-
-## Development Workflow
-
-### Local Development
-```bash
-# Install dependencies
-pnpm install
-
-# Start all services (with Docker)
-docker-compose up -d
-
-# Run database migrations
-pnpm db:migrate
-
-# Start dev servers
-pnpm dev          # All apps
-pnpm dev:frontend # Frontend only
-pnpm dev:backend  # Backend only
-```
-
-### Testing
-```bash
-pnpm test           # All tests
-pnpm test:unit      # Unit tests
-pnpm test:integration # Integration tests
-pnpm test:e2e       # Playwright E2E
-```
-
-### Code Quality
-```bash
-pnpm lint           # ESLint
-pnpm typecheck      # TypeScript
-pnpm format         # Prettier
-```
-
----
+**Security note**: Public MQTT relays do not cryptographically authenticate client IDs. Room privacy is not cryptographic; do not use sensitive passwords.
 
 ## Deployment
 
-### Production (Docker + Kubernetes/Cloud Run)
-- Frontend: Static hosting (Vercel, Netlify, Cloudflare Pages)
-- Backend: Container (Cloud Run, Fly.io, Railway, K8s)
-- Database: Managed PostgreSQL (Neon, Supabase, RDS)
-- Redis: Managed (Upstash, Redis Cloud, ElastiCache)
-- WebSocket: Sticky sessions or Redis adapter for scaling
+### GitHub Pages
 
-### CI/CD (GitHub Actions)
-- Lint, typecheck, test on PR
-- Build Docker images on merge to main
-- Deploy to staging on main
-- Deploy to production on tag
+GREEDSTREET is deployed as a static site to GitHub Pages.
 
----
+### GitHub Actions
 
-## Security Considerations
+Two workflows are defined:
 
-- **Authentication**: JWT with short expiry, refresh tokens
-- **Authorization**: Resource-based (game ownership, lobby membership)
-- **Rate Limiting**: Per-IP and per-user (API + WebSocket)
-- **Input Validation**: Zod schemas on all endpoints
-- **Plugin Sandbox**: Strict permissions, no filesystem/network
-- **Replay Protection**: Nonce-based for critical actions
-- **Data Privacy**: GDPR-compliant, data export/delete
+1. **`.github/workflows/deploy-pages.yml`** — Builds and deploys to GitHub Pages on push to `master`:
+   - Installs dependencies with `pnpm install --frozen-lockfile --ignore-scripts`
+   - Runs lint, typecheck, and unit tests
+   - Builds the frontend with `VITE_BASE_PATH` set to the repository-relative path
+   - Adds an SPA 404 fallback (`cp dist/index.html dist/404.html`)
+   - Uploads and deploys the Pages artifact
 
----
+2. **`.github/workflows/e2e.yml`** — Runs Playwright E2E tests on push/PR:
+   - Installs dependencies and Playwright Chromium
+   - Starts an isolated MQTT WebSocket relay (mosquitto) via Docker
+   - Runs Playwright tests against `ws://127.0.0.1:9001/mqtt`
 
-## Scalability Targets
+### Build and Deployment Process
 
-| Metric | Target |
-|--------|--------|
-| Concurrent Games | 10,000+ |
-| Concurrent Players | 50,000+ |
-| WebSocket Connections | 100,000+ |
-| API Latency (p99) | < 100ms |
-| Game State Sync | < 50ms |
-| AI Move Calculation | < 200ms (Hard) |
+```powershell
+# Install dependencies
+pnpm.cmd install --ignore-scripts
 
----
+# Build frontend for production
+pnpm.cmd --filter @greedstreet/frontend build
 
-## Future Extensibility
+# The build output is in apps/frontend/dist/
+```
 
-- **Mobile Apps**: React Native (share ~80% code)
-- **Desktop**: Tauri (Rust backend, web frontend)
-- **Spectator Mode**: Read-only WebSocket connections
-- **Streaming Integration**: Twitch/YouTube overlays
-- **ML AI**: Train on replay data
-- **Blockchain**: Optional NFT pieces/boards (separate mode)
-- **Accessibility**: Screen reader, high contrast, keyboard nav
+The Vite build uses `VITE_BASE_PATH` (defaults to `/`) for the repository-relative base path on GitHub Pages. Environment variables `VITE_GOOGLE_CLIENT_ID` and `VITE_MQTT_BROKER_URL` can be set as GitHub Actions variables.
+
+### Live URL
+
+[https://mexorb.github.io/greedstreet-game/](https://mexorb.github.io/greedstreet-game/)
+
+## Unused or Partially Integrated Packages
+
+The following packages exist in the repository but are **not** part of the active browser runtime:
+
+### `packages/networking` — Socket.IO Prototype
+
+Contains a Socket.IO client (`GreedStreetClient`) and server (`GreedStreetServer`) with Zod-validated message schemas. **Not imported or used by `apps/frontend`.** The browser app uses MQTT (`mqtt` package) via `friendLobby.ts` and `roomProtocol.ts`, not Socket.IO. This package is a standalone prototype.
+
+### `packages/modding` — Plugin/Sandbox Prototype
+
+Contains a plugin manifest schema, `isolated-vm`-based sandbox, and plugin API. **Not imported or used by `apps/frontend`.** The `vite.config.ts` alias map does not include `@greedstreet/modding`. This package is a standalone prototype and its native `isolated-vm` dependency is skipped during installation with `--ignore-scripts`.
+
+### `packages/rules-engine` — Rule Definitions and Processor
+
+Contains a rule registry, rule engine, DSL, and 25+ built-in house rules. **Not imported by `apps/frontend`.** The frontend's game engine (`@greedstreet/game-engine`) contains its own `RuleRegistry` and built-in house rules in `rules.ts`. The `rules-engine` package is a standalone package that exists in the workspace but is not part of the active runtime import graph.
+
+### Other Dormant Components
+
+- `apps/backend`, `apps/ai-worker` — Do not exist in the repository. No backend or AI worker service is implemented.
+- `docker/` directory — Does not exist. No Docker configuration is present.
+- Database (PostgreSQL/Prisma), Redis, authentication (JWT), tournaments, leaderboards, cloud saves — Not implemented. These are future proposals documented in `FUTURE_ARCHITECTURE.md`.
+
+## Architecture Diagram
+
+```mermaid
+graph TD
+    subgraph Browser["Browser (Client)"]
+        React["React 18 + Vite"]
+        Zustand["Zustand Stores<br/>(gameStore, authStore)"]
+        GameEngine["Game Engine<br/>(@greedstreet/game-engine)"]
+        Shared["Shared Types & Constants<br/>(@greedstreet/shared)"]
+        UI["UI Components<br/>(@greedstreet/ui-components)"]
+        AI["Local AI<br/>(localAI.ts)"]
+        MQTT["MQTT Client<br/>(mqtt over WebSocket)"]
+        IDB[("IndexedDB<br/>(idb)")]
+        LS[("localStorage<br/>(settings, rooms, avatars)")]
+    end
+
+    subgraph Broker["MQTT Broker<br/>(Public, e.g. broker.emqx.io:8084)"]
+        Topics["Room Topics<br/>(GR-<code>)"]
+    end
+
+    React --> Zustand
+    Zustand --> GameEngine
+    GameEngine --> Shared
+    React --> UI
+    Zustand --> AI
+    Zustand --> MQTT
+    MQTT <--> Topics
+    Zustand --> IDB
+    Zustand --> LS
+
+    style Browser fill:#e1f5e1,stroke:#333
+    style Broker fill:#fff3e0,stroke:#333
+```
+
+## Runtime Dependencies
+
+The active runtime depends only on:
+- React 18, React DOM
+- TypeScript, Vite
+- Tailwind CSS, Framer Motion
+- Zustand, TanStack React Query
+- `idb` (IndexedDB), `mqtt` (MQTT over WebSocket)
+- `lucide-react` (icons)
+- `@greedstreet/shared`, `@greedstreet/game-engine`, `@greedstreet/ui-components` (workspace packages)
+
+No backend, database, Redis, authentication service, or container orchestration is required.
