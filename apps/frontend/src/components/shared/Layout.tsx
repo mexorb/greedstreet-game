@@ -24,14 +24,18 @@ import clsx from 'clsx';
 
 const HOW_TO_PLAY_SECTION = { label: 'How to Play', id: 'how-to-play' };
 const EXPLORE_SECTIONS = [
-  { label: 'About', id: 'about' },
   { label: 'Features', id: 'features' },
-  { label: 'Screenshots', id: 'screenshots' },
+  { label: 'About', id: 'about' },
   { label: 'FAQ', id: 'faq' },
 ];
 const EXPLORE_IDS = EXPLORE_SECTIONS.map((s) => s.id);
 // Order matches the section order on the Home page so scroll-spy picks the last section passed.
-const TRACKED_SECTION_IDS = ['how-to-play', 'about', 'features', 'screenshots', 'faq'];
+const TRACKED_SECTION_IDS = ['how-to-play', 'features', 'about', 'faq'];
+
+const scrollBehavior = (): ScrollBehavior =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ? 'auto'
+    : 'smooth';
 
 export function Layout({ children }: { children?: React.ReactNode }) {
   const location = useLocation();
@@ -77,7 +81,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     const el = document.getElementById(id);
     if (el) {
       manualScrollUntilRef.current = Date.now() + 900;
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
     }
   }, [location.pathname, location.hash]);
 
@@ -162,7 +166,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
         navigate('/', { replace: true });
       }
       if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: scrollBehavior() });
       }
     }
   };
@@ -175,7 +179,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
       setActiveSection(sectionId);
       const el = document.getElementById(sectionId);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
       }
       navigate(`/#${sectionId}`, { replace: true });
       return;
@@ -459,7 +463,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
           <nav
             id="mobile-navigation"
             aria-label="Mobile navigation"
-            className="lg:hidden max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-emerald-800/40 bg-[#07160f] px-4 py-3"
+            className="gs-fade-in lg:hidden max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-emerald-800/40 bg-[#07160f] px-4 py-3"
           >
             {(() => {
               const itemBase =

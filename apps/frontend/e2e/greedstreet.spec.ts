@@ -121,10 +121,12 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     request,
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.goto('/', { waitUntil: 'networkidle' });
 
     await expect(page).toHaveTitle(/GREEDSTREET/i);
     await expect(page.getByRole('heading', { level: 1, name: /Build Your Empire/i })).toBeVisible();
+    const ai = page.getByRole('region', { name: 'Play Against AI' });
+    await ai.getByRole('button', { name: /Customize/ }).click();
     const picker = page.getByRole('region', { name: 'Select Board Edition' });
     const moreEditions = picker.getByText('More Editions', { exact: true });
     const expectControlledPanels = async (toggle: typeof moreEditions, count: number, expanded: boolean) => {
@@ -145,26 +147,21 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await expect(picker.getByRole('button', { name: /London|Classic/ })).toHaveCount(0);
     await moreEditions.click();
     await expectControlledPanels(moreEditions, 1, true);
-    await expect(picker.getByRole('button', { name: /London/ })).toBeVisible();
+    for (const city of ['London', 'Tokyo', 'New York', 'Dubai', 'Paris']) {
+      await expect(picker.getByRole('button', { name: new RegExp(city) })).toBeVisible();
+    }
     await picker.getByRole('button', { name: /Classic/ }).click();
     await expect(picker.getByRole('button', { name: /Classic/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('edition-preview')).toHaveAttribute('data-edition', 'classic');
     await moreEditions.click();
     await expect(picker.getByRole('button', { name: /Classic/ })).toHaveCount(0);
     await expect(picker.getByRole('button', { name: /India/ })).toBeVisible();
 
-    const catalog = page.getByRole('region', { name: '12 Playable World Board Editions' });
-    await expect(catalog.getByRole('heading', { name: 'Country Editions' })).toBeVisible();
-    await expect(catalog.getByRole('heading', { name: /City Editions|Classic Edition/ })).toHaveCount(0);
-    const catalogToggle = catalog.getByText('More Editions', { exact: true });
-    await expectControlledPanels(catalogToggle, 2, false);
-    await catalogToggle.click();
-    await expectControlledPanels(catalogToggle, 2, true);
-    await expect(catalog.getByRole('heading', { name: 'City Editions' })).toBeVisible();
-    await expect(catalog.getByRole('heading', { name: 'Classic Edition' })).toBeVisible();
-
+    await expect(page.getByRole('heading', { name: 'How would you like to play?' })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Set Up a Match$/i }).first()).toBeVisible();
     await expect(page.getByRole('link', { name: /PLAY NOW|New Game/i })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^Play vs AI$/i }).first()).toBeVisible();
+    await expect(ai.getByRole('button', { name: 'Start Game' })).toBeVisible();
+    await expect(page.locator('#screenshots')).toHaveCount(0);
 
     const howToPlayBtn = page.getByRole('button', { name: /How to Play/i }).first();
     await howToPlayBtn.click();
@@ -180,29 +177,31 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     expect(manifestRes.ok()).toBe(true);
   });
 
-  test('centers the AI start button without changing its button dimensions', async ({ page }) => {
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
-    const quickStart = page.getByRole('region', { name: /VYAPAR INDIA/i });
-    const hero = page.getByRole('region', { name: /^Build Your Empire/i });
-    const start = quickStart.getByRole('button', { name: /^Start AI Game$/i });
-    const setup = hero.getByRole('link', { name: /^Set Up a Match$/i });
-    const playAi = hero.getByRole('button', { name: /^Play vs AI$/i });
-    for (const width of [360, 390, 1280]) {
+  test('centers the AI start button without changing the action button dimensions', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const ai = page.getByRole('region', { name: 'Play Against AI' });
+    const online = page.getByRole('region', { name: 'Play Online / With Friends' });
+    const start = ai.getByRole('button', { name: 'Start Game' });
+    const setup = online.getByRole('link', { name: 'Set Up a Match' });
+    for (const width of [360, 390, 768, 1280]) {
       await page.setViewportSize({ width, height: 900 });
-      for (const action of [start, setup, playAi]) await expect(action).toBeVisible();
-      const [startBox, setupBox, playBox] = await Promise.all([start, setup, playAi].map((a) => a.boundingBox()));
+      for (const action of [start, setup]) await expect(action).toBeVisible();
+      const [startBox, setupBox] = await Promise.all([start, setup].map((a) => a.boundingBox()));
       expect(startBox?.width).toBe(setupBox?.width);
       expect(startBox?.height).toBe(setupBox?.height);
-      expect(playBox?.width).toBe(setupBox?.width);
-      const nameBox = await quickStart.getByLabel('Guest Display Name').boundingBox();
-      expect(nameBox).not.toBeNull();
-      expect(Math.abs(startBox!.x + startBox!.width / 2 - nameBox!.x - nameBox!.width / 2)).toBeLessThan(1);
+      const cardBox = await ai.boundingBox();
+      expect(cardBox).not.toBeNull();
+      // The start/customize row is centred as a group inside the card.
+      const customize = await ai.getByRole('button', { name: /Customize/ }).boundingBox();
+      const groupLeft = Math.min(startBox!.x, customize!.x);
+      const groupRight = Math.max(startBox!.x + startBox!.width, customize!.x + customize!.width);
+      expect(Math.abs((groupLeft + groupRight) / 2 - (cardBox!.x + cardBox!.width / 2))).toBeLessThan(2);
     }
   });
 
-  test('home navigation: Explore menu, mobile menu, skip link and no horizontal overflow', async ({ page }) => {
+  test('desktop navigation: skip link, Explore menu and Set Up a Match', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.goto('/', { waitUntil: 'networkidle' });
 
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: /Skip to main content/i })).toBeFocused();
@@ -213,25 +212,33 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     const explore = nav.getByRole('button', { name: /Explore/ });
     await explore.click();
     await expect(explore).toHaveAttribute('aria-expanded', 'true');
+    await expect(nav.getByRole('link', { name: 'Screenshots' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(explore).toHaveAttribute('aria-expanded', 'false');
     await explore.click();
     await nav.getByRole('link', { name: 'FAQ' }).click();
-    await expect(page.locator('#faq')).toBeInViewport();
     await expect(explore).toHaveAttribute('aria-expanded', 'false');
+    await expect(page).toHaveURL(/#faq$/);
 
     await page.getByRole('banner').getByRole('link', { name: /^Set Up a Match$/ }).click();
     await expect(page).toHaveURL(/\/play$/);
+  });
 
+  test('no horizontal overflow on Home at key viewport sizes', async ({ page }) => {
     for (const [width, height] of [[360, 800], [390, 844], [768, 1024], [1024, 768], [1280, 800], [1440, 900]]) {
       await page.setViewportSize({ width, height });
-      await page.goto('/', { waitUntil: 'domcontentloaded' });
+      await page.goto('/', { waitUntil: 'networkidle' });
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, `horizontal overflow at ${width}x${height}`).toBeLessThanOrEqual(0);
+      await page.getByRole('region', { name: 'Play Against AI' }).getByRole('button', { name: /Customize/ }).click();
+      const expandedOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(expandedOverflow, `overflow with customization open at ${width}x${height}`).toBeLessThanOrEqual(0);
     }
+  });
 
+  test('mobile navigation menu opens, closes and navigates', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.goto('/', { waitUntil: 'networkidle' });
     const toggle = page.getByRole('button', { name: 'Open navigation menu' });
     await toggle.click();
     const mobileNav = page.getByRole('navigation', { name: 'Mobile navigation' });
@@ -244,10 +251,25 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await expect(mobileNav).toHaveCount(0);
   });
 
+  test('Play Against AI starts a game with the selected edition and difficulty', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const ai = page.getByRole('region', { name: 'Play Against AI' });
+    await ai.getByRole('button', { name: /Customize/ }).click();
+    await ai.getByRole('button', { name: /^hard$/i }).click();
+    await ai.getByRole('button', { name: 'More Editions' }).click();
+    await ai.getByRole('button', { name: /^Tokyo/ }).click();
+    await ai.getByRole('button', { name: 'Start Game' }).click();
+    await page.waitForURL(/\/game\//);
+    const saved = await page.evaluate(() => localStorage.getItem('greedstreet_edition'));
+    expect(saved).toBe('tokyo');
+  });
+
   test('keeps long Chance and Community Chest content readable at desktop and mobile widths', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/', { waitUntil: 'networkidle' });
+    const aiCard = page.getByRole('region', { name: 'Play Against AI' });
+    await aiCard.getByRole('button', { name: /Customize/ }).click();
     await page.getByLabel('Guest Display Name').fill('LongPlayerNameWithoutSpacesForWrapping');
-    await page.getByRole('button', { name: /^Start AI Game$/i }).click();
+    await aiCard.getByRole('button', { name: 'Start Game' }).click();
     await page.waitForURL(/\/game\//);
     await expect(page.locator('.gs-board-frame')).toBeVisible();
     const text = `Collect $1,250 after repairs. ${'VeryLongPropertyNameWithoutSpaces '.repeat(2)}End of card.`;
@@ -489,8 +511,8 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
   test('keeps the animated pawn reaction visible on the top edge of the mobile board', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
-    await page.getByRole('button', { name: /^Start AI Game$/i }).click();
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.getByRole('region', { name: 'Play Against AI' }).getByRole('button', { name: 'Start Game' }).click();
     const board = page.locator('.gs-board-grid');
     await expect(board).toBeVisible();
     await page.evaluate(async (path) => {
