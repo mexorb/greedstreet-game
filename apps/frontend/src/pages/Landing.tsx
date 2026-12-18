@@ -16,12 +16,12 @@ import {
   ShieldCheck,
   ExternalLink,
   Check,
+  Info,
 } from 'lucide-react';
 import {
   AIDifficulty,
   WORLD_EDITIONS,
   getBoardForEdition,
-  formatMoney,
   type BoardEdition,
 } from '@greedstreet/shared';
 import { useGameStore } from '../store/gameStore';
@@ -79,13 +79,13 @@ const CORE_FEATURES = [
 const HOW_TO_PLAY_STEPS = [
   {
     step: '01',
-    title: 'Set Up a Match or Play vs AI',
-    body: 'Click Set Up a Match to open Match Setup for Online Quick Match, Friend Rooms, or custom AI games — or hit Play vs AI to jump straight onto the board against three AI opponents.',
+    title: 'Choose Play Online or Play vs AI',
+    body: 'Choose Play Online to access Worldwide Quick Match, Create Room, and Join Room (public or private) — or choose Play vs AI and click Start Game to jump onto the board against three AI opponents.',
   },
   {
     step: '02',
     title: 'Pick a World Edition & Players',
-    body: 'Choose any of the 12 World Editions, customize player names, pawn colors, or profile photos, and toggle optional House Rules such as Free Parking Jackpot or $100 / $50 Jail Bail.',
+    body: 'Choose any of the 12 World Editions under Customize (Play vs AI) or in Match Setup (Play Online), customize player names, pawn colors, or profile photos, and toggle optional House Rules such as Free Parking Jackpot or $100 / $50 Jail Bail.',
   },
   {
     step: '03',
@@ -155,17 +155,17 @@ const FAQ_ITEMS = [
   {
     question: 'Can I play against AI?',
     answer:
-      'Yes. You can start an instant 4-player Quick Match against AI bots from the home page or customize up to 6 Human and AI players with Easy, Medium, and Hard difficulty levels.',
+      'Yes. Choose Play vs AI on the home page and click Start Game for an instant 4-player local match against AI bots, or customize board edition and Easy, Medium, and Hard difficulty levels.',
   },
   {
     question: 'How do I create a multiplayer game?',
     answer:
-      'Click Set Up a Match to open Match Setup, then choose either Online Multiplayer (Worldwide Quick Match) or click Create Room under Play With Friends to launch a Public or Private room and share the link.',
+      'Choose Play Online on the home page, then select Online Quick Match (Worldwide) or click Create Room under Play With Friends to launch a Public or Private room and share the link.',
   },
   {
     question: "How do I join a friend's game?",
     answer:
-      'Open the invite link shared by the room host or enter the room code in the Play With Friends section on Match Setup, enter your player name (plus room password for Private rooms), and click Ready Up.',
+      'Open the invite link shared by the room host or click Play Online, enter the room code in Join Room, enter your player name (plus room password for Private rooms), and click Ready Up.',
   },
   {
     question: 'What board editions are available?',
@@ -450,6 +450,9 @@ export function Landing() {
     () => WORLD_EDITIONS.find((e) => e.id === edition)?.category !== 'country'
   );
   const [catalogMoreOpen, setCatalogMoreOpen] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [onlineInfoOpen, setOnlineInfoOpen] = useState(false);
+  const [aiInfoOpen, setAiInfoOpen] = useState(false);
   const [showRulebook, setShowRulebook] = useState(false);
   const [playerNameInput, setPlayerNameInput] = useState<string>(() =>
     user?.username ||
@@ -466,10 +469,6 @@ export function Landing() {
 
   const selectedEditionMeta =
     WORLD_EDITIONS.find((e) => e.id === edition) ?? WORLD_EDITIONS[0];
-  const spotlightSpaces = useMemo(() => {
-    const board = getBoardForEdition(edition);
-    return [board[39], board[37], board[24]].filter(Boolean);
-  }, [edition]);
   // Board lookups are expensive, so compute every edition's highlight line only once.
   const editionHighlights = useMemo(
     () =>
@@ -570,44 +569,16 @@ export function Landing() {
                 id="hero-heading"
                 className="font-['Lilita_One',sans-serif] text-4xl sm:text-5xl tracking-wide text-white leading-[1.08]"
               >
-                GREEDSTREET – Build Your Empire.{' '}
+                Build Your Empire.{' '}
                 <span className="text-amber-300">Rule the Streets.</span>
               </h1>
 
               <p className="font-['Plus_Jakarta_Sans',sans-serif] text-base sm:text-lg text-slate-200 max-w-xl leading-relaxed">
-                GREEDSTREET is a free property-trading board game. Buy streets, negotiate trades and outsmart your rivals to become the wealthiest player — solo against AI or online with friends.
+                Buy streets, negotiate trades and outsmart your rivals to become the wealthiest player — play online with others or locally against AI.
               </p>
             </div>
 
-            {/* Primary Calls to Action */}
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-stretch gap-3">
-                <Link
-                  to="/play"
-                  aria-describedby="hero-setup-hint"
-                  className={`${HOME_ACTION_CLASS} border-transparent bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-lg`}
-                >
-                  <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-                  Set Up a Match
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleQuickMatch}
-                  aria-describedby="hero-ai-hint"
-                  className={`${HOME_ACTION_CLASS} border-transparent bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg`}
-                >
-                  Play vs AI
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
-              <ul className="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-300 max-w-xl list-none p-0 m-0">
-                <li id="hero-setup-hint">
-                  <strong className="text-emerald-300">Set Up a Match:</strong> pick players, online or friend rooms and house rules.
-                </li>
-                <li id="hero-ai-hint">
-                  <strong className="text-amber-300">Play vs AI:</strong> start instantly against three AI opponents.
-                </li>
-              </ul>
+            <div>
               <button
                 type="button"
                 onClick={() => setShowRulebook(true)}
@@ -617,38 +588,145 @@ export function Landing() {
                 New here? How to Play
               </button>
             </div>
+          </div>
 
-            <section aria-labelledby="edition-picker-heading" className="space-y-2">
-              <h2 id="edition-picker-heading" className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-                Select Board Edition
-              </h2>
-              <div role="group" aria-label="Country editions" className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300 w-16 shrink-0">
-                  Countries
-                </span>
-                {EDITIONS_BY_CATEGORY.country.map((ed) => (
-                  <EditionChip
-                    key={ed.id}
-                    id={ed.id}
-                    label={ed.label}
-                    selected={edition === ed.id}
-                    onSelect={handleSelectEdition}
-                  />
-                ))}
-                <MoreEditionsToggle open={pickerMoreOpen} controls="more-editions" onToggle={() => setPickerMoreOpen((open) => !open)} />
+          {/* Right: Two Primary Game Modes (Play Online & Play vs AI) */}
+          <div className="lg:col-span-5 space-y-4">
+            {/* 1. Play Online */}
+            <section
+              aria-labelledby="mode-online-heading"
+              className="gs-surface bg-[#141926]/95 border border-emerald-400/30 rounded-[28px] p-5 shadow-xl space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center shrink-0">
+                    <Globe2 className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 id="mode-online-heading" className="text-base font-bold text-white leading-tight">
+                      Play Online
+                    </h2>
+                    <p className="text-xs text-slate-300">Play against other people.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-expanded={onlineInfoOpen}
+                  aria-controls="play-online-info"
+                  aria-label="More info about Play Online"
+                  title="Includes Online Quick Match, Create Room, and Join Room (public or private rooms)."
+                  onClick={() => setOnlineInfoOpen((open) => !open)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 shrink-0 transition-colors"
+                >
+                  <Info className="w-4 h-4" aria-hidden="true" />
+                </button>
               </div>
-                <div id="more-editions" hidden={!pickerMoreOpen} className="space-y-1.5 gs-fade-in">
-                  {(
-                    [
-                      { key: 'city', label: 'Cities' },
-                      { key: 'classic', label: 'Classic' },
-                    ] as const
-                  ).map((group) => (
-                    <div key={group.key} role="group" aria-label={`${group.label} editions`} className="flex flex-wrap items-center gap-1.5">
+
+              {onlineInfoOpen && (
+                <p
+                  id="play-online-info"
+                  className="gs-fade-in rounded-xl border border-white/10 bg-black/25 px-3 py-2 text-xs text-slate-300 leading-relaxed"
+                >
+                  Opens Online Quick Match, Create Room, and Join Room for public tables or password-protected private games with friends.
+                </p>
+              )}
+
+              <div className="flex justify-center pt-0.5">
+                <Link
+                  to="/play"
+                  className={`${HOME_ACTION_CLASS} border-transparent bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-lg`}
+                >
+                  <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+                  Play Online
+                </Link>
+              </div>
+            </section>
+
+            {/* 2. Play vs AI */}
+            <section
+              aria-labelledby="mode-ai-heading"
+              className="gs-surface bg-[#141926]/95 border border-amber-300/30 rounded-[28px] p-5 shadow-xl space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-2xl bg-amber-500/15 border border-amber-300/30 flex items-center justify-center shrink-0">
+                    <Bot className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h2 id="mode-ai-heading" className="text-base font-bold text-white leading-tight">
+                      Play vs AI
+                    </h2>
+                    <p className="text-xs text-slate-300">Play against AI.</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-expanded={aiInfoOpen}
+                  aria-controls="play-ai-info"
+                  aria-label="More info about Play vs AI"
+                  title="Starts a local match on this device against 3 AI opponents (not online matchmaking)."
+                  onClick={() => setAiInfoOpen((open) => !open)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 shrink-0 transition-colors"
+                >
+                  <Info className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              {aiInfoOpen && (
+                <p
+                  id="play-ai-info"
+                  className="gs-fade-in rounded-xl border border-white/10 bg-black/25 px-3 py-2 text-xs text-slate-300 leading-relaxed"
+                >
+                  Starts an offline local game on this device against 3 AI opponents. Use Customize to pick a board edition, AI difficulty, or your name.
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-black/25 border border-white/10 px-3 py-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                  <EditionFlag id={selectedEditionMeta.id} className="w-4 h-3" />
+                  <span>{selectedEditionMeta.label}</span>
+                </span>
+                <span className="font-semibold text-amber-300 capitalize">
+                  {quickDifficulty} AI
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-0.5">
+                <button
+                  type="button"
+                  onClick={handleQuickMatch}
+                  className={`${HOME_ACTION_CLASS} border-transparent bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg`}
+                >
+                  Start Game
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-expanded={customizeOpen}
+                  aria-controls="ai-customize"
+                  onClick={() => setCustomizeOpen((open) => !open)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/25 bg-white/5 px-3.5 text-xs font-semibold text-slate-100 hover:bg-white/10 transition-colors"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                  Customize
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={`h-3.5 w-3.5 transition-transform duration-200 ${customizeOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              </div>
+
+              {customizeOpen && (
+                <div id="ai-customize" className="gs-fade-in space-y-3 border-t border-white/10 pt-3">
+                  <section aria-labelledby="edition-picker-heading" className="space-y-2">
+                    <h3 id="edition-picker-heading" className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                      Select Board Edition
+                    </h3>
+                    <div role="group" aria-label="Country editions" className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300 w-16 shrink-0">
-                        {group.label}
+                        Countries
                       </span>
-                      {EDITIONS_BY_CATEGORY[group.key].map((ed) => (
+                      {EDITIONS_BY_CATEGORY.country.map((ed) => (
                         <EditionChip
                           key={ed.id}
                           id={ed.id}
@@ -657,124 +735,92 @@ export function Landing() {
                           onSelect={handleSelectEdition}
                         />
                       ))}
+                      <MoreEditionsToggle open={pickerMoreOpen} controls="more-editions" onToggle={() => setPickerMoreOpen((open) => !open)} />
                     </div>
-                  ))}
-                </div>
-            </section>
-          </div>
-
-          {/* Right: Clean Material 3 Quick-Start Surface + Live Preview Artwork */}
-          <div className="lg:col-span-5">
-            <section
-              aria-labelledby="quick-start-heading"
-              className="gs-surface bg-[#141926]/95 border border-white/15 rounded-[28px] p-5 sm:p-6 shadow-xl space-y-4"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-2xl bg-sky-500/15 border border-sky-400/25 flex items-center justify-center">
-                  <Globe2 className="w-4 h-4 text-sky-300" aria-hidden="true" />
-                </div>
-                <div>
-                  <h2 id="quick-start-heading" className="text-sm font-bold text-white leading-tight flex items-center gap-1.5">
-                    <EditionFlag id={selectedEditionMeta.id} className="w-4 h-3" />
-                    <span>{selectedEditionMeta.centerTitle}</span>
-                  </h2>
-                  <p className="text-[11px] text-slate-300">Quick Start · Selected Edition · 3 AI Rivals</p>
-                </div>
-              </div>
-
-              <EditionPreview
-                key={selectedEditionMeta.id}
-                src={EDITION_PREVIEW_IMAGES[selectedEditionMeta.id] ? `${assetBase}${EDITION_PREVIEW_IMAGES[selectedEditionMeta.id]}` : undefined}
-                edition={selectedEditionMeta.id}
-                label={selectedEditionMeta.label}
-                title={selectedEditionMeta.centerTitle}
-              />
-
-              {/* Top Landmarks */}
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
-                  Featured Properties ({selectedEditionMeta.label})
-                </p>
-                <div className="grid grid-cols-3 gap-2">
-                  {spotlightSpaces.map((sp) => (
-                    <div
-                      key={sp.name}
-                      className="rounded-2xl bg-black/25 border border-white/10 p-2 text-center"
-                    >
-                      <p className="text-[11px] font-semibold text-amber-200 truncate" title={sp.name}>
-                        {sp.name}
-                      </p>
-                      <p className="text-sm font-bold text-white mt-0.5">
-                        {formatMoney(sp.price)}
-                      </p>
+                    <div id="more-editions" hidden={!pickerMoreOpen} className="space-y-1.5 gs-fade-in">
+                      {(
+                        [
+                          { key: 'city', label: 'Cities' },
+                          { key: 'classic', label: 'Classic' },
+                        ] as const
+                      ).map((group) => (
+                        <div key={group.key} role="group" aria-label={`${group.label} editions`} className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300 w-16 shrink-0">
+                            {group.label}
+                          </span>
+                          {EDITIONS_BY_CATEGORY[group.key].map((ed) => (
+                            <EditionChip
+                              key={ed.id}
+                              id={ed.id}
+                              label={ed.label}
+                              selected={edition === ed.id}
+                              onSelect={handleSelectEdition}
+                            />
+                          ))}
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              </div>
+                  </section>
 
-              {/* Name & Bot Difficulty */}
-              <div className="space-y-3">
-                <div>
-                  <label
-                    htmlFor="landing-display-name"
-                    className="block text-[11px] font-semibold text-slate-200 mb-1"
-                  >
-                    Guest Display Name
-                  </label>
-                  <input
-                    id="landing-display-name"
-                    type="text"
-                    value={playerNameInput}
-                    onChange={(e) => setPlayerNameInput(e.target.value)}
-                    aria-describedby="landing-display-name-hint"
-                    placeholder="Your Name (blank = funny random name)"
-                    className="w-full min-h-11 px-4 py-2 rounded-full bg-black/30 border border-white/25 text-white text-sm focus:outline-none focus:border-emerald-400"
+                  <EditionPreview
+                    key={selectedEditionMeta.id}
+                    src={EDITION_PREVIEW_IMAGES[selectedEditionMeta.id] ? `${assetBase}${EDITION_PREVIEW_IMAGES[selectedEditionMeta.id]}` : undefined}
+                    edition={selectedEditionMeta.id}
+                    label={selectedEditionMeta.label}
+                    title={selectedEditionMeta.centerTitle}
                   />
-                  <p id="landing-display-name-hint" className="sr-only">
-                    Leave blank to get a random name.
-                  </p>
-                </div>
 
-                <div role="group" aria-labelledby="ai-difficulty-label" className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span id="ai-difficulty-label" className="font-semibold text-slate-200 flex items-center gap-1.5">
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
-                      AI Difficulty
-                    </span>
-                    <span className="font-semibold text-amber-300 uppercase" aria-live="polite">
-                      {quickDifficulty}
-                    </span>
+                  <div>
+                    <label
+                      htmlFor="landing-display-name"
+                      className="block text-[11px] font-semibold text-slate-200 mb-1"
+                    >
+                      Guest Display Name
+                    </label>
+                    <input
+                      id="landing-display-name"
+                      type="text"
+                      value={playerNameInput}
+                      onChange={(e) => setPlayerNameInput(e.target.value)}
+                      aria-describedby="landing-display-name-hint"
+                      placeholder="Your Name (blank = funny random name)"
+                      className="w-full min-h-11 px-4 py-2 rounded-full bg-black/30 border border-white/25 text-white text-sm focus:outline-none focus:border-emerald-400"
+                    />
+                    <p id="landing-display-name-hint" className="sr-only">
+                      Leave blank to get a random name.
+                    </p>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5 p-1 rounded-full bg-black/30 border border-white/10">
-                    {[AIDifficulty.EASY, AIDifficulty.MEDIUM, AIDifficulty.HARD].map((lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        aria-pressed={quickDifficulty === lvl}
-                        onClick={() => setQuickDifficulty(lvl)}
-                        className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-full text-xs font-semibold capitalize transition-colors ${quickDifficulty === lvl
-                          ? 'bg-amber-400 text-slate-950 shadow-sm'
-                          : 'text-slate-200 hover:text-white hover:bg-white/10'
-                          }`}
-                      >
-                        {quickDifficulty === lvl && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
-                        {lvl}
-                      </button>
-                    ))}
-                  </div>
-                </div>
 
-                <div className="flex justify-center pt-1">
-                  <button
-                    type="button"
-                    onClick={handleQuickMatch}
-                    className={`${HOME_ACTION_CLASS} border-transparent bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg`}
-                  >
-                    Start AI Game
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </button>
+                  <div role="group" aria-labelledby="ai-difficulty-label" className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span id="ai-difficulty-label" className="font-semibold text-slate-200 flex items-center gap-1.5">
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                        AI Difficulty
+                      </span>
+                      <span className="font-semibold text-amber-300 uppercase" aria-live="polite">
+                        {quickDifficulty}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-full bg-black/30 border border-white/10">
+                      {[AIDifficulty.EASY, AIDifficulty.MEDIUM, AIDifficulty.HARD].map((lvl) => (
+                        <button
+                          key={lvl}
+                          type="button"
+                          aria-pressed={quickDifficulty === lvl}
+                          onClick={() => setQuickDifficulty(lvl)}
+                          className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-full text-xs font-semibold capitalize transition-colors ${quickDifficulty === lvl
+                            ? 'bg-amber-400 text-slate-950 shadow-sm'
+                            : 'text-slate-200 hover:text-white hover:bg-white/10'
+                            }`}
+                        >
+                          {quickDifficulty === lvl && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+                          {lvl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
             </section>
           </div>
         </section>
@@ -1017,20 +1063,13 @@ export function Landing() {
               Gather your friends, make your moves and become the ultimate GREEDSTREET champion.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-              <Link
-                to="/play"
+              <a
+                href="#hero-heading"
                 className="inline-flex min-h-12 items-center gap-2 px-8 py-3.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-['Lilita_One',sans-serif] text-lg tracking-wide shadow-xl active:scale-[0.98] transition-all"
               >
                 <Play className="w-5 h-5 fill-current" aria-hidden="true" />
-                Set Up a Match
-              </Link>
-              <button
-                type="button"
-                onClick={handleQuickMatch}
-                className="inline-flex min-h-12 items-center gap-2 px-6 py-3.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm transition-all"
-              >
-                Play vs AI
-              </button>
+                Choose Mode &amp; Play
+              </a>
             </div>
           </div>
         </section>
@@ -1082,7 +1121,7 @@ export function Landing() {
                 FAQ
               </a>
               <Link to="/play" className="text-emerald-300 hover:text-emerald-200 transition-colors">
-                Set Up a Match
+                Play Online
               </Link>
               <Link to="/settings" className="hover:text-white transition-colors">
                 Settings
