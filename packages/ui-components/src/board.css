@@ -586,13 +586,42 @@
   overflow: visible;
 }
 
+.gs-tile.is-owned {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--owner-color, #10b981) 14%, #ffffff) 0%,
+    color-mix(in srgb, var(--owner-color, #10b981) 24%, #ffffff) 100%
+  );
+}
+
 .tile-owner-strip {
   position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
-  height: 4px;
+  height: 7px;
   z-index: 4;
+  border-top: 1px solid rgba(255, 255, 255, 0.75);
+}
+
+.tile-owner-badge {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  z-index: 5;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
 }
 
 .tile-inner {

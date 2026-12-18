@@ -1,7 +1,38 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { PlayerAvatar } from '@greedstreet/ui-components';
-import { MAX_AVATAR_URL_LENGTH, parseAvatarUrl, saveStoredAvatar } from '../services/avatar';
+import { MAX_AVATAR_URL_LENGTH, parseAvatarUrl, parseLocalAvatar, saveStoredAvatar } from '../services/avatar';
 import { ProfileAvatar } from './ProfileAvatar';
+
+async function compressLocalImageFile(file: File): Promise<string> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Invalid image'));
+      el.src = objectUrl;
+    });
+    const maxDim = 128;
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const width = Math.max(1, Math.round((img.naturalWidth || maxDim) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || maxDim) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    ctx.drawImage(img, 0, 0, width, height);
+    for (const mime of ['image/webp', 'image/jpeg', 'image/png'] as const) {
+      for (const quality of [0.85, 0.7, 0.55]) {
+        const dataUrl = canvas.toDataURL(mime, quality);
+        if (parseLocalAvatar(dataUrl)) return dataUrl;
+      }
+    }
+    throw new Error('Image too large');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 type Props = {
   value?: string | null;
@@ -46,9 +77,11 @@ function AvatarPreview({ url, onReady }: { url: string; onReady: (ready: boolean
 
 export function AvatarEditor({ value, onChange }: Props) {
   const id = useId();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState('');
   const [readyUrl, setReadyUrl] = useState<string | null>(null);
   const [saveError, setSaveError] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const candidate = parseAvatarUrl(draft);
 
   function clearDraft() {
@@ -100,14 +133,41 @@ export function AvatarEditor({ value, onChange }: Props) {
           {draft.trim() && !candidate && (
             <span role="alert" className="text-rose-300">Enter a valid HTTPS image URL.</span>
           )}
+          {uploadError && <span role="alert" className="text-rose-300">{uploadError}</span>}
           {saveError && <span role="alert" className="text-rose-300">Could not save your avatar in this browser.</span>}
-          {!(draft.trim() && !candidate) && !saveError && (
+          {!(draft.trim() && !candidate) && !saveError && !uploadError && (
             <span className="text-slate-400">
-              HTTPS images and GIFs sync in multiplayer.
+              Upload a photo or paste an HTTPS GIF/image URL.
             </span>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            aria-label="Upload profile image"
+            className="hidden"
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (!file) return;
+              setUploadError(null);
+              try {
+                const compressed = await compressLocalImageFile(file);
+                commit(compressed);
+              } catch {
+                setUploadError('Could not load image. Try a PNG, JPG, or WebP file.');
+              }
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="rounded-full bg-sky-400/20 hover:bg-sky-400/35 border border-sky-300/50 px-3 py-1 text-[11px] font-bold text-sky-200 transition-colors"
+          >
+            Upload Photo
+          </button>
           <button
             type="button"
             disabled={!candidate || readyUrl !== candidate}

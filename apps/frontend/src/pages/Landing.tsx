@@ -532,16 +532,19 @@ export function Landing() {
                 Free Multiplayer Board Game • 12 World Editions
               </div>
 
+              <div className="inline-block bg-gradient-to-b from-red-600 to-red-800 border-4 border-amber-300 outline outline-2 outline-slate-950 px-5 py-2 rounded-2xl shadow-2xl transform -rotate-1">
+                <span className="font-['Lilita_One',sans-serif] text-3xl sm:text-5xl tracking-[0.08em] text-amber-200 drop-shadow-[0_3px_0_#451a03] block leading-none">
+                  GREEDSTREET
+                </span>
+              </div>
+
               <h1
                 id="hero-heading"
-                className="font-['Lilita_One',sans-serif] text-4xl sm:text-5xl tracking-wide text-white leading-[1.04]"
+                className="font-['Lilita_One',sans-serif] text-4xl sm:text-5xl tracking-wide text-white leading-[1.06]"
               >
-                <span className="bg-gradient-to-r from-amber-200 via-amber-400 to-amber-500 bg-clip-text text-transparent">
-                  GREEDSTREET
-                </span>{' '}
-                —<br />
+                <span className="sr-only">GREEDSTREET — </span>
                 Build Your Empire.<br />
-                Rule the Streets.
+                <span className="text-amber-300">Rule the Streets.</span>
               </h1>
 
               <p className="font-['Plus_Jakarta_Sans',sans-serif] text-sm sm:text-base text-slate-300 max-w-xl leading-relaxed">

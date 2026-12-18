@@ -1246,9 +1246,12 @@ export function Play() {
                     {localPlayer?.name || 'Player 1'}
                   </div>
                   <div className="text-[11px] font-semibold text-emerald-300 truncate">
-                    {localProfileImage ? 'GIF Avatar Ready • Click to edit' : 'Avatar Ready • Click to edit'}
+                    {localProfileImage ? 'Avatar Ready • Click to change' : 'Upload Photo / GIF Avatar'}
                   </div>
                 </div>
+                <span className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] font-bold text-slate-200 shrink-0">
+                  {showProfileEditor ? 'Hide' : 'Edit'}
+                </span>
               </button>
 
               {showProfileEditor && (
