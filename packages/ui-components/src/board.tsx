@@ -874,17 +874,6 @@ export const Board: React.FC<BoardProps> = React.memo(({
                     : `Paid ${formatMoney(gameState.lastTaxPaid?.taxName === 'Luxury Tax' ? gameState.lastTaxPaid.amount : gameState.rulesConfig.luxuryTaxAmount)} Luxury Tax to ${gameState.lastTaxPaid?.toFreeParking ? 'Free Parking Pot' : 'Bank'}`}
                 </p>
               )}
-
-              <div className="flipped-card-meta">
-                <span>
-                  <strong>Player:</strong> {currentPlayer.name}
-                </span>
-                <span>
-                  {flippedDeck === 'incomeTax' || flippedDeck === 'luxuryTax'
-                    ? 'Auto-deducted'
-                    : 'Resolved automatically'}
-                </span>
-              </div>
             </div>
           )}
         </div>

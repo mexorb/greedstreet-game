@@ -221,12 +221,12 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
       Date.now() + GAME_CONSTANTS.AUCTION_TIMEOUT_MS - 1500
     );
 
-    // Reopening AuctionModal with 12s remaining displays ~12s instead of resetting to 30s
+    // Reopening AuctionModal with 5s remaining displays ~5s instead of resetting to full timeout
     const midAuctionState: GameState = {
       ...engine.getState(),
       activeAuction: {
         ...engine.getState().activeAuction!,
-        endsAt: Date.now() + 12_000,
+        endsAt: Date.now() + 5_000,
       },
     };
     render(
@@ -249,8 +249,8 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
     );
     const countdownText = screen.getByText(/\d+s left/i).textContent || '';
     const displayedSeconds = parseInt(countdownText, 10);
-    expect(displayedSeconds).toBeLessThanOrEqual(13);
-    expect(displayedSeconds).toBeGreaterThanOrEqual(10);
+    expect(displayedSeconds).toBeLessThanOrEqual(6);
+    expect(displayedSeconds).toBeGreaterThanOrEqual(4);
   });
 
   it('collapses Step 2 • Board Theme / Edition by default and toggles via accessible accordion', () => {

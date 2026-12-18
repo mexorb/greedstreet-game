@@ -43,7 +43,7 @@ export const GAME_CONSTANTS = {
   MAX_TURNS_PER_GAME: 1000, // Prevent infinite games
   TURN_TIMEOUT_MS: 60000, // 1 minute per turn
   TRADE_TIMEOUT_MS: 30000, // 30 seconds for trade response
-  AUCTION_TIMEOUT_MS: 30000, // 30 seconds for auction
+  AUCTION_TIMEOUT_MS: 7000, // 7 seconds for auction
 
   // AI
   AI_MOVE_DELAY_MS: 500, // Minimum delay for AI moves (feel natural)

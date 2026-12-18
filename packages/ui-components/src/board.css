@@ -664,9 +664,10 @@
 .tile-price {
   flex-shrink: 0;
   font-family: 'Fredoka', sans-serif;
-  font-size: clamp(5.8px, 1.02cqi, 10.5px);
-  font-weight: 700;
+  font-size: clamp(7.5px, 1.18cqi, 12px);
+  font-weight: 800;
   color: #0f172a;
+  letter-spacing: 0.01em;
 }
 
 .tile-tax-amount {
@@ -765,7 +766,7 @@
 
 .corner-go-title {
   font-family: 'Lilita One', 'Fredoka', cursive;
-  font-size: clamp(0.85rem, 3.1cqi, 1.75rem);
+  font-size: clamp(1.05rem, 3.6cqi, 2.05rem);
   color: #dc2626;
   line-height: 1;
 }
@@ -775,8 +776,8 @@
 }
 
 .corner-sub {
-  font-size: clamp(5.2px, 0.92cqi, 9px);
-  font-weight: 800;
+  font-size: clamp(6.8px, 1.15cqi, 11.5px);
+  font-weight: 900;
   color: #0f172a;
   letter-spacing: 0.02em;
 }
@@ -799,7 +800,7 @@
   justify-content: center;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
-  font-size: clamp(5px, 0.85cqi, 8px);
+  font-size: clamp(6.5px, 1.12cqi, 11px);
   font-weight: 900;
   line-height: 1;
   color: #0f172a;
@@ -847,10 +848,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: clamp(5px, 0.85cqi, 8px);
+  font-size: clamp(6.5px, 1.12cqi, 11px);
   font-weight: 900;
   line-height: 1;
-  color: #334155;
+  color: #0f172a;
   letter-spacing: 0.04em;
 }
 
@@ -922,6 +923,8 @@
 .board-pawn-marker {
   position: absolute;
   translate: -50% -50%;
+  will-change: left, top, transform;
+  backface-visibility: hidden;
   transition: left 92ms linear, top 92ms linear, transform 160ms ease-out;
   width: clamp(20px, 2.7vw, 27px);
   height: clamp(20px, 2.7vw, 27px);
@@ -1750,7 +1753,8 @@
   }
 
   .tile-price {
-    font-size: clamp(0.34rem, 1.4vw, 0.48rem);
+    font-size: clamp(0.42rem, 1.7vw, 0.58rem);
+    font-weight: 800;
   }
 
   .tile-corner-place-art {
@@ -1826,7 +1830,8 @@
   }
 
   .tile-price {
-    font-size: clamp(8.5px, 1.12cqi, 11.5px);
+    font-size: clamp(9.5px, 1.28cqi, 13px);
+    font-weight: 800;
   }
 
   .tile-tax-amount {
