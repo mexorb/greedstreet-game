@@ -1,9 +1,8 @@
-// Game Shell Layout
-import { useEffect, useRef, useState } from 'react';
+// Game Shell Layout — Single Play Hub top bar with slide-over Settings & Rulebook drawers
+import { useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Home,
-  PlusCircle,
+  BookOpen,
   Gamepad2,
   Settings,
   User,
@@ -12,12 +11,13 @@ import {
   Sun,
   Moon,
   Contrast,
-  Menu,
 } from 'lucide-react';
 import { useGameStore } from '../../store/gameStore';
 import { useAuth } from '../../hooks/useAuth';
 import { useAppTheme, type AppThemeMode } from '../../services/appTheme';
-import clsx from 'clsx';
+import { getStoredAvatar } from '../../services/avatar';
+import { SettingsDrawer } from './SettingsDrawer';
+import { RulebookModal } from '../RulebookModal';
 
 export function Layout({ children }: { children?: React.ReactNode }) {
   const location = useLocation();
@@ -31,86 +31,22 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     setAppTheme(next);
   };
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showSettingsDrawer, setShowSettingsDrawer] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'profile' | 'gameplay' | 'audio' | 'data'>('profile');
+  const [showRulebook, setShowRulebook] = useState(false);
   const [guestName, setGuestName] = useState(() => user?.username || '');
-  const [activeSection, setActiveSection] = useState<string>(() =>
-    location.pathname === '/' && location.hash ? location.hash.slice(1) : ''
-  );
-  const manualScrollUntilRef = useRef<number>(0);
-  const desktopNavRef = useRef<HTMLElement | null>(null);
-  const [pillRect, setPillRect] = useState<{ left: number; width: number } | null>(null);
   const isInGameRoute = location.pathname.startsWith('/game/');
 
-  useEffect(() => {
-    setMobileMenuOpen(false);
-    if (location.pathname !== '/') {
-      setActiveSection('');
-    } else if (location.hash) {
-      setActiveSection(location.hash.slice(1));
-    } else {
-      setActiveSection('');
-    }
-  }, [location.pathname, location.hash]);
+  const storedAvatar = typeof localStorage !== 'undefined' ? getStoredAvatar() : null;
 
-  useEffect(() => {
-    if (location.pathname !== '/' || !location.hash) return;
-    const id = location.hash.slice(1);
-    const el = document.getElementById(id);
-    if (el) {
-      manualScrollUntilRef.current = Date.now() + 900;
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, [location.pathname, location.hash]);
+  const openSettings = (tab: 'profile' | 'gameplay' | 'audio' | 'data' = 'profile') => {
+    setSettingsInitialTab(tab);
+    setShowSettingsDrawer(true);
+  };
 
-  // Scroll-spy so the colored pill glides across Home / About / Features / How to Play / Editions / FAQ.
-  // Throttled to one measurement per animation frame to avoid layout thrash while scrolling.
-  useEffect(() => {
-    if (location.pathname !== '/' || typeof window === 'undefined') return;
-    const trackedIds = ['about', 'features', 'how-to-play', 'editions', 'faq'];
-    let frame = 0;
-    const updateActiveFromScroll = () => {
-      frame = 0;
-      if (Date.now() < manualScrollUntilRef.current) return;
-      if (window.scrollY < 160) {
-        setActiveSection('');
-        return;
-      }
-      const headerOffset = 140;
-      let current = '';
-      for (const id of trackedIds) {
-        const el = document.getElementById(id);
-        if (!el) continue;
-        if (el.getBoundingClientRect().top <= headerOffset) {
-          current = id;
-        }
-      }
-      setActiveSection(current);
-    };
-    const onScroll = () => {
-      if (!frame) frame = window.requestAnimationFrame(updateActiveFromScroll);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (frame) window.cancelAnimationFrame(frame);
-    };
-  }, [location.pathname]);
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileMenuOpen]);
-
-  const handleHomeNavigate = (e?: React.MouseEvent) => {
-    setMobileMenuOpen(false);
+  const handleBrandClick = (e: React.MouseEvent) => {
     if (location.pathname === '/') {
-      e?.preventDefault();
-      manualScrollUntilRef.current = Date.now() + 900;
-      setActiveSection('');
+      e.preventDefault();
       if (location.hash) {
         navigate('/', { replace: true });
       }
@@ -119,25 +55,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
       }
     }
   };
-
-  // Measure active link inside desktop pill bar so the colored pill glides smoothly across all tabs.
-  // Must stay before conditional early returns so React hook count never changes on route switches.
-  useEffect(() => {
-    if (isInGameRoute) return;
-    const navEl = desktopNavRef.current;
-    if (!navEl) return;
-    const measure = () => {
-      const activeEl = navEl.querySelector<HTMLElement>('.gs-nav-pill-active');
-      if (activeEl && activeEl.offsetWidth > 0) {
-        setPillRect({ left: activeEl.offsetLeft, width: activeEl.offsetWidth });
-      } else {
-        setPillRect(null);
-      }
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [isInGameRoute, location.pathname, activeSection, currentGameId]);
 
   // During active gameplay, let Game.tsx own the full viewport without extra chrome
   if (isInGameRoute) {
@@ -148,15 +65,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     );
   }
 
-  const navItems = [
-    { name: 'Home', href: '/', icon: Home },
-    { name: 'Match Setup', href: '/play', icon: PlusCircle },
-    ...(currentGameId
-      ? [{ name: 'Resume Game', href: `/game/${currentGameId}`, icon: Gamepad2 }]
-      : []),
-    { name: 'Settings', href: '/settings', icon: Settings },
-  ];
-
   return (
     <div
       className="gs-app-shell min-h-screen text-white flex flex-col"
@@ -166,12 +74,18 @@ export function Layout({ children }: { children?: React.ReactNode }) {
           'radial-gradient(62% 52% at 74% 14%, rgba(16, 185, 129, 0.20) 0%, rgba(16, 185, 129, 0.04) 50%, transparent 75%), radial-gradient(48% 44% at 16% 14%, rgba(251, 191, 36, 0.12) 0%, transparent 70%)',
       }}
     >
-      {/* Frosted Apple / Material You Game Top Bar */}
+      {/* Minimal Game Hub Top Bar */}
       <header className="gs-app-header sticky top-0 z-40 border-b border-white/10 bg-[#060a0f]/75 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-          <NavLink to="/" className="flex items-center gap-2.5 group shrink-0">
+          <NavLink
+            to="/"
+            onClick={handleBrandClick}
+            className="flex items-center gap-2.5 group shrink-0"
+          >
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-red-500 via-red-600 to-red-800 border-2 border-amber-300/80 shadow-lg shadow-red-900/40 flex items-center justify-center transform group-hover:scale-105 transition-transform">
-              <span className="font-['Lilita_One',sans-serif] font-black text-amber-200 text-lg sm:text-xl tracking-tight">G</span>
+              <span className="font-['Lilita_One',sans-serif] font-black text-amber-200 text-lg sm:text-xl tracking-tight">
+                G
+              </span>
             </div>
             <div>
               <span className="font-['Lilita_One',sans-serif] text-lg sm:text-xl font-black tracking-wider text-white block leading-none">
@@ -183,108 +97,62 @@ export function Layout({ children }: { children?: React.ReactNode }) {
             </div>
           </NavLink>
 
-          <nav
-            ref={desktopNavRef}
-            aria-label="Primary navigation"
-            className="relative hidden lg:flex items-center gap-1 bg-emerald-950/60 border border-emerald-800/40 rounded-full p-1"
+          <div
+            aria-label="Game controls"
+            className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0 whitespace-nowrap"
           >
-            {pillRect && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1 bottom-1 left-0 rounded-full bg-gradient-to-r from-red-600 to-red-700 shadow-md transition-[transform,width] duration-300 ease-out"
-                style={{
-                  transform: `translate3d(${pillRect.left}px, 0, 0)`,
-                  width: `${pillRect.width}px`,
-                }}
-              />
+            {currentGameId && (
+              <NavLink
+                to={`/game/${currentGameId}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow transition-colors whitespace-nowrap"
+              >
+                <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Resume Game</span>
+                <span className="sm:hidden">Resume</span>
+              </NavLink>
             )}
-            {(() => {
-              const homeActive = location.pathname === '/' && !activeSection;
-              const fallbackPill = !pillRect ? 'bg-gradient-to-r from-red-600 to-red-700 shadow-md' : '';
-              return (
-                <>
-                  <NavLink
-                    to="/"
-                    end
-                    onClick={handleHomeNavigate}
-                    className={clsx(
-                      'relative z-10 flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap',
-                      homeActive
-                        ? `gs-nav-pill-active text-white ${fallbackPill}`
-                        : 'text-slate-300 hover:text-white hover:bg-white/10'
-                    )}
-                  >
-                    <Home className="w-3.5 h-3.5" />
-                    <span>Home</span>
-                  </NavLink>
-                  <NavLink
-                    to="/play"
-                    className={({ isActive }) =>
-                      clsx(
-                        'relative z-10 flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap',
-                        isActive
-                          ? `gs-nav-pill-active text-white ${fallbackPill}`
-                          : 'text-slate-300 hover:text-white hover:bg-white/10'
-                      )
-                    }
-                  >
-                    <PlusCircle className="w-3.5 h-3.5" />
-                    <span>Match Setup</span>
-                  </NavLink>
-                  {currentGameId && (
-                    <NavLink
-                      to={`/game/${currentGameId}`}
-                      className={({ isActive }) =>
-                        clsx(
-                          'relative z-10 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap',
-                          isActive
-                            ? 'bg-amber-400 text-slate-950 shadow'
-                            : 'text-amber-200 hover:bg-white/10'
-                        )
-                      }
-                    >
-                      <Gamepad2 className="w-3.5 h-3.5" />
-                      Resume Game
-                    </NavLink>
-                  )}
-                  <NavLink
-                    to="/settings"
-                    className={({ isActive }) =>
-                      clsx(
-                        'relative z-10 flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-colors whitespace-nowrap',
-                        isActive
-                          ? `gs-nav-pill-active text-white ${fallbackPill}`
-                          : 'text-slate-300 hover:text-white hover:bg-white/10'
-                      )
-                    }
-                  >
-                    <Settings className="w-3.5 h-3.5" />
-                    <span>Settings</span>
-                  </NavLink>
-                </>
-              );
-            })()}
-          </nav>
 
-          <div className="flex items-center gap-2 flex-shrink-0 whitespace-nowrap">
+            <button
+              type="button"
+              onClick={() => setShowRulebook(true)}
+              title="Rule Book"
+              aria-label="Open rule book"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold text-slate-100 transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span className="hidden md:inline">Rules</span>
+            </button>
+
             <button
               type="button"
               onClick={cycleAppTheme}
               title={`Theme: ${appTheme.toUpperCase()} (Click to switch Dark / Light / AMOLED)`}
               aria-label={`Switch theme (current: ${appTheme})`}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-[11px] font-bold whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold transition-colors"
             >
               {appTheme === 'light' ? (
-                <Sun className="w-3.5 h-3.5 text-amber-400" />
+                <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               ) : appTheme === 'amoled' ? (
-                <Contrast className="w-3.5 h-3.5 text-emerald-300" />
+                <Contrast className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
               ) : (
-                <Moon className="w-3.5 h-3.5 text-sky-300" />
+                <Moon className="w-3.5 h-3.5 text-sky-300 shrink-0" />
               )}
               <span className="hidden md:inline uppercase">{appTheme}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => openSettings('gameplay')}
+              title="Settings"
+              aria-label="Open settings"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold text-slate-100 transition-colors"
+            >
+              <Settings className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              <span className="hidden md:inline">Settings</span>
+            </button>
+
             {isAuthenticated && user ? (
-              <div className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 whitespace-nowrap shrink-0">
+              <div className="flex items-center gap-1.5 pl-1 pr-1.5 py-1 rounded-full bg-white/10 border border-white/20 whitespace-nowrap shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -292,12 +160,21 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                     setShowAuthModal(true);
                   }}
                   className="flex items-center gap-1.5 hover:opacity-90"
-                  title="Edit Guest Display Name"
+                  title="Edit Profile & Display Name"
+                  aria-label="Edit profile"
                 >
-                  <span className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">
-                    {user.username.charAt(0).toUpperCase()}
-                  </span>
-                  <span className="hidden sm:inline text-xs font-bold text-white whitespace-nowrap">
+                  {storedAvatar ? (
+                    <img
+                      src={storedAvatar}
+                      alt={user.username}
+                      className="w-6 h-6 rounded-full object-cover border border-amber-300/70 shrink-0"
+                    />
+                  ) : (
+                    <span className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 font-black text-xs flex items-center justify-center shrink-0">
+                      {user.username.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="hidden sm:inline text-xs font-bold text-white whitespace-nowrap max-w-[110px] truncate">
                     {user.username}
                   </span>
                 </button>
@@ -320,60 +197,26 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                   );
                   setShowAuthModal(true);
                 }}
+                aria-label="Guest Sign In"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-['Fredoka',sans-serif] font-bold text-white whitespace-nowrap shrink-0 transition-all"
               >
                 <User className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 <span className="hidden sm:inline">Guest Sign In</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="mobile-navigation"
-              className="lg:hidden p-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white"
-            >
-              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
           </div>
         </div>
-
-        {/* Mobile / Tablet Navigation Drawer */}
-        {mobileMenuOpen && (
-          <nav
-            id="mobile-navigation"
-            aria-label="Mobile navigation"
-            className="lg:hidden border-t border-emerald-800/40 bg-[#07160f]/98 px-4 py-3 space-y-2"
-          >
-            <div className="flex flex-wrap gap-1.5">
-              {navItems.map((item) => (
-                <NavLink
-                  key={item.name}
-                  to={item.href}
-                  end={item.href === '/'}
-                  onClick={item.href === '/' ? handleHomeNavigate : undefined}
-                  className={({ isActive }) => {
-                    const active =
-                      item.href === '/'
-                        ? isActive && !activeSection
-                        : isActive;
-                    return clsx(
-                      'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors',
-                      active
-                        ? 'gs-nav-pill-active bg-red-600 text-white border-red-400'
-                        : 'bg-white/5 text-slate-200 border-white/15'
-                    );
-                  }}
-                >
-                  <item.icon className="w-3.5 h-3.5" />
-                  {item.name}
-                </NavLink>
-              ))}
-            </div>
-          </nav>
-        )}
       </header>
+
+      {/* Slide-over Settings Drawer */}
+      <SettingsDrawer
+        open={showSettingsDrawer}
+        onClose={() => setShowSettingsDrawer(false)}
+        initialTab={settingsInitialTab}
+      />
+
+      {/* Rulebook Modal */}
+      <RulebookModal open={showRulebook} onClose={() => setShowRulebook(false)} />
 
       {/* Guest (Name Only) Sign-In Modal — Google Sign-In commented out for now */}
       {showAuthModal && (
@@ -387,7 +230,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
           >
             <div className="flex items-center justify-between">
               <h2 className="font-['Lilita_One',sans-serif] text-2xl text-amber-300 tracking-wide">
-                GUEST SIGN IN
+                PLAYER PROFILE
               </h2>
               <button
                 type="button"
@@ -398,12 +241,6 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            {/*
-              Google Sign-In temporarily commented out:
-              <div ref={googleSsoContainerRef} ... />
-              <button onClick={handleGoogleButtonClick}>Continue with Google SSO</button>
-            */}
 
             <form
               className="space-y-3"
@@ -430,9 +267,20 @@ export function Layout({ children }: { children?: React.ReactNode }) {
                 type="submit"
                 className="w-full py-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-slate-950 font-['Fredoka',sans-serif] text-sm font-bold border-b-4 border-green-700 shadow-lg hover:brightness-105"
               >
-                Continue as Guest
+                Save &amp; Continue
               </button>
             </form>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowAuthModal(false);
+                openSettings('profile');
+              }}
+              className="w-full py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-slate-200 transition-colors"
+            >
+              Upload Avatar / Open Profile Settings
+            </button>
           </div>
         </div>
       )}

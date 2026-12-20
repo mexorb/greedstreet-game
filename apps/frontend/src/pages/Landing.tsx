@@ -552,7 +552,7 @@ export function Landing() {
                 Enter the world of GREEDSTREET, where strategy, negotiation and smart decisions determine who becomes the wealthiest player. Challenge friends, trade properties, drop animated emotes and build your empire.
               </p>
 
-              {/* Primary Action Row (Focused 2-CTA layout) */}
+              {/* Primary Action Row (Single Play Hub 3-mode selector) */}
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
@@ -573,6 +573,13 @@ export function Landing() {
 
               {/* Compact Secondary Links */}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-bold text-slate-300">
+                <Link
+                  to="/play?mode=online"
+                  className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 underline-offset-4 hover:underline transition-colors"
+                >
+                  <Globe2 className="w-3.5 h-3.5" />
+                  Online Match
+                </Link>
                 <Link
                   to="/play"
                   className="hover:text-white underline-offset-4 hover:underline transition-colors"

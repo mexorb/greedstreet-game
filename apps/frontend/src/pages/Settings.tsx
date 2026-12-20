@@ -24,16 +24,45 @@ import {
 export type AISpeedMode = 'slowest' | 'slow' | 'medium' | 'fast';
 type SettingsTab = 'profile' | 'gameplay' | 'audio' | 'data';
 
-export function Settings() {
+const safeGetStorage = (key: string): string | null => {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+};
+
+const safeSetStorage = (key: string, value: string): void => {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+const safeRemoveStorage = (key: string): void => {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+};
+
+export interface SettingsPanelProps {
+  compact?: boolean;
+  initialTab?: SettingsTab;
+}
+
+export function SettingsPanel({ compact = false, initialTab = 'profile' }: SettingsPanelProps) {
   const { user, isGuest, guestLogin, updateProfile } = useAuth();
-  const [activeTab, setActiveTab] = useState<SettingsTab>('profile');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [showSoundPreviews, setShowSoundPreviews] = useState(false);
 
   const [muted, setMuted] = useState(
-    () => localStorage.getItem('greedstreet_muted') === 'true'
+    () => safeGetStorage('greedstreet_muted') === 'true'
   );
   const [playerName, setPlayerName] = useState(
-    () => user?.username || localStorage.getItem('greedstreet_player_name') || pickFunnyPlayerName()
+    () => user?.username || safeGetStorage('greedstreet_player_name') || pickFunnyPlayerName()
   );
   useEffect(() => {
     if (user?.username) {
@@ -41,19 +70,19 @@ export function Settings() {
     }
   }, [user?.username]);
   const [aiSpeed, setAiSpeed] = useState<AISpeedMode>(
-    () => (localStorage.getItem('greedstreet_ai_speed') as AISpeedMode) || 'slowest'
+    () => (safeGetStorage('greedstreet_ai_speed') as AISpeedMode) || 'slowest'
   );
   const [animationsEnabled, setAnimationsEnabled] = useState(
-    () => localStorage.getItem('greedstreet_animations') !== 'false'
+    () => safeGetStorage('greedstreet_animations') !== 'false'
   );
   const [reduceMotion, setReduceMotion] = useState(
-    () => localStorage.getItem('greedstreet_reduce_motion') === 'true'
+    () => safeGetStorage('greedstreet_reduce_motion') === 'true'
   );
   const [autoFlipCards, setAutoFlipCards] = useState(
-    () => localStorage.getItem('greedstreet_autoflip') !== 'false'
+    () => safeGetStorage('greedstreet_autoflip') !== 'false'
   );
   const [autoEndTurn, setAutoEndTurn] = useState(
-    () => localStorage.getItem('greedstreet_auto_end_turn') === 'true'
+    () => safeGetStorage('greedstreet_auto_end_turn') === 'true'
   );
   const [appTheme, setAppTheme] = useAppTheme();
   const isLight = appTheme === 'light';
@@ -77,7 +106,7 @@ export function Settings() {
 
   const persistName = (rawName: string) => {
     const cleanName = rawName.trim() || pickFunnyPlayerName();
-    localStorage.setItem('greedstreet_player_name', cleanName);
+    safeSetStorage('greedstreet_player_name', cleanName);
     if (isGuest) {
       void updateProfile({ username: cleanName }).catch(() => {});
     } else if (!user) {
@@ -110,13 +139,13 @@ export function Settings() {
     setReduceMotion(false);
     setAutoFlipCards(true);
     setAutoEndTurn(false);
-    localStorage.removeItem('greedstreet_muted');
-    localStorage.removeItem('greedstreet_player_name');
-    localStorage.removeItem('greedstreet_ai_speed');
-    localStorage.removeItem('greedstreet_animations');
-    localStorage.removeItem('greedstreet_reduce_motion');
-    localStorage.removeItem('greedstreet_autoflip');
-    localStorage.removeItem('greedstreet_auto_end_turn');
+    safeRemoveStorage('greedstreet_muted');
+    safeRemoveStorage('greedstreet_player_name');
+    safeRemoveStorage('greedstreet_ai_speed');
+    safeRemoveStorage('greedstreet_animations');
+    safeRemoveStorage('greedstreet_reduce_motion');
+    safeRemoveStorage('greedstreet_autoflip');
+    safeRemoveStorage('greedstreet_auto_end_turn');
     showToast('Defaults restored');
   };
 
@@ -128,10 +157,8 @@ export function Settings() {
   ];
 
   return (
-    <div className="relative min-h-[calc(100vh-64px)] py-6 px-4 overflow-hidden">
-      <GreedStreetBackdrop />
-
-      <div className="relative z-10 max-w-3xl mx-auto space-y-5">
+    <div className={compact ? 'space-y-4' : 'max-w-3xl mx-auto space-y-5'}>
+      {!compact && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="font-['Lilita_One',sans-serif] text-2xl sm:text-3xl tracking-wide text-amber-300 drop-shadow-[0_3px_0_#0f172a]">
@@ -151,6 +178,18 @@ export function Settings() {
             </span>
           )}
         </div>
+      )}
+      {compact && savedToast && (
+        <div className="flex justify-end">
+          <span
+            role="status"
+            className="gs-fade-in inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 font-['Fredoka',sans-serif] text-xs font-bold"
+          >
+            <Check className="w-3.5 h-3.5" />
+            {savedToast}
+          </span>
+        </div>
+      )}
 
         {/* Clean 4-tab bar */}
         <div
@@ -472,6 +511,16 @@ export function Settings() {
             </div>
           </section>
         )}
+      </div>
+  );
+}
+
+export function Settings() {
+  return (
+    <div className="relative min-h-[calc(100vh-64px)] py-6 px-4 overflow-hidden">
+      <GreedStreetBackdrop />
+      <div className="relative z-10">
+        <SettingsPanel />
       </div>
     </div>
   );

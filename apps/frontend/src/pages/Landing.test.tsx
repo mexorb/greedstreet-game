@@ -36,17 +36,17 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
       screen.getByText(/Enter the world of GREEDSTREET, where strategy, negotiation and smart decisions/i)
     ).toBeInTheDocument();
 
-    // Clean 3-tab frosted header navigation
-    const primaryNav = screen.getByRole('navigation', { name: /Primary navigation/i });
-    expect(primaryNav).toHaveTextContent(/Home/i);
-    expect(primaryNav).toHaveTextContent(/Match Setup/i);
-    expect(primaryNav).toHaveTextContent(/Settings/i);
-    expect(primaryNav).not.toHaveTextContent(/About/i);
-    expect(primaryNav).not.toHaveTextContent(/FAQ/i);
+    // Minimal Single Play Hub header controls (no repetitive 3-page nav tabs)
+    const controls = screen.getByLabelText(/Game controls/i);
+    expect(within(controls).getByRole('button', { name: /Open rule book/i })).toBeInTheDocument();
+    expect(within(controls).getByRole('button', { name: /Open settings/i })).toBeInTheDocument();
+    expect(within(controls).getByRole('button', { name: /Switch theme/i })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: /Primary navigation/i })).not.toBeInTheDocument();
 
-    // Studio v2 Hero CTAs
+    // Single Play Hub Hero CTAs
     expect(screen.getByRole('button', { name: /Quick Play \(vs AI\)/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Play With Friends/i })).toHaveAttribute('href', '/play?mode=friends');
+    expect(screen.getByRole('link', { name: /Online Match/i })).toHaveAttribute('href', '/play?mode=online');
     expect(screen.getByRole('link', { name: /Custom Setup/i })).toHaveAttribute('href', '/play');
 
     // Showcase 2.5D board preview & toggleable 12 Editions drawer
@@ -97,11 +97,11 @@ describe('GREEDSTREET Landing Page, Navigation & SEO Prerender', () => {
     fireEvent.click(screen.getByRole('button', { name: /How to Play/i }));
     expect(screen.getByText(/Official GreedStreet Classic Rules/i)).toBeInTheDocument();
 
-    // Active nav pill highlights Home route
-    const homeLink = within(primaryNav).getByRole('link', { name: /^Home$/i });
-    const matchSetupLink = within(primaryNav).getByRole('link', { name: /^Match Setup$/i });
-    expect(homeLink.className).toContain('gs-nav-pill-active');
-    expect(matchSetupLink.className).not.toContain('gs-nav-pill-active');
+    // Opening slide-over Settings drawer works cleanly
+    fireEvent.click(within(controls).getByRole('button', { name: /Open settings/i }));
+    expect(screen.getByRole('dialog', { name: /Settings/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Close settings/i }));
+    expect(screen.queryByRole('dialog', { name: /Settings/i })).not.toBeInTheDocument();
   });
 
   it('prerenders full static crawlable HTML with GitHub Pages base path', () => {
