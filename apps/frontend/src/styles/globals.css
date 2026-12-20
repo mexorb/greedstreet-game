@@ -905,10 +905,13 @@
 
 @keyframes gsBidLeadPop {
   0% {
-    transform: translateY(-4px) scale(0.78);
+    transform: translateY(-5px) scale(0.74);
   }
-  58% {
-    transform: translateY(0) scale(1.12);
+  52% {
+    transform: translateY(0) scale(1.18);
+  }
+  78% {
+    transform: translateY(0) scale(0.96);
   }
   100% {
     transform: translateY(0) scale(1);
@@ -916,7 +919,7 @@
 }
 
 .gs-bid-lead-pop {
-  animation: gsBidLeadPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: gsBidLeadPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 

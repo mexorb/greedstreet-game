@@ -435,17 +435,11 @@ export const useGameStore = create<GameStore>((set, get) => {
         ])
       )
       : [];
-    const auctionProp = inAuction
-      ? state.board.find((p) => p.id === state.activeAuction!.propertyId)
-      : undefined;
-    const cannotAffordOutright =
-      Boolean(inAuction && auctionProp && activePlayer && activePlayer.money < auctionProp.price);
     const openBidding = Boolean(
       inAuction &&
       (state.activeAuction?.isOpenBidding ||
         (state.activeAuction?.currentBid ?? 0) > 0 ||
-        (isSameAuction && get().auctionOpenBidding) ||
-        cannotAffordOutright)
+        (isSameAuction && get().auctionOpenBidding))
     );
 
     const auctionKey =

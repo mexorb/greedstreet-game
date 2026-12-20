@@ -263,7 +263,10 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
                     />
                     <span className="text-[11px] font-black text-white">{highBidder.name}</span>
                     <span className="text-[11px] font-black text-amber-300">{formatMoney(activeAuction.currentBid)}</span>
-                    <span className="text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-300 text-slate-950 leading-none">
+                    <span
+                      key={`lead-${highBidder.id}-${activeAuction.currentBid}`}
+                      className="gs-bid-lead-pop text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-300 text-slate-950 leading-none"
+                    >
                       LEADING
                     </span>
                   </div>
