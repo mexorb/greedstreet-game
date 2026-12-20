@@ -51,16 +51,14 @@ export interface RoomWebSocketClient {
   close(): void;
 }
 
-export function createRoomWebSocket(
-  roomCode: string,
+function createReconnectingWebSocket(
+  url: string | null,
   callbacks: {
     onOpen: () => void;
     onMessage: (raw: string) => void;
     onStatus: (status: 'connecting' | 'ready' | 'error') => void;
-  },
-  rawBase?: string
+  }
 ): RoomWebSocketClient | null {
-  const url = buildRoomWebSocketUrl(roomCode, rawBase);
   if (!url || typeof WebSocket === 'undefined') return null;
 
   let socket: WebSocket | null = null;
@@ -161,4 +159,27 @@ export function createRoomWebSocket(
       socket = null;
     },
   };
+}
+
+export function createRoomWebSocket(
+  roomCode: string,
+  callbacks: {
+    onOpen: () => void;
+    onMessage: (raw: string) => void;
+    onStatus: (status: 'connecting' | 'ready' | 'error') => void;
+  },
+  rawBase?: string
+): RoomWebSocketClient | null {
+  return createReconnectingWebSocket(buildRoomWebSocketUrl(roomCode, rawBase), callbacks);
+}
+
+export function createLobbyWebSocket(
+  callbacks: {
+    onOpen: () => void;
+    onMessage: (raw: string) => void;
+    onStatus: (status: 'connecting' | 'ready' | 'error') => void;
+  },
+  rawBase?: string
+): RoomWebSocketClient | null {
+  return createReconnectingWebSocket(buildLobbyWebSocketUrl(rawBase), callbacks);
 }

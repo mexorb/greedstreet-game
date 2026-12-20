@@ -481,7 +481,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
     await page.evaluate((avatar) => localStorage.setItem('greedstreet_avatar', avatar), localAvatar);
     await page.reload();
     await expect(page.locator('img[src^="data:image/png;base64,"]').first()).toBeVisible();
-    await expect(page.locator('input[type=file]')).toHaveCount(0);
+    await expect(page.locator('input[type=file]')).toHaveCount(1);
     const input = page.getByLabel('Avatar image URL');
     const apply = page.getByRole('button', { name: 'Apply Avatar' });
     await input.fill('http://example.com/avatar.gif');
@@ -510,6 +510,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
       await saveGameOffline('example', {});
       await setSetting('clear-saves-test', 'keep');
     });
+    await page.getByRole('tab', { name: 'Data' }).click();
     const clear = page.getByRole('button', { name: 'Clear Saved Games' });
     page.once('dialog', (dialog) => dialog.dismiss());
     await clear.click();

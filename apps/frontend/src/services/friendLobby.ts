@@ -2,6 +2,7 @@ import mqtt, { type MqttClient } from 'mqtt';
 import type { GameState, Move, MoveActionResult } from '@greedstreet/shared';
 import { parseAvatarUrl, parseLocalAvatar, stripLocalAvatarsForSync } from './avatar';
 import {
+  createLobbyWebSocket,
   createRoomWebSocket,
   isRealtimeEnabled,
   type RoomWebSocketClient,
@@ -376,6 +377,14 @@ function publicRoomTopic(roomCode: string): string {
 const publicDirectoryByCode = new Map<string, RoomMeta>();
 const publicDirectoryListeners = new Set<(rooms: RoomMeta[]) => void>();
 let publicDirectoryClient: MqttClient | null = null;
+let publicDirectoryWs: RoomWebSocketClient | null = null;
+
+function sendLobbyCommand(payload: Record<string, unknown>): boolean {
+  if (publicDirectoryWs?.isOpen()) {
+    return publicDirectoryWs.send(JSON.stringify(payload));
+  }
+  return false;
+}
 
 function notifyPublicDirectoryListeners(): void {
   const now = Date.now();
@@ -399,7 +408,30 @@ export function subscribePublicRooms(onRoomsChange: (rooms: RoomMeta[]) => void)
     };
   }
 
-  if (!publicDirectoryClient) {
+  if (isRealtimeEnabled()) {
+    if (!publicDirectoryWs) {
+      publicDirectoryWs = createLobbyWebSocket({
+        onStatus: () => {},
+        onOpen: () => {},
+        onMessage: (raw) => {
+          try {
+            const msg = JSON.parse(raw) as { type?: string; rooms?: RoomMeta[] };
+            if (msg?.type === 'PUBLIC_ROOMS' && Array.isArray(msg.rooms)) {
+              publicDirectoryByCode.clear();
+              for (const room of msg.rooms) {
+                if (room?.code && room.visibility === 'public' && !isRoomDeleted(room.code)) {
+                  publicDirectoryByCode.set(cleanTopicCode(room.code), { ...room, password: undefined });
+                }
+              }
+              notifyPublicDirectoryListeners();
+            }
+          } catch {
+            // ignore malformed lobby message
+          }
+        },
+      });
+    }
+  } else if (!publicDirectoryClient) {
     const client = mqtt.connect(MQTT_BROKER, {
       clientId: `gs-dir-${TAB_CLIENT_ID.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
       clean: true,
@@ -443,13 +475,23 @@ export function subscribePublicRooms(onRoomsChange: (rooms: RoomMeta[]) => void)
   return () => {
     clearInterval(expiryTimer);
     publicDirectoryListeners.delete(onRoomsChange);
-    if (publicDirectoryListeners.size === 0 && publicDirectoryClient) {
-      try {
-        publicDirectoryClient.end(true);
-      } catch {
-        // ignore
+    if (publicDirectoryListeners.size === 0) {
+      if (publicDirectoryClient) {
+        try {
+          publicDirectoryClient.end(true);
+        } catch {
+          // ignore
+        }
+        publicDirectoryClient = null;
       }
-      publicDirectoryClient = null;
+      if (publicDirectoryWs) {
+        try {
+          publicDirectoryWs.close();
+        } catch {
+          // ignore
+        }
+        publicDirectoryWs = null;
+      }
     }
   };
 }
@@ -598,8 +640,22 @@ function publishPublicDirectoryHeartbeat(session: ActiveRoomSession): void {
     playerCount: roster.length || 1,
     lastActivityAt: Date.now(),
   };
+  if (session.wsClient?.isOpen() && isRealtimeEnabled()) {
+    if (!publicDirectoryWs) {
+      publicDirectoryWs = createLobbyWebSocket({
+        onStatus: () => {},
+        onOpen: () => {
+          if (session.advertise) sendLobbyCommand({ type: 'UPSERT_ROOM', room: safeMeta });
+        },
+        onMessage: () => {},
+      });
+    } else {
+      sendLobbyCommand({ type: 'UPSERT_ROOM', room: safeMeta });
+    }
+    return;
+  }
   try {
-    client.publish(publicRoomTopic(roomCode), JSON.stringify(safeMeta), { retain: true, qos: 0 });
+    client?.publish(publicRoomTopic(roomCode), JSON.stringify(safeMeta), { retain: true, qos: 0 });
   } catch {
     // ignore
   }
@@ -839,6 +895,7 @@ export function unpublishPublicRoom(roomCode: string): void {
     } catch {
       // ignore
     }
+    sendLobbyCommand({ type: 'REMOVE_ROOM', code: roomCode });
   }
 }
 
@@ -848,6 +905,7 @@ export function deleteRoom(roomCode: string): void {
   markRoomHost(roomCode, false);
   publicDirectoryByCode.delete(clean);
   if (activeRoomSession?.roomCode === roomCode) activeRoomSession.advertise = false;
+  sendLobbyCommand({ type: 'REMOVE_ROOM', code: roomCode });
 
   // Wipe retained snapshot & public directory entry on broker via whichever MQTT client is connected
   const clientsToTry = [
@@ -1000,6 +1058,7 @@ export function joinOnlineQueue(
   emitQueue();
 
   let client: MqttClient | null = null;
+  let queueWs: RoomWebSocketClient | null = null;
   let subscribed = false;
   let closed = false;
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -1007,8 +1066,42 @@ export function joinOnlineQueue(
   let confirmMember: ((message: Extract<OnlineQueueStartMessage, { type: 'ack' }>) => void) | null = null;
   let cancelStart: (() => void) | null = null;
 
+  const handleQueueStartMessage = (message: OnlineQueueStartMessage) => {
+    if (message?.type === 'ack') {
+      confirmMember?.(message);
+    } else if (message?.type === 'prepare') {
+      const { payload, expiresAt } = message;
+      const now = Date.now();
+      if (!currentMember.isReady || !payload || typeof payload.gameId !== 'string' ||
+        payload.gameId !== payload.gameState?.id || !/^QM-[A-Z0-9]{4}$/.test(payload.roomCode) ||
+        !Number.isFinite(expiresAt) || expiresAt <= now || expiresAt > now + ONLINE_MATCH_START_TIMEOUT_MS + 5_000 ||
+        !Array.isArray(payload.gameState.players) || !Array.isArray(payload.playerIds) ||
+        payload.playerIds.length < 2 || payload.playerIds.length > 6 ||
+        !payload.playerIds.includes(currentMember.id)) return;
+      const host = [...payload.playerIds].sort((a, b) => a.localeCompare(b))[0];
+      if (host === currentMember.id || host !== payload.gameState.hostClientId ||
+        !membersMap.get(host)?.isReady ||
+        !payload.gameState.players.some((player) => player.clientId === currentMember.id)) return;
+      if (prepared && prepared.expiresAt > now && prepared.payload.gameId !== payload.gameId) return;
+      prepared = message;
+      publishStart({ type: 'ack', gameId: payload.gameId, memberId: currentMember.id });
+    } else if (message?.type === 'commit' && currentMember.isReady && prepared &&
+      prepared.expiresAt >= Date.now() && prepared.payload.gameId === message.gameId &&
+      prepared.payload.gameState.hostClientId === message.hostId) {
+      const { payload } = prepared;
+      prepared = null;
+      callbacks.onMatchStart({ ...payload, gameState: stripLocalAvatarsForSync(payload.gameState) });
+    }
+  };
+
   const publishStart = (message: OnlineQueueStartMessage, sent?: () => void) => {
-    if (!client?.connected || !subscribed || closed) return;
+    if (closed) return;
+    if (queueWs?.isOpen()) {
+      const ok = queueWs.send(JSON.stringify({ type: 'QUEUE_START', message }));
+      if (ok) sent?.();
+      return;
+    }
+    if (!client?.connected || !subscribed) return;
     client.publish(ONLINE_QUEUE_START_TOPIC, JSON.stringify(message), { qos: 1 }, (error) => {
       if (error) relayDebug('queue match publication failed', message.type);
       else sent?.();
@@ -1018,7 +1111,12 @@ export function joinOnlineQueue(
   const publishCurrent = () => {
     currentMember = { ...currentMember, updatedAt: Date.now() };
     membersMap.set(currentMember.id, currentMember);
-    if (client?.connected && subscribed && !closed) {
+    if (closed) return;
+    if (queueWs?.isOpen()) {
+      queueWs.send(JSON.stringify({ type: 'QUEUE_UPSERT', member: wireAvatar(currentMember) }));
+      return;
+    }
+    if (client?.connected && subscribed) {
       try {
         client.publish(
           `${ONLINE_QUEUE_TOPIC_PREFIX}/${currentMember.id}`,
@@ -1031,7 +1129,48 @@ export function joinOnlineQueue(
     }
   };
 
-  if (typeof window !== 'undefined' && typeof WebSocket !== 'undefined') {
+  if (typeof window !== 'undefined' && typeof WebSocket !== 'undefined' && isRealtimeEnabled()) {
+    callbacks.onStatus?.('connecting');
+    queueWs = createLobbyWebSocket({
+      onStatus: (status) => {
+        if (!closed) callbacks.onStatus?.(status);
+      },
+      onOpen: () => {
+        if (closed) return;
+        subscribed = true;
+        publishCurrent();
+      },
+      onMessage: (raw) => {
+        if (closed) return;
+        try {
+          const data = JSON.parse(raw) as {
+            type?: string;
+            members?: OnlineQueueMember[];
+            message?: OnlineQueueStartMessage;
+          };
+          if (data?.type === 'QUEUE_STATE' && Array.isArray(data.members)) {
+            membersMap.clear();
+            for (const m of data.members) {
+              if (!m?.id || typeof m.name !== 'string' || typeof m.color !== 'string') continue;
+              if (Date.now() - (m.updatedAt ?? m.joinedAt) > ONLINE_QUEUE_TTL_MS) continue;
+              membersMap.set(m.id, wireAvatar(m));
+            }
+            membersMap.set(currentMember.id, currentMember);
+            emitQueue();
+          } else if (data?.type === 'QUEUE_START' && data.message) {
+            handleQueueStartMessage(data.message);
+          }
+        } catch {
+          relayDebug('invalid realtime queue message');
+        }
+      },
+    });
+    heartbeatTimer = setInterval(() => {
+      if (closed) return;
+      publishCurrent();
+      emitQueue();
+    }, 15000);
+  } else if (typeof window !== 'undefined' && typeof WebSocket !== 'undefined') {
     callbacks.onStatus?.('connecting');
     client = mqtt.connect(MQTT_BROKER, {
       clientId: `gs-q-${TAB_CLIENT_ID.slice(0, 8)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1155,6 +1294,17 @@ export function joinOnlineQueue(
       window.removeEventListener('beforeunload', leave);
       window.removeEventListener('pagehide', leave);
     }
+    if (queueWs) {
+      try {
+        if (queueWs.isOpen()) {
+          queueWs.send(JSON.stringify({ type: 'QUEUE_LEAVE', memberId: currentMember.id }));
+        }
+        queueWs.close();
+      } catch {
+        // ignore
+      }
+      queueWs = null;
+    }
     if (client) {
       try {
         if (client.connected) {
@@ -1211,7 +1361,7 @@ export function joinOnlineQueue(
             return;
           }
           if (awaiting.size) publishStart(offer);
-          else if (client?.connected && subscribed) {
+          else if (queueWs?.isOpen() || (client?.connected && subscribed)) {
             committing = true;
             publishStart({ type: 'commit', gameId: payload.gameId, hostId: currentMember.id }, () => finish(true));
           }
