@@ -2,6 +2,11 @@ import mqtt, { type MqttClient } from 'mqtt';
 import type { GameState, Move, MoveActionResult } from '@greedstreet/shared';
 import { parseAvatarUrl, parseLocalAvatar, stripLocalAvatarsForSync } from './avatar';
 import {
+  createRoomWebSocket,
+  isRealtimeEnabled,
+  type RoomWebSocketClient,
+} from './realtimeTransport';
+import {
   MAX_ROOM_PAYLOAD_BYTES,
   parseAndValidateRoomEnvelope,
   type ConnectionLifecycleState,
@@ -325,6 +330,7 @@ interface ActiveRoomSession {
   roomCode: string;
   isHost: boolean;
   client: MqttClient | null;
+  wsClient?: RoomWebSocketClient | null;
   listeners: Set<(msg: RoomSyncMessage, envelope?: InboundRoomMessage) => void>;
   statusListeners: Set<(status: 'connecting' | 'ready' | 'error') => void>;
   status: 'connecting' | 'ready' | 'error';
@@ -538,6 +544,12 @@ export function closeRoomChannel(roomCode?: string): void {
   } catch {
     // ignore
   }
+  try {
+    session.wsClient?.close();
+  } catch {
+    // ignore
+  }
+  session.wsClient = null;
 }
 
 function publishRetainedSnapshot(session: ActiveRoomSession): void {
@@ -683,6 +695,43 @@ export function openRoomChannel(
   };
   activeRoomSession = session;
 
+  const connectRealtime = () => {
+    if (typeof window === 'undefined' || activeRoomSession !== session) return;
+    const wsClient = createRoomWebSocket(roomCode, {
+      onStatus: setStatus,
+      onOpen: () => {
+        if (activeRoomSession !== session) return;
+        if (hostMode) {
+          const meta = loadRoomMeta(roomCode);
+          if (meta) {
+            broadcastRoomMessage(roomCode, {
+              type: 'ROOM_META',
+              meta: { ...meta, password: meta.visibility === 'private' ? '***' : undefined },
+            });
+          }
+          const config = loadRoomConfig(roomCode);
+          if (config) broadcastRoomMessage(roomCode, { type: 'ROOM_CONFIG', config });
+          const roster = loadRoomRoster(roomCode);
+          if (roster.length) broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: roster });
+        } else {
+          broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
+        }
+      },
+      onMessage: (raw) => {
+        if (activeRoomSession !== session) return;
+        const inbound = parseAndValidateRoomEnvelope(raw);
+        if (!inbound) return;
+        if (inbound.transportSender === TAB_CLIENT_ID) return;
+        if (!rememberEnvelope(session.seenEnvelopeIds, inbound.envelopeId)) return;
+        emitMessage(inbound.payload, inbound);
+      },
+    });
+    session.wsClient = wsClient;
+    if (!wsClient) {
+      connectBroker();
+    }
+  };
+
   const connectBroker = () => {
     if (typeof window === 'undefined' || activeRoomSession !== session) return;
     try {
@@ -772,7 +821,11 @@ export function openRoomChannel(
   };
 
   if (typeof window !== 'undefined' && typeof WebSocket !== 'undefined') {
-    connectBroker();
+    if (isRealtimeEnabled()) {
+      connectRealtime();
+    } else {
+      connectBroker();
+    }
   }
 
   return () => detach(session);
@@ -832,7 +885,8 @@ function wireAvatar<T extends { avatarUrl?: string | null }>(value: T): T {
 
 export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): boolean {
   const session = activeRoomSession;
-  if (!session || session.roomCode !== roomCode || session.status !== 'ready' || !session.client?.connected) {
+  const connected = Boolean(session?.wsClient?.isOpen() || session?.client?.connected);
+  if (!session || session.roomCode !== roomCode || session.status !== 'ready' || !connected) {
     relayDebug('publish skipped: relay not ready', msg.type);
     return false;
   }
@@ -865,8 +919,11 @@ export function broadcastRoomMessage(roomCode: string, msg: RoomSyncMessage): bo
   const payload = JSON.stringify(env);
 
   try {
+    if (session.wsClient?.isOpen()) {
+      return session.wsClient.send(payload);
+    }
     const qos = msg.type === 'EMOTE' ? 0 : 1;
-    session.client.publish(eventsTopic(roomCode), payload, { qos }, (error) => {
+    session.client!.publish(eventsTopic(roomCode), payload, { qos }, (error) => {
       if (error) relayDebug('room publish failed', msg.type);
     });
     if (session.isHost && (msg.type === 'LOBBY_ROSTER' || msg.type === 'ROOM_META' || msg.type === 'ROOM_CONFIG')) {
