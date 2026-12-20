@@ -71,10 +71,10 @@ if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in 
       })
       .catch(() => undefined);
 
-    let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!reloading) {
-        reloading = true;
+      const w = window as unknown as { __gsSwReloading?: boolean };
+      if (!w.__gsSwReloading) {
+        w.__gsSwReloading = true;
         window.location.reload();
       }
     });

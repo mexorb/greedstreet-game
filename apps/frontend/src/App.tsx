@@ -85,6 +85,7 @@ export default function App() {
   const { initializeAuth } = useAuth();
   const location = useLocation();
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
+  const [isUpdatingSw, setIsUpdatingSw] = useState(false);
   useEffect(() => {
     void initializeAuth();
   }, [initializeAuth]);
@@ -98,6 +99,37 @@ export default function App() {
     return () => window.removeEventListener('greedstreet-sw-update', onSwUpdate);
   }, []);
 
+  const handleApplySwUpdate = () => {
+    if (isUpdatingSw) return;
+    setIsUpdatingSw(true);
+    try {
+      waitingWorker?.postMessage({ type: 'SKIP_WAITING' });
+    } catch {
+      // Fall through to cache-bust reload below
+    }
+    const w = window as unknown as { __gsSwReloading?: boolean };
+    window.setTimeout(() => {
+      if (w.__gsSwReloading) return;
+      w.__gsSwReloading = true;
+      const clearShell =
+        typeof caches !== 'undefined'
+          ? caches
+              .keys()
+              .then((keys) =>
+                Promise.all(
+                  keys
+                    .filter((k) => k.startsWith('greedstreet-shell-'))
+                    .map((k) => caches.delete(k))
+                )
+              )
+              .catch(() => undefined)
+          : Promise.resolve();
+      void clearShell.finally(() => {
+        window.location.reload();
+      });
+    }, 1200);
+  };
+
   return (
     <RouteErrorBoundary resetKey={location.pathname}>
       {waitingWorker && (
@@ -105,10 +137,11 @@ export default function App() {
           <span className="font-bold text-emerald-200">New GREEDSTREET update ready</span>
           <button
             type="button"
-            onClick={() => waitingWorker.postMessage({ type: 'SKIP_WAITING' })}
-            className="px-3 py-1 rounded-full bg-emerald-400 text-slate-950 font-black"
+            disabled={isUpdatingSw}
+            onClick={handleApplySwUpdate}
+            className="px-3 py-1 rounded-full bg-emerald-400 disabled:opacity-60 text-slate-950 font-black"
           >
-            Update &amp; Reload
+            {isUpdatingSw ? 'Updating...' : 'Update & Reload'}
           </button>
           <button
             type="button"
