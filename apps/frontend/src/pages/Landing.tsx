@@ -401,6 +401,7 @@ export function Landing() {
   );
   const [catalogMoreOpen, setCatalogMoreOpen] = useState(false);
   const [showRulebook, setShowRulebook] = useState(false);
+  const [showHomeJoinBar, setShowHomeJoinBar] = useState(false);
   const [homeRoomCode, setHomeRoomCode] = useState('');
   const [playerNameInput, setPlayerNameInput] = useState<string>(() =>
     user?.username ||
@@ -551,7 +552,7 @@ export function Landing() {
                 Enter the world of GREEDSTREET, where strategy, negotiation and smart decisions determine who becomes the wealthiest player. Challenge friends, trade properties, drop animated emotes and build your empire.
               </p>
 
-              {/* Primary Action Row */}
+              {/* Primary Action Row (Focused 2-CTA layout) */}
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
@@ -568,34 +569,48 @@ export function Landing() {
                   <Users className="w-4 h-4" />
                   Play With Friends
                 </Link>
+              </div>
+
+              {/* Compact Secondary Links */}
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-bold text-slate-300">
                 <Link
                   to="/play"
-                  className={`${HOME_ACTION_CLASS} bg-white/[0.06] hover:bg-white/[0.12] text-white border-white/20 backdrop-blur-md`}
+                  className="hover:text-white underline-offset-4 hover:underline transition-colors"
                 >
                   Custom Setup
                 </Link>
+                <button
+                  type="button"
+                  aria-expanded={showHomeJoinBar}
+                  onClick={() => setShowHomeJoinBar((open) => !open)}
+                  className="text-sky-300 hover:text-sky-200 underline-offset-4 hover:underline transition-colors"
+                >
+                  {showHomeJoinBar ? 'Hide room code' : 'Join with room code'}
+                </button>
               </div>
 
-              {/* Inline Room Code Join Bar */}
-              <form
-                onSubmit={handleJoinFromHome}
-                className="flex items-center gap-2 max-w-md p-1.5 pl-4 rounded-full bg-white/[0.055] border border-white/15 backdrop-blur-md"
-              >
-                <input
-                  type="text"
-                  value={homeRoomCode}
-                  onChange={(e) => setHomeRoomCode(e.target.value)}
-                  placeholder="Enter friend's room code (e.g. GR-4F8K)"
-                  aria-label="Friend room code"
-                  className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-extrabold text-white transition-colors shrink-0"
+              {/* Expandable Inline Room Code Join Bar */}
+              {showHomeJoinBar && (
+                <form
+                  onSubmit={handleJoinFromHome}
+                  className="gs-fade-in flex items-center gap-2 max-w-md p-1.5 pl-4 rounded-full bg-white/[0.055] border border-white/15 backdrop-blur-md"
                 >
-                  Join Room
-                </button>
-              </form>
+                  <input
+                    type="text"
+                    value={homeRoomCode}
+                    onChange={(e) => setHomeRoomCode(e.target.value)}
+                    placeholder="Enter friend's room code (e.g. GR-4F8K)"
+                    aria-label="Friend room code"
+                    className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-extrabold text-white transition-colors shrink-0"
+                  >
+                    Join Room
+                  </button>
+                </form>
+              )}
             </div>
 
             {/* Right: Ambient Apple-Showcase Miniature Painted 2.5D Board */}

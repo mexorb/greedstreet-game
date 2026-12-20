@@ -1822,7 +1822,7 @@ export function Play() {
                 <div className="flex items-center gap-2 min-w-0">
                   <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
                   <h2 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-300 truncate">
-                    Step 4 • House Rules
+                    HOUSE RULES
                   </h2>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -2181,17 +2181,6 @@ export function Play() {
                       </button>
                     ))}
                   </div>
-                )}
-                {(!roomCode || isHost) && (
-                  <button
-                    type="button"
-                    onClick={addPlayer}
-                    disabled={players.length >= 6}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 disabled:opacity-40 border border-amber-300/60 border-b-2 text-amber-200 font-['Fredoka',sans-serif] text-xs font-bold transition-all"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    {roomCode ? 'Add AI Bot' : 'Add Player'}
-                  </button>
                 )}
               </div>
             </div>
