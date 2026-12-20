@@ -96,4 +96,29 @@ describe('AuctionModal countdown', () => {
 
     expect(screen.getByText('30s left')).toBeInTheDocument();
   });
+
+  it('allows any player who can afford a property to Leave / Skip instead of forcing an auction', () => {
+    render(
+      <AuctionModal
+        open
+        gameState={gameState}
+        currentPlayer={player}
+        localPlayerId={player.id}
+        activeAuction={auction}
+        auctionOpenBidding={false}
+        auctionPassedPlayerIds={[]}
+        isMyTurn
+        glassButtonClass=""
+        onMinimize={() => {}}
+        onBuyProperty={() => {}}
+        onStartOpenAuction={() => {}}
+        onAuctionBid={() => {}}
+        onPassAuction={() => {}}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: /BUY NOW FOR/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Leave \/ Skip Property/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Start Live Auction/i })).toBeInTheDocument();
+  });
 });

@@ -226,25 +226,26 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
               >
                 BUY NOW FOR {formatMoney(auctionProperty.price)}
               </button>
-              {gameState.rulesConfig.auctionOnDecline ? (
-                <button
-                  type="button"
-                  disabled={isActionPending}
-                  onClick={onStartOpenAuction}
-                  className="w-full py-2.5 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 hover:brightness-110 disabled:opacity-50 border border-white/40 text-slate-950 font-['Fredoka',sans-serif] text-sm font-bold tracking-wide transition-all"
-                >
-                  PASS → START LIVE AUCTION (AI &amp; PLAYERS BID!)
-                </button>
-              ) : (
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={isActionPending}
                   onClick={() => onPassAuction(true, humanBidder?.id)}
-                  className={`w-full py-2 rounded-full text-white text-xs font-bold ${glassButtonClass}`}
+                  className={`flex-1 py-2.5 px-3 rounded-full text-white text-xs font-extrabold ${glassButtonClass}`}
                 >
-                  Pass / Skip Property
+                  Leave / Skip Property
                 </button>
-              )}
+                {gameState.rulesConfig.auctionOnDecline && (
+                  <button
+                    type="button"
+                    disabled={isActionPending}
+                    onClick={onStartOpenAuction}
+                    className="flex-1 py-2.5 px-3 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 hover:brightness-110 disabled:opacity-50 border border-white/40 text-slate-950 font-['Fredoka',sans-serif] text-xs font-extrabold tracking-wide transition-all"
+                  >
+                    Start Live Auction
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
