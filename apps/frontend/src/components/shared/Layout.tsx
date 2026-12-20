@@ -67,7 +67,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
 
   return (
     <div
-      className="gs-app-shell min-h-screen text-white flex flex-col"
+      className="gs-app-shell min-h-screen overflow-x-clip text-white flex flex-col"
       style={{
         backgroundColor: '#090d12',
         backgroundImage:
@@ -75,23 +75,23 @@ export function Layout({ children }: { children?: React.ReactNode }) {
       }}
     >
       {/* Crisp Tabletop Arcade Top Bar (solid matte, zero blur overhead) */}
-      <header className="gs-app-header sticky top-0 z-40 border-b border-[#1f2a37] bg-[#0d131a]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <header className="gs-app-header sticky top-0 z-40 border-b border-[#1f2a37] bg-[#0d131a] overflow-x-clip">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3">
           <NavLink
             to="/"
             onClick={handleBrandClick}
-            className="flex items-center gap-2.5 group shrink-0"
+            className="flex items-center gap-2 sm:gap-2.5 group shrink-0 min-w-0"
           >
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-red-500 via-red-600 to-red-800 border-2 border-amber-300/80 shadow-lg shadow-red-900/40 flex items-center justify-center transform group-hover:scale-105 transition-transform">
-              <span className="font-['Lilita_One',sans-serif] font-black text-amber-200 text-lg sm:text-xl tracking-tight">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-red-500 via-red-600 to-red-800 border-2 border-amber-300/80 shadow-lg shadow-red-900/40 flex items-center justify-center transform group-hover:scale-105 transition-transform shrink-0">
+              <span className="font-['Lilita_One',sans-serif] font-black text-amber-200 text-base sm:text-xl tracking-tight">
                 G
               </span>
             </div>
-            <div>
-              <span className="font-['Lilita_One',sans-serif] text-lg sm:text-xl font-black tracking-wider text-white block leading-none">
+            <div className="min-w-0">
+              <span className="font-['Lilita_One',sans-serif] text-base sm:text-xl font-black tracking-wider text-white block leading-none">
                 GREEDSTREET
               </span>
-              <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.2em] text-amber-300/80 font-semibold">
+              <span className="text-[8px] sm:text-[10px] uppercase tracking-[0.16em] sm:tracking-[0.2em] text-amber-300/80 font-semibold block truncate">
                 Online Board Game
               </span>
             </div>
@@ -99,12 +99,12 @@ export function Layout({ children }: { children?: React.ReactNode }) {
 
           <div
             aria-label="Game controls"
-            className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0 whitespace-nowrap"
+            className="flex items-center gap-1 sm:gap-2 flex-shrink-0 whitespace-nowrap"
           >
             {currentGameId && (
               <NavLink
                 to={`/game/${currentGameId}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow transition-colors whitespace-nowrap"
               >
                 <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden sm:inline">Resume Game</span>
@@ -117,7 +117,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               onClick={() => setShowRulebook(true)}
               title="Rule Book"
               aria-label="Open rule book"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#161f2a] hover:bg-[#1e2938] border border-[#2a384a] text-[11px] font-bold text-slate-100 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#161f2a] hover:bg-[#1e2938] border border-[#2a384a] text-[11px] font-bold text-slate-100 transition-colors"
             >
               <BookOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
               <span className="hidden md:inline">Rules</span>
@@ -128,7 +128,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               onClick={cycleAppTheme}
               title={`Theme: ${appTheme.toUpperCase()} (Click to switch Dark / Light / AMOLED)`}
               aria-label={`Switch theme (current: ${appTheme})`}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#161f2a] hover:bg-[#1e2938] border border-[#2a384a] text-[11px] font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#161f2a] hover:bg-[#1e2938] border border-[#2a384a] text-[11px] font-bold transition-colors"
             >
               {appTheme === 'light' ? (
                 <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -145,7 +145,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               onClick={() => openSettings('gameplay')}
               title="Settings"
               aria-label="Open settings"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#161f2a] hover:bg-[#1e2938] border border-[#2a384a] text-[11px] font-bold text-slate-100 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg bg-[#161f2a] hover:bg-[#1e2938] border border-[#2a384a] text-[11px] font-bold text-slate-100 transition-colors"
             >
               <Settings className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
               <span className="hidden md:inline">Settings</span>

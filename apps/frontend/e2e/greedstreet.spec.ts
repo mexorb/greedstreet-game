@@ -615,6 +615,7 @@ test.describe('GREEDSTREET Web Application & UI/Emote/GIF Enhancements', () => {
 
       if (pageC) {
         await pageC.goto('/play', { waitUntil: 'domcontentloaded' });
+        await pageC.getByRole('button', { name: /Play With Friends/i }).click();
         await pageC.getByRole('textbox', { name: 'Room code' }).fill(roomCode);
         await pageC.getByRole('button', { name: /^Join Room$/ }).click();
         await pageC.getByRole('button', { name: 'CLICK TO READY UP' }).click();
