@@ -1241,14 +1241,6 @@ export function Game() {
     }
     if (newEvents.length > 0) {
       setFloatingCashEvents((curr) => [...curr.slice(-2), ...newEvents]);
-      const latestEvent = newEvents[newEvents.length - 1];
-      if (latestEvent && !latestEvent.text.includes('rent')) {
-        showBoardNotification({
-          id: `cash-${latestEvent.id}`,
-          tone: latestEvent.tone === 'loss' ? 'tax' : 'chance',
-          text: latestEvent.text,
-        });
-      }
       if (floatingCashTimerRef.current) clearTimeout(floatingCashTimerRef.current);
       floatingCashTimerRef.current = setTimeout(() => {
         floatingCashTimerRef.current = null;
@@ -1257,7 +1249,7 @@ export function Game() {
         );
       }, 2400);
     }
-  }, [gameState?.id, gameState?.players, gameState?.transactions, gameState?.board, gameState?.moveLog, showBoardNotification]);
+  }, [gameState?.id, gameState?.players, gameState?.transactions, gameState?.board, gameState?.chanceDiscard, gameState?.communityChestDiscard, gameState?.lastTaxPaid]);
 
   // Clean up pawn, chance, rent, chat, and board notification timers cleanly on unmount
   useEffect(() => {

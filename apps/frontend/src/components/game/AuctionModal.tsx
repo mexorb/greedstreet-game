@@ -389,26 +389,30 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
               )}
             </div>
           ) : !canBuyOutright && !isSpectator ? (
-            <div className="flex justify-end pt-1">
-              {gameState.rulesConfig.auctionOnDecline ? (
-                <button
-                  type="button"
-                  disabled={isActionPending}
-                  onClick={onStartOpenAuction}
-                  className="px-4 py-2 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 text-xs font-extrabold border border-white/40"
-                >
-                  Pass → Start Live Auction
-                </button>
-              ) : (
+            <div className="space-y-2 pt-1">
+              <p className="text-center text-xs font-bold text-amber-200">
+                Not enough cash to buy {auctionProperty?.name ?? 'this property'}.
+              </p>
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <button
                   type="button"
                   disabled={isActionPending}
                   onClick={() => onPassAuction(true, humanBidder?.id)}
-                  className={`px-4 py-2 rounded-full text-white text-xs font-bold ${glassButtonClass}`}
+                  className={`flex-1 py-2.5 px-4 rounded-full text-white text-xs font-extrabold ${glassButtonClass}`}
                 >
-                  Skip Property
+                  Leave / Skip Property
                 </button>
-              )}
+                {gameState.rulesConfig.auctionOnDecline && (
+                  <button
+                    type="button"
+                    disabled={isActionPending}
+                    onClick={onStartOpenAuction}
+                    className="flex-1 py-2.5 px-4 rounded-full bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 text-xs font-extrabold border border-white/40"
+                  >
+                    Start Live Auction
+                  </button>
+                )}
+              </div>
             </div>
           ) : null}
         </div>

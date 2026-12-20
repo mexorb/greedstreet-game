@@ -596,9 +596,14 @@ export class GameEngine {
   ): void {
     this.moveRelatedPropertyId = property.id;
     if (property.ownerId === null) {
-      // Unowned - offer to buy (or auction on decline)
-      if (this.getSpendableCash(state, player) >= property.price) {
-        this.moveEvents.push(`Landed on ${property.name} (${formatMoney(property.price)})`);
+      // Unowned - offer decision first when affordable or auctions are enabled (so player can Leave/Skip or Auction)
+      const canAfford = this.getSpendableCash(state, player) >= property.price;
+      if (canAfford || state.rulesConfig.auctionOnDecline) {
+        this.moveEvents.push(
+          canAfford
+            ? `Landed on ${property.name} (${formatMoney(property.price)})`
+            : `Landed on ${property.name} (${formatMoney(property.price)} — not enough cash to buy)`
+        );
         state.phase = GamePhaseEnum.AUCTION;
         state.activeAuction = {
           id: generateUUID(),
@@ -612,10 +617,6 @@ export class GameEngine {
           endsAt: Date.now() + GAME_CONSTANTS.TURN_TIMEOUT_MS,
           status: 'active',
         };
-      } else if (state.rulesConfig.auctionOnDecline) {
-        // Can't afford printed price -> immediate auction when auctions are enabled
-        this.moveEvents.push(`Landed on ${property.name} — straight to Live Auction`);
-        this.startAuction(state, property);
       } else {
         this.moveEvents.push(`Landed on ${property.name} (unable to buy)`);
       }

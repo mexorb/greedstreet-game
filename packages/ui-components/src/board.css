@@ -893,6 +893,9 @@
   inset: 0;
   pointer-events: none;
   z-index: 26;
+  will-change: transform;
+  transform: translateZ(0);
+  contain: layout style;
 }
 
 .board-pawn-marker {
