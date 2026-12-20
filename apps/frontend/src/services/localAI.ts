@@ -608,6 +608,15 @@ export function decideAIMove(state: GameState, aiPlayer: Player): AIDecision | n
         return { type: 'buyProperty', propertyId: property.id };
       }
       if (state.rulesConfig.auctionOnDecline) {
+        const canAffordFull = spendable >= property.price;
+        if (!canAffordFull) {
+          // If low on cash, mostly skip/leave the property instead of always triggering an auction
+          const minBargainCash = Math.max(40, Math.floor(property.price * 0.25));
+          const skipChance = spendable < minBargainCash ? 0.8 : 0.55;
+          if (Math.random() < skipChance) {
+            return { type: 'passAuction' };
+          }
+        }
         return { type: 'startAuction', propertyId: property.id };
       }
     }

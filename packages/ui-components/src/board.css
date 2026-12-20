@@ -222,6 +222,17 @@
 }
 
 /* In-Place Overturning Card (Chest top-left, Chance bottom-right, Tax top-right) */
+@keyframes gsCardPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 .flipped-card-inplace {
   position: absolute;
   width: clamp(165px, 34%, 225px);
@@ -233,6 +244,8 @@
   border-radius: 14px;
   padding: 10px 12px;
   border: 3px solid #f59e0b;
+  animation: gsCardPopIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.36);
   text-align: left;
   transform-style: preserve-3d;
@@ -463,7 +476,8 @@
   align-items: stretch;
   cursor: pointer;
   overflow: hidden;
-  transition: transform 0.14s ease-out;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
   text-align: center;
   contain: layout style;
 }
@@ -903,7 +917,11 @@
   translate: -50% -50%;
   will-change: left, top, transform;
   backface-visibility: hidden;
-  transition: left 92ms linear, top 92ms linear, transform 160ms ease-out;
+  transition:
+    left 115ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    top 115ms cubic-bezier(0.22, 0.61, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms ease;
   width: clamp(20px, 2.7vw, 27px);
   height: clamp(20px, 2.7vw, 27px);
   border-radius: 999px;
