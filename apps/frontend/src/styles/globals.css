@@ -903,8 +903,26 @@
   animation: gsFadeIn 0.18s ease-out;
 }
 
+@keyframes gsBidLeadPop {
+  0% {
+    transform: translateY(-4px) scale(0.78);
+  }
+  58% {
+    transform: translateY(0) scale(1.12);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.gs-bid-lead-pop {
+  animation: gsBidLeadPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .gs-fade-in {
+  .gs-fade-in,
+  .gs-bid-lead-pop {
     animation: none;
   }
 }

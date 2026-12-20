@@ -2581,7 +2581,7 @@ export function Game() {
                       Boolean(debtor && !debtor.isAI) &&
                       (!roomCode || !debtor?.clientId || debtor.clientId === TAB_CLIENT_ID);
                     return (
-                      <div className="w-full rounded-2xl bg-rose-950/95 border-2 border-rose-400/85 px-2.5 sm:px-3 py-1.5 sm:py-2 shadow-2xl text-[10px] sm:text-xs text-rose-50 flex flex-col items-center gap-1.5 text-center backdrop-blur-sm">
+                      <div className="w-full rounded-2xl bg-rose-950/95 border-2 border-rose-400/85 px-2.5 sm:px-3 py-1.5 sm:py-2 shadow-2xl text-[10px] sm:text-xs text-rose-50 flex flex-col items-center gap-1.5 text-center">
                         <div className="leading-tight">
                           <p className="font-['Fredoka',sans-serif] font-bold text-rose-200 uppercase tracking-wide">
                             Debt Resolution: {debtor?.name ?? 'Player'} owes{' '}

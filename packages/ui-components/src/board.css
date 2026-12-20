@@ -862,11 +862,11 @@
   }
 }
 
-.jail-cartoon-bob {
+.has-jail-prisoners .jail-cartoon-bob {
   animation: jailCartoonBob 2.4s ease-in-out infinite;
 }
 
-.jail-cartoon-pupil {
+.has-jail-prisoners .jail-cartoon-pupil {
   animation: jailCartoonPupil 2s ease-in-out infinite;
 }
 
@@ -1507,8 +1507,6 @@
 
 .theme-sunset-vertical .gs-board-center {
   background: linear-gradient(180deg, #fff7ed 0%, #ffe4e6 50%, #fef3c7 100%);
-  background-size: 100% 220%;
-  animation: boardVerticalSweep 12s ease-in-out infinite;
 }
 
 .theme-sunset-vertical .gs-tile {
@@ -1516,8 +1514,6 @@
       rgba(255, 251, 235, 0.98) 0%,
       rgba(255, 228, 230, 0.94) 50%,
       rgba(254, 243, 199, 0.97) 100%);
-  background-size: 100% 240%;
-  animation: boardVerticalSweep 8s ease-in-out infinite;
 }
 
 /* 7. Mint Frost Glass */

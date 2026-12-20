@@ -79,8 +79,8 @@ const AuctionCountdownBar: React.FC<{
       </div>
       <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
         <div
-          className="h-full bg-gradient-to-r from-emerald-400 via-amber-300 to-rose-500 transition-[width] duration-300 ease-linear"
-          style={{ width: `${pct}%` }}
+          className="h-full w-full origin-left bg-gradient-to-r from-emerald-400 via-amber-300 to-rose-500 transition-transform duration-300 ease-linear will-change-transform"
+          style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
         />
       </div>
     </div>
@@ -253,14 +253,17 @@ export const AuctionModal: React.FC<AuctionModalProps> = React.memo(({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-bold uppercase tracking-wider text-slate-300">Highest bid</span>
                 {highBidder ? (
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.3)]">
+                  <div
+                    key={`${highBidder.id}-${activeAuction.currentBid}`}
+                    className="gs-bid-lead-pop inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.28)]"
+                  >
                     <span
-                      className="inline-block w-3 h-3 rounded-full border-2 border-white"
+                      className="inline-block w-2.5 h-2.5 rounded-full border border-white"
                       style={{ backgroundColor: highBidder.color }}
                     />
-                    <span className="font-black text-white">{highBidder.name}</span>
-                    <span className="font-black text-amber-300">{formatMoney(activeAuction.currentBid)}</span>
-                    <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-300 text-slate-950">
+                    <span className="text-[11px] font-black text-white">{highBidder.name}</span>
+                    <span className="text-[11px] font-black text-amber-300">{formatMoney(activeAuction.currentBid)}</span>
+                    <span className="text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-300 text-slate-950 leading-none">
                       LEADING
                     </span>
                   </div>
