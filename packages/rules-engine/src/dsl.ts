@@ -1,8 +1,8 @@
 // Rules Engine - Domain Specific Language for Rules
 
-import type { CustomRule, RulesConfig, GameState, Player, Property, UUID } from '@greedstreet/shared';
-import { PropertyType, PropertyGroup, GamePhase, PlayerAction } from '@greedstreet/shared';
-import { RuleDefinition, RuleTrigger, RuleEffect, RuleContext, RuleTarget } from './registry';
+import type { CustomRule, Player, Property } from '@greedstreet/shared';
+import { PropertyType, PropertyGroup, GamePhase } from '@greedstreet/shared';
+import { RuleDefinition, RuleContext, RuleTarget } from './registry';
 
 /**
  * Rule DSL - Fluent API for defining rules

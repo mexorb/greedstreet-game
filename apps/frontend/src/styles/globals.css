@@ -920,6 +920,55 @@
   will-change: transform;
 }
 
+/* Crisp Tabletop Arcade — flat elevated surfaces with tactile bottom lips (no heavy blur) */
+.gs-tabletop-card {
+  background-color: #111820;
+  border: 1px solid #243040;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+}
+
+.gs-btn-tactile {
+  border-bottom-width: 3px;
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.gs-btn-tactile:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 1px;
+}
+
+:root[data-app-theme='light'] .gs-tabletop-card {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+  box-shadow: 0 3px 0 rgba(15, 23, 42, 0.08);
+}
+
+:root[data-app-theme='amoled'] .gs-tabletop-card {
+  background-color: #060609;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+
+/* Default Dark mode uses calm matte tabletop slate instead of heavy gradients */
+:root[data-app-theme='dark'] .gs-app-shell {
+  background-color: #090d12 !important;
+  background-image: radial-gradient(55% 40% at 50% 0%, rgba(16, 185, 129, 0.08) 0%, transparent 72%) !important;
+}
+
+:root[data-app-theme='dark'] .gs-app-header {
+  background-color: #0d131a !important;
+  border-bottom-color: #1f2a37 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-app-theme='dark'] .gs-app-shell .gs-surface {
+  background-color: #111820;
+  border-color: #243040;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gs-fade-in,
   .gs-bid-lead-pop {

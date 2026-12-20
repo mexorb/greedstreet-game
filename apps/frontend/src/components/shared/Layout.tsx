@@ -69,13 +69,13 @@ export function Layout({ children }: { children?: React.ReactNode }) {
     <div
       className="gs-app-shell min-h-screen text-white flex flex-col"
       style={{
-        backgroundColor: '#04070b',
+        backgroundColor: '#090d12',
         backgroundImage:
-          'radial-gradient(62% 52% at 74% 14%, rgba(16, 185, 129, 0.20) 0%, rgba(16, 185, 129, 0.04) 50%, transparent 75%), radial-gradient(48% 44% at 16% 14%, rgba(251, 191, 36, 0.12) 0%, transparent 70%)',
+          'radial-gradient(55% 40% at 50% 0%, rgba(16, 185, 129, 0.08) 0%, transparent 72%)',
       }}
     >
-      {/* Minimal Game Hub Top Bar */}
-      <header className="gs-app-header sticky top-0 z-40 border-b border-white/10 bg-[#060a0f]/75 backdrop-blur-xl">
+      {/* Crisp Tabletop Arcade Top Bar (solid matte, zero blur overhead) */}
+      <header className="gs-app-header sticky top-0 z-40 border-b border-[#1f2a37] bg-[#0d131a]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <NavLink
             to="/"
@@ -117,7 +117,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               onClick={() => setShowRulebook(true)}
               title="Rule Book"
               aria-label="Open rule book"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold text-slate-100 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#161f2a] hover:bg-[#1e2938] border border-[#2a384a] text-[11px] font-bold text-slate-100 transition-colors"
             >
               <BookOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
               <span className="hidden md:inline">Rules</span>
@@ -128,7 +128,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               onClick={cycleAppTheme}
               title={`Theme: ${appTheme.toUpperCase()} (Click to switch Dark / Light / AMOLED)`}
               aria-label={`Switch theme (current: ${appTheme})`}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#161f2a] hover:bg-[#1e2938] border border-[#2a384a] text-[11px] font-bold transition-colors"
             >
               {appTheme === 'light' ? (
                 <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -145,7 +145,7 @@ export function Layout({ children }: { children?: React.ReactNode }) {
               onClick={() => openSettings('gameplay')}
               title="Settings"
               aria-label="Open settings"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-bold text-slate-100 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#161f2a] hover:bg-[#1e2938] border border-[#2a384a] text-[11px] font-bold text-slate-100 transition-colors"
             >
               <Settings className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
               <span className="hidden md:inline">Settings</span>

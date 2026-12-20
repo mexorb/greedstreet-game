@@ -1,8 +1,8 @@
 // Rules Engine - Built-in Rules
 
-import type { CustomRule, RulesConfig, GameState, Player, Property, UUID } from '@greedstreet/shared';
-import { PropertyType, PropertyGroup, GamePhase, PlayerAction, AIDifficulty, GAME_CONSTANTS, DEFAULT_RULES_CONFIG } from '@greedstreet/shared';
-import { RuleDefinition, RuleTrigger, RuleEffect, RuleContext } from './registry';
+import type { CustomRule, RulesConfig } from '@greedstreet/shared';
+import { PropertyType, GamePhase } from '@greedstreet/shared';
+import { RuleDefinition, RuleContext } from './registry';
 
 /**
  * All built-in house rules

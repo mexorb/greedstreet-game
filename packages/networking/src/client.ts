@@ -1,14 +1,12 @@
 // Networking Client - Socket.io Client Wrapper
 
 import { io, Socket } from 'socket.io-client';
-import type { UUID, LobbyCode, GameState, Lobby, LobbyPlayer, Move, TradeOffer, Auction, Player } from '@greedstreet/shared';
+import type { UUID, LobbyCode, GameState, Lobby, LobbyPlayer, Move, TradeOffer, Auction } from '@greedstreet/shared';
 import {
   ClientToServerMessage,
-  ServerToClientMessage,
   SOCKET_EVENTS,
   ConnectionState,
   ConnectionInfo,
-  validateServerMessage,
   createCreateLobbyMessage,
   createJoinLobbyMessage,
   createLeaveLobbyMessage,

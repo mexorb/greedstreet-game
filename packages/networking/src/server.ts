@@ -2,7 +2,7 @@
 
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
-import type { UUID, LobbyCode, GameState, Lobby, LobbyPlayer, Move, TradeOffer, Auction, RulesConfig } from '@greedstreet/shared';
+import type { UUID, LobbyCode, GameState, Lobby, LobbyPlayer, Move, TradeOffer, RulesConfig } from '@greedstreet/shared';
 import {
   ClientToServerMessage,
   ServerToClientMessage,
@@ -13,14 +13,9 @@ import {
   createPlayerJoinedMessage,
   createPlayerLeftMessage,
   createGameStartedMessage,
-  createGameStateUpdateMessage,
   createMoveMadeMessage,
   createTradeProposedMessage,
   createTradeResolvedMessage,
-  createAuctionStartedMessage,
-  createAuctionBidMessage,
-  createAuctionEndedMessage,
-  createPlayerEliminatedMessage,
   createGameEndedMessage,
   createServerChatMessage,
   createErrorMessage,
@@ -33,7 +28,7 @@ import {
 } from './protocol';
 import { generateUUID, generateLobbyCode, LobbyStatus, GamePhase, PlayerAction } from '@greedstreet/shared';
 import { GameEngine } from '@greedstreet/game-engine';
-import { LobbyNotFoundError, LobbyCodeInvalidError, LobbyFullError, LobbyNotJoinableError, NotLobbyHostError, GameAlreadyInProgressError, NotEnoughPlayersError, GameNotFoundError, InvalidGamePhaseError, NotYourTurnError, PlayerNotInGameError } from '@greedstreet/shared';
+import { LobbyNotFoundError, LobbyCodeInvalidError, LobbyFullError, LobbyNotJoinableError, NotLobbyHostError, GameAlreadyInProgressError, NotEnoughPlayersError, GameNotFoundError, NotYourTurnError, PlayerNotInGameError } from '@greedstreet/shared';
 
 export interface ServerOptions {
   httpServer: HttpServer;

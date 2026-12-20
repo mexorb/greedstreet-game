@@ -1,7 +1,7 @@
 // Rules Engine - Rule Registry
 
-import type { CustomRule, RulesConfig, GameState, Player, Property, UUID } from '@greedstreet/shared';
-import { PropertyType, PropertyGroup, GamePhase, PlayerAction, AIDifficulty } from '@greedstreet/shared';
+import type { CustomRule, GameState, Player, Property, UUID } from '@greedstreet/shared';
+import { PropertyGroup, GamePhase } from '@greedstreet/shared';
 
 /**
  * Rule Registry - Manages custom rules with validation and versioning

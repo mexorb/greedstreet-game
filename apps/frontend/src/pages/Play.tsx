@@ -1163,7 +1163,7 @@ export function Play() {
         <div className="grid grid-cols-1 lg:grid-cols-[310px_1fr] gap-5 items-start">
           {/* Left Rail: GAME MODE + YOUR PROFILE */}
           <aside className="space-y-4">
-            <section className="gs-surface bg-white/[0.045] backdrop-blur-xl border border-white/12 rounded-3xl p-4 space-y-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+            <section className="gs-surface gs-tabletop-card rounded-2xl p-4 space-y-2.5">
               <h2 className="font-['Fredoka',sans-serif] text-[11px] font-extrabold uppercase tracking-[0.14em] text-slate-400 px-1">
                 GAME MODE
               </h2>
@@ -1218,7 +1218,7 @@ export function Play() {
               </div>
             </section>
 
-            <section className="gs-surface bg-white/[0.045] backdrop-blur-xl border border-white/12 rounded-3xl p-4 space-y-3 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+            <section className="gs-surface gs-tabletop-card rounded-2xl p-4 space-y-3">
               <h2 className="font-['Fredoka',sans-serif] text-[11px] font-extrabold uppercase tracking-[0.14em] text-slate-400">
                 YOUR PROFILE
               </h2>
@@ -1285,7 +1285,7 @@ export function Play() {
           <div className="space-y-4 min-w-0">
           {/* Worldwide Online Multiplayer Queue (Admin-less Quick Match) */}
           {studioMode === 'online' && !roomCode && (
-            <section className="order-1 lg:order-none bg-white/[0.045] backdrop-blur-xl border border-emerald-400/35 rounded-3xl p-3.5 space-y-2 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+            <section className="order-1 lg:order-none gs-surface gs-tabletop-card border-emerald-400/40 rounded-2xl p-3.5 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Globe2 className="w-4 h-4 text-emerald-300 shrink-0" />
@@ -1403,7 +1403,7 @@ export function Play() {
 
           {/* Play With Friends (Private / Public Custom Rooms & Share Link) */}
           {studioMode === 'friends' && (
-          <section className="bg-[#1b223d]/85 backdrop-blur-xl border border-sky-400/35 rounded-3xl p-4 space-y-3 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+          <section className="gs-surface gs-tabletop-card border-sky-400/40 rounded-2xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Users className="w-4 h-4 text-sky-300 shrink-0" />
@@ -1809,7 +1809,7 @@ export function Play() {
           )}
 
           {(studioMode === 'solo' || studioMode === 'friends') && (
-          <div className="gs-surface bg-white/[0.045] backdrop-blur-xl border border-white/12 rounded-3xl p-4 sm:p-5 flex flex-col gap-4 shadow-[0_20px_50px_rgba(0,0,0,0.45)]">
+          <div className="gs-surface gs-tabletop-card rounded-2xl p-4 sm:p-5 flex flex-col gap-4">
 
             <section className={`order-3 bg-white/[0.03] border border-white/10 rounded-2xl p-3.5 ${roomCode && !isHost ? 'opacity-85' : ''}`}>
               <button

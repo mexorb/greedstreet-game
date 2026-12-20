@@ -679,11 +679,12 @@
 }
 
 .tile-fluid-icon {
-  width: clamp(15px, 4.4cqi, 42px);
-  height: clamp(15px, 4.4cqi, 42px);
-  max-width: 88%;
-  max-height: 90%;
+  width: clamp(16px, 4.7cqi, 46px);
+  height: clamp(16px, 4.7cqi, 46px);
+  max-width: 90%;
+  max-height: 92%;
   display: block;
+  filter: contrast(1.06) saturate(1.08);
 }
 
 .corner-fluid-svg {

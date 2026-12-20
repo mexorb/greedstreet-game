@@ -304,7 +304,7 @@ function MoreEditionsToggle({
   );
 }
 
-const HOME_ACTION_CLASS = "inline-flex h-12 w-[min(100%,8.5rem)] sm:w-44 items-center justify-center gap-1.5 rounded-full border px-2 py-1 text-center font-['Plus_Jakarta_Sans',sans-serif] text-sm font-bold leading-tight active:scale-[0.98] transition";
+const HOME_ACTION_CLASS = "gs-btn-tactile inline-flex h-12 w-[min(100%,9.5rem)] sm:w-48 items-center justify-center gap-2 rounded-xl border border-b-[3px] px-3 py-1 text-center font-['Plus_Jakarta_Sans',sans-serif] text-sm font-extrabold leading-tight";
 
 const EditionChip = memo(function EditionChip({
   id,
@@ -552,19 +552,19 @@ export function Landing() {
                 Enter the world of GREEDSTREET, where strategy, negotiation and smart decisions determine who becomes the wealthiest player. Challenge friends, trade properties, drop animated emotes and build your empire.
               </p>
 
-              {/* Primary Action Row (Single Play Hub 3-mode selector) */}
+              {/* Primary Action Row (Crisp Tabletop Arcade tactile CTAs) */}
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={handleQuickMatch}
-                  className={`${HOME_ACTION_CLASS} border-transparent bg-gradient-to-b from-emerald-300 via-emerald-400 to-emerald-500 hover:brightness-105 text-slate-950 shadow-[0_12px_30px_rgba(16,185,129,0.35),0_4px_0_#065f46]`}
+                  className={`${HOME_ACTION_CLASS} bg-emerald-500 hover:bg-emerald-400 border-emerald-300/60 border-b-emerald-800 text-slate-950 shadow-sm`}
                 >
                   <Play className="w-4 h-4 fill-current" />
                   Quick Play (vs AI)
                 </button>
                 <Link
                   to="/play?mode=friends"
-                  className={`${HOME_ACTION_CLASS} border-transparent bg-gradient-to-b from-sky-300 via-sky-400 to-blue-500 hover:brightness-105 text-slate-950 shadow-[0_12px_26px_rgba(14,165,233,0.28),0_4px_0_#075985]`}
+                  className={`${HOME_ACTION_CLASS} bg-sky-500 hover:bg-sky-400 border-sky-300/60 border-b-sky-800 text-slate-950 shadow-sm`}
                 >
                   <Users className="w-4 h-4" />
                   Play With Friends
@@ -600,7 +600,7 @@ export function Landing() {
               {showHomeJoinBar && (
                 <form
                   onSubmit={handleJoinFromHome}
-                  className="gs-fade-in flex items-center gap-2 max-w-md p-1.5 pl-4 rounded-full bg-white/[0.055] border border-white/15 backdrop-blur-md"
+                  className="gs-fade-in gs-tabletop-card flex items-center gap-2 max-w-md p-1.5 pl-4 rounded-xl"
                 >
                   <input
                     type="text"
@@ -612,7 +612,7 @@ export function Landing() {
                   />
                   <button
                     type="submit"
-                    className="px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-xs font-extrabold text-white transition-colors shrink-0"
+                    className="gs-btn-tactile px-4 py-1.5 rounded-lg bg-[#1d2836] hover:bg-[#263547] border border-[#324358] border-b-[#0d131a] text-xs font-extrabold text-white shrink-0"
                   >
                     Join Room
                   </button>
@@ -620,9 +620,9 @@ export function Landing() {
               )}
             </div>
 
-            {/* Right: Ambient Apple-Showcase Miniature Painted 2.5D Board */}
+            {/* Right: Crisp Tabletop Arcade Miniature 2.5D Board */}
             <div className="lg:col-span-6">
-              <div className="gs-surface bg-white/[0.045] backdrop-blur-2xl border border-white/15 rounded-[30px] p-5 shadow-[0_34px_80px_rgba(0,0,0,0.6),0_0_60px_rgba(16,185,129,0.16)] space-y-3.5">
+              <div className="gs-surface gs-tabletop-card rounded-2xl p-4 sm:p-5 space-y-3.5">
                 <div className="rounded-2xl p-3.5 bg-[radial-gradient(circle_at_center,#ecfdf5_0%,#c8f3dc_65%,#a7e8c6_100%)] border-[3.5px] border-slate-950 shadow-lg text-slate-950 space-y-3">
                   <div className="grid grid-cols-5 gap-1.5">
                     {showcaseDeeds.map((deed) => (
