@@ -853,6 +853,89 @@
   color: #10261b !important;
 }
 
+/* Compact player seat row (adapts to Dark, Light, and AMOLED) */
+.gs-seat-row {
+  background-color: #0e151e;
+}
+
+:root[data-app-theme='amoled'] .gs-seat-row {
+  background-color: #08080b;
+}
+
+:root[data-app-theme='light'] .gs-seat-row {
+  background-color: #f4f9f6;
+}
+
+:root[data-app-theme='light'] .gs-mobile-bottom-bar {
+  background-color: #f7fbf8 !important;
+  border-top-color: rgba(16, 38, 27, 0.14) !important;
+}
+
+/* Light mode: crisp Tabletop header buttons (no black slabs) */
+:root[data-app-theme='light'] .gs-app-header button:is(.bg-\[\#161f2a\], .bg-white\/10, .bg-white\/15) {
+  background-color: #e6f0ea !important;
+  border-color: rgba(16, 38, 27, 0.18) !important;
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .gs-app-header button:is(.bg-\[\#161f2a\], .bg-white\/10, .bg-white\/15):hover {
+  background-color: #d7e7de !important;
+}
+
+/* Light mode: crisp surfaces for Settings, Setup, and In-Game top/side bars */
+:root[data-app-theme='light'] .gs-app-shell :is(.bg-white\/5, .bg-white\/\[0\.03\], .bg-white\/\[0\.045\], .bg-white\/\[0\.05\], .bg-black\/20, .bg-black\/40) {
+  background-color: rgba(16, 38, 27, 0.05) !important;
+  border-color: rgba(16, 38, 27, 0.14) !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell :is(.bg-slate-950\/75, .bg-slate-950\/85, .bg-slate-950\/90, .bg-slate-900\/75, .bg-slate-900\/80, .bg-slate-900\/85, .bg-slate-900\/95, .bg-gradient-to-br.from-indigo-950\/90) {
+  background: rgba(255, 255, 255, 0.92) !important;
+  background-image: none !important;
+  border-color: rgba(16, 38, 27, 0.18) !important;
+  color: #10261b !important;
+  box-shadow: 0 6px 18px rgba(16, 38, 27, 0.08) !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell :is(.bg-black\/20, .bg-black\/25, .bg-black\/30, .bg-black\/35, .bg-slate-950\/35, .bg-white\/5, .bg-white\/10, .bg-white\/15) {
+  background-color: rgba(16, 38, 27, 0.07) !important;
+  border-color: rgba(16, 38, 27, 0.16) !important;
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell :is(.text-white, .text-slate-100, .text-slate-200, .text-slate-300, .text-emerald-100, .text-emerald-200):not(.gs-board-frame *):not(.board-event-toast):not(.board-event-toast *) {
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell :is(.text-amber-200, .text-amber-300):not(.gs-board-frame *) {
+  color: #92400e !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell :is(.text-sky-200, .text-sky-300):not(.gs-board-frame *) {
+  color: #0369a1 !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell :is(.text-emerald-300, .text-emerald-400):not(.gs-board-frame *) {
+  color: #047857 !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell :is(.text-rose-200, .text-rose-300):not(.gs-board-frame *) {
+  color: #be123c !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell :is(input, select, textarea) {
+  background-color: #f4f9f6 !important;
+  border-color: rgba(16, 38, 27, 0.22) !important;
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell :is(.bg-emerald-500, .bg-emerald-600, .bg-red-600, .bg-rose-600, .bg-sky-500, .bg-amber-500, .bg-gradient-to-b.from-emerald-400, .bg-gradient-to-b.from-red-500, .bg-gradient-to-b.from-red-600, .bg-gradient-to-b.from-blue-500) {
+  color: #ffffff !important;
+}
+
+:root[data-app-theme='light'] .gs-game-shell :is(.bg-emerald-400, .bg-amber-400, .bg-amber-300).text-slate-950 {
+  color: #020617 !important;
+}
+
 :root[data-app-theme='light'] .gs-game-shell .gs-surface {
   background: rgba(255, 255, 255, 0.92) !important;
   border-color: rgba(16, 38, 27, 0.18) !important;

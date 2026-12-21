@@ -2252,9 +2252,8 @@ export function Play() {
                 return (
                 <div
                   key={index}
-                  className="relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl border transition-colors"
+                  className="gs-seat-row relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl border transition-colors"
                   style={{
-                    backgroundColor: '#0e151e',
                     borderColor: `${activeHex}66`,
                     boxShadow: `inset 3px 0 0 ${activeHex}`,
                   }}
@@ -2485,7 +2484,7 @@ export function Play() {
       </div>
 
       {/* Mobile & Tablet Bottom Quick-Action Bar (solid matte, zero blur overhead) */}
-      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#0d131a] border-t border-[#1f2a37] px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-2">
+      <div className="gs-mobile-bottom-bar fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#0d131a] border-t border-[#1f2a37] px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-2">
         <button
           type="button"
           onClick={() => setShowRulebook(true)}
