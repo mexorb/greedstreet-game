@@ -1235,7 +1235,7 @@ export function Play() {
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-lg bg-emerald-500 shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform"
+            className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-lg bg-emerald-500 shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
             style={{
               width: 'calc((100% - 0.5rem) / 3)',
               transform: `translate3d(${
