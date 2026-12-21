@@ -26,7 +26,7 @@ export function SettingsDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/70 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/75"
       onClick={onClose}
       role="presentation"
     >
@@ -34,7 +34,7 @@ export function SettingsDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
-        className="gs-surface gs-fade-in relative h-full w-full max-w-md bg-[#0a1019]/98 border-l border-white/15 shadow-2xl flex flex-col overflow-hidden"
+        className="gs-surface gs-tabletop-card gs-fade-in relative h-full w-full max-w-md border-l border-[#243040] shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 shrink-0">

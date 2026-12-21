@@ -3841,6 +3841,9 @@ export function Game() {
                   onChange={(e) => {
                     setReduceMotion(e.target.checked);
                     localStorage.setItem('greedstreet_reduce_motion', String(e.target.checked));
+                    if (typeof document !== 'undefined') {
+                      document.documentElement.dataset.reduceMotion = e.target.checked ? 'true' : 'false';
+                    }
                   }}
                   className="w-4 h-4 accent-emerald-500"
                 />
@@ -3926,6 +3929,9 @@ export function Game() {
                   localStorage.removeItem('greedstreet_ai_speed');
                   localStorage.removeItem('greedstreet_animations');
                   localStorage.removeItem('greedstreet_reduce_motion');
+                  if (typeof document !== 'undefined') {
+                    document.documentElement.dataset.reduceMotion = 'false';
+                  }
                   localStorage.removeItem('greedstreet_autoflip');
                   localStorage.removeItem('greedstreet_auto_end_turn');
                   localStorage.removeItem('greedstreet_player_name');

@@ -991,17 +991,17 @@
   -webkit-backdrop-filter: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .gs-fade-in,
-  .gs-bid-lead-pop,
-  .gs-app-shell main,
-  .gs-game-shell {
-    animation: none;
-  }
-  .gs-smooth-switch,
-  .gs-btn-tactile {
-    transition: none;
-  }
+/* Keep animations active across PC & mobile unless the player enables Reduce Motion in Settings */
+[data-reduce-motion='true'] .gs-fade-in,
+[data-reduce-motion='true'] .gs-bid-lead-pop,
+[data-reduce-motion='true'] .gs-app-shell main,
+[data-reduce-motion='true'] .gs-game-shell {
+  animation: none !important;
+}
+
+[data-reduce-motion='true'] .gs-smooth-switch,
+[data-reduce-motion='true'] .gs-btn-tactile {
+  transition: none !important;
 }
 
 :root[data-app-theme='amoled'] body {

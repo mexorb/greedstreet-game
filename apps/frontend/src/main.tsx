@@ -6,6 +6,16 @@ import { Toaster } from '@greedstreet/ui-components';
 import App from './App';
 import './styles/globals.css';
 
+// Sync persisted Reduce Motion preference onto <html> so CSS respects the in-game toggle
+try {
+  if (typeof document !== 'undefined' && typeof localStorage !== 'undefined') {
+    document.documentElement.dataset.reduceMotion =
+      localStorage.getItem('greedstreet_reduce_motion') === 'true' ? 'true' : 'false';
+  }
+} catch {
+  // ignore storage errors
+}
+
 // Optional non-blocking Google Analytics 4 loader (active only when VITE_GA4_MEASUREMENT_ID is set)
 const gaMeasurementId = (
   import.meta as { env?: Record<string, string | undefined> }

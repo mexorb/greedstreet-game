@@ -146,6 +146,9 @@ export function SettingsPanel({ compact = false, initialTab = 'profile' }: Setti
     safeRemoveStorage('greedstreet_reduce_motion');
     safeRemoveStorage('greedstreet_autoflip');
     safeRemoveStorage('greedstreet_auto_end_turn');
+    if (typeof document !== 'undefined') {
+      document.documentElement.dataset.reduceMotion = 'false';
+    }
     showToast('Defaults restored');
   };
 
@@ -195,7 +198,7 @@ export function SettingsPanel({ compact = false, initialTab = 'profile' }: Setti
         <div
           role="tablist"
           aria-label="Settings sections"
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl sm:rounded-full bg-white/[0.05] border border-white/15 backdrop-blur-xl"
+          className="gs-tabletop-card inline-flex flex-wrap items-center gap-1 p-1 rounded-xl"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -221,7 +224,7 @@ export function SettingsPanel({ compact = false, initialTab = 'profile' }: Setti
         </div>
 
         {activeTab === 'profile' && (
-          <section className="gs-surface gs-fade-in bg-white/[0.045] backdrop-blur-xl border border-white/15 rounded-3xl p-5 space-y-5 shadow-2xl">
+          <section className="gs-surface gs-tabletop-card gs-fade-in rounded-2xl p-5 space-y-5">
             <div className="space-y-1.5">
               <label htmlFor="settings-player-name" className="block font-['Fredoka',sans-serif] text-xs font-bold uppercase tracking-wider text-slate-300">
                 Display Name
@@ -266,7 +269,7 @@ export function SettingsPanel({ compact = false, initialTab = 'profile' }: Setti
         )}
 
         {activeTab === 'gameplay' && (
-          <section className="gs-surface gs-fade-in bg-white/[0.045] backdrop-blur-xl border border-white/15 rounded-3xl p-5 space-y-5 shadow-2xl">
+          <section className="gs-surface gs-tabletop-card gs-fade-in rounded-2xl p-5 space-y-5">
             <div className="space-y-2">
               <label className="flex items-center gap-1.5 font-['Fredoka',sans-serif] text-xs font-bold uppercase tracking-wider text-slate-300">
                 <Gauge className="w-4 h-4 text-emerald-300" />
@@ -338,7 +341,7 @@ export function SettingsPanel({ compact = false, initialTab = 'profile' }: Setti
         )}
 
         {activeTab === 'audio' && (
-          <section className="gs-surface gs-fade-in bg-white/[0.045] backdrop-blur-xl border border-white/15 rounded-3xl p-5 space-y-5 shadow-2xl">
+          <section className="gs-surface gs-tabletop-card gs-fade-in rounded-2xl p-5 space-y-5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 {muted ? (
@@ -475,7 +478,10 @@ export function SettingsPanel({ compact = false, initialTab = 'profile' }: Setti
                   checked={reduceMotion}
                   onChange={(e) => {
                     setReduceMotion(e.target.checked);
-                    localStorage.setItem('greedstreet_reduce_motion', String(e.target.checked));
+                    safeSetStorage('greedstreet_reduce_motion', String(e.target.checked));
+                    if (typeof document !== 'undefined') {
+                      document.documentElement.dataset.reduceMotion = e.target.checked ? 'true' : 'false';
+                    }
                     showToast('Saved');
                   }}
                   className="w-4 h-4 accent-emerald-500"
@@ -486,7 +492,7 @@ export function SettingsPanel({ compact = false, initialTab = 'profile' }: Setti
         )}
 
         {activeTab === 'data' && (
-          <section className="gs-surface gs-fade-in bg-white/[0.045] backdrop-blur-xl border border-white/15 rounded-3xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-2xl">
+          <section className="gs-surface gs-tabletop-card gs-fade-in rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="font-['Fredoka',sans-serif] text-sm font-bold text-white">
                 Storage &amp; Reset

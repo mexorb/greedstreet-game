@@ -1811,7 +1811,7 @@ export function Play() {
                     </span>
                   )}
                   <ChevronDown
-                    className={`w-4 h-4 text-amber-300 transition-transform duration-200 motion-reduce:transition-none ${
+                    className={`w-4 h-4 text-amber-300 transition-transform duration-200 ${
                       isRulesAccordionOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -2076,7 +2076,7 @@ export function Play() {
                         </span>
                       )}
                       <ChevronDown
-                        className={`w-4 h-4 text-sky-300 transition-transform duration-200 motion-reduce:transition-none ${
+                        className={`w-4 h-4 text-sky-300 transition-transform duration-200 ${
                           isEditionAccordionOpen ? 'rotate-180' : ''
                         }`}
                       />
@@ -2484,8 +2484,8 @@ export function Play() {
         </div>
       </div>
 
-      {/* Mobile & Tablet Bottom Quick-Action Bar (Rules + Start / Ready without scrolling back up) */}
-      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#0b1020]/95 backdrop-blur-md border-t border-white/15 px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-2 shadow-[0_-10px_28px_rgba(0,0,0,0.55)]">
+      {/* Mobile & Tablet Bottom Quick-Action Bar (solid matte, zero blur overhead) */}
+      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#0d131a] border-t border-[#1f2a37] px-3 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-2">
         <button
           type="button"
           onClick={() => setShowRulebook(true)}
