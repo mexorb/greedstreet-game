@@ -795,15 +795,15 @@
 }
 
 :root[data-app-theme='light'] .gs-app-shell .gs-surface,
-:root[data-app-theme='light'] .gs-app-shell :is(.backdrop-blur-sm, .backdrop-blur-2xl, .bg-\[\#1b223d\]\/95, .bg-\[\#1b223d\]\/85, .bg-\[\#1b223d\], .bg-\[\#141926\]\/90, .bg-\[\#11162b\]\/95),
+:root[data-app-theme='light'] .gs-app-shell :is(.backdrop-blur-sm, .backdrop-blur-2xl, .bg-\[\#1b223d\]\/95, .bg-\[\#1b223d\]\/85, .bg-\[\#1b223d\], .bg-\[\#141926\]\/90, .bg-\[\#14192e\], .bg-\[\#11162b\]\/95),
 :root[data-app-theme='light'] .modal {
-  background: rgba(255, 255, 255, 0.92) !important;
+  background: #ffffff !important;
   border-color: rgba(16, 38, 27, 0.16) !important;
   color: #10261b !important;
-  box-shadow: 0 12px 32px rgba(16, 38, 27, 0.1) !important;
+  box-shadow: 0 12px 32px rgba(16, 38, 27, 0.12) !important;
 }
 
-:root[data-app-theme='light'] .modal :is(.text-white, .text-slate-100, .text-slate-200, .text-emerald-50, .text-emerald-100) {
+:root[data-app-theme='light'] .modal :is(.text-white, .text-slate-100, .text-slate-200, .text-emerald-50, .text-emerald-100):not([style*="background-color"]) {
   color: #10261b !important;
 }
 
@@ -815,9 +815,22 @@
   color: #92400e !important;
 }
 
-:root[data-app-theme='light'] .modal :is(.bg-white\/5, .bg-white\/10, .bg-white\/15, .bg-black\/25, .bg-black\/30) {
-  background-color: rgba(16, 38, 27, 0.06) !important;
+:root[data-app-theme='light'] .modal :is(.bg-emerald-500, .bg-emerald-600, .bg-gradient-to-b.from-emerald-400, .bg-gradient-to-b.from-red-500, .bg-gradient-to-b.from-blue-500, .bg-red-600, .bg-rose-600),
+:root[data-app-theme='light'] .modal :is(.bg-emerald-500, .bg-emerald-600, .bg-gradient-to-b.from-emerald-400, .bg-gradient-to-b.from-red-500, .bg-gradient-to-b.from-blue-500, .bg-red-600, .bg-rose-600) *,
+:root[data-app-theme='light'] .modal [style*="background-color"] > .text-white {
+  color: #ffffff !important;
+}
+
+:root[data-app-theme='light'] .modal :is(.bg-white\/5, .bg-white\/10, .bg-white\/15, .bg-black\/20, .bg-black\/25, .bg-black\/30, .bg-black\/35, .bg-slate-950\/65, .bg-slate-950\/75, .bg-slate-950\/80, .bg-slate-950\/90, .bg-slate-950\/95, .bg-slate-900\/80, .bg-slate-900\/95, .bg-\[\#14192e\], .bg-\[\#1b223d\]) {
+  background-color: #eef5f1 !important;
   border-color: rgba(16, 38, 27, 0.16) !important;
+  color: #10261b !important;
+}
+
+:root[data-app-theme='light'] .modal :is(input, select, textarea) {
+  background-color: #f4f9f6 !important;
+  border-color: rgba(16, 38, 27, 0.22) !important;
+  color: #10261b !important;
 }
 
 :root[data-app-theme='light'] .gs-app-shell .bg-black\/25,
@@ -888,8 +901,8 @@
   border-color: rgba(16, 38, 27, 0.14) !important;
 }
 
-:root[data-app-theme='light'] .gs-game-shell :is(.bg-slate-950\/75, .bg-slate-950\/85, .bg-slate-950\/90, .bg-slate-900\/75, .bg-slate-900\/80, .bg-slate-900\/85, .bg-slate-900\/95, .bg-gradient-to-br.from-indigo-950\/90) {
-  background: rgba(255, 255, 255, 0.92) !important;
+:root[data-app-theme='light'] .gs-game-shell :is(.bg-slate-950\/60, .bg-slate-950\/65, .bg-slate-950\/75, .bg-slate-950\/85, .bg-slate-950\/90, .bg-slate-950\/95, .bg-slate-900\/75, .bg-slate-900\/80, .bg-slate-900\/85, .bg-slate-900\/95, .bg-\[\#14192e\], .bg-\[\#1b223d\], .bg-gradient-to-br.from-indigo-950\/90) {
+  background: rgba(255, 255, 255, 0.94) !important;
   background-image: none !important;
   border-color: rgba(16, 38, 27, 0.18) !important;
   color: #10261b !important;
