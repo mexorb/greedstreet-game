@@ -49,7 +49,7 @@ if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in 
   window.addEventListener('load', () => {
     const swUrl = `${import.meta.env.BASE_URL}sw.js`;
     navigator.serviceWorker
-      .register(swUrl, { scope: import.meta.env.BASE_URL })
+      .register(swUrl, { scope: import.meta.env.BASE_URL, updateViaCache: 'none' })
       .then((reg) => {
         const notifyUpdate = (worker: ServiceWorker | null) => {
           if (worker && navigator.serviceWorker.controller) {
@@ -68,6 +68,14 @@ if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in 
             }
           });
         });
+        let lastCheck = Date.now();
+        const checkUpdate = () => {
+          if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 60_000) return;
+          lastCheck = Date.now();
+          reg.update().catch(() => undefined);
+        };
+        window.addEventListener('focus', checkUpdate);
+        document.addEventListener('visibilitychange', checkUpdate);
       })
       .catch(() => undefined);
 
