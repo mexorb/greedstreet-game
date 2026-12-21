@@ -706,113 +706,103 @@
   }
 }
 
-/* Material You Inspired App Theme Modes (Dark, Light, AMOLED) */
+/* Material You / Crisp Tabletop Light Theme — pure white cards, sharp slate ink, vibrant accents */
 :root[data-app-theme='light'] body {
-  background-color: #eef6f1;
-  color: #10261b;
+  background-color: #f1f5f9;
+  color: #0f172a;
 }
 
 :root[data-app-theme='light'] .gs-app-shell {
-  background: radial-gradient(ellipse at top, #f7fbf8 0%, #e4f0e9 60%, #d5e6dc 100%) !important;
-  color: #10261b !important;
+  background: #f1f5f9 !important;
+  background-image: radial-gradient(55% 40% at 50% 0%, rgba(16, 185, 129, 0.08) 0%, transparent 70%) !important;
+  color: #0f172a !important;
 }
 
 :root[data-app-theme='light'] .gs-backdrop {
-  background: linear-gradient(135deg, #e0f2fe 0%, #ecfdf5 55%, #fef9c3 100%) !important;
+  background: transparent !important;
 }
 
 :root[data-app-theme='light'] .gs-backdrop svg {
-  opacity: 0.24 !important;
+  opacity: 0.08 !important;
 }
 
 :root[data-app-theme='light'] .gs-app-header {
-  background: rgba(247, 251, 248, 0.92) !important;
-  border-color: rgba(16, 38, 27, 0.14) !important;
+  background: #ffffff !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06) !important;
 }
 
-:root[data-app-theme='light'] .gs-app-shell .text-white,
-:root[data-app-theme='light'] .gs-app-shell .text-slate-100,
-:root[data-app-theme='light'] .gs-app-shell .text-sky-100,
-:root[data-app-theme='light'] .gs-app-shell .text-emerald-100,
-:root[data-app-theme='light'] .gs-app-shell .text-amber-100,
+:root[data-app-theme='light'] .gs-app-shell :is(.text-white, .text-slate-100, .text-sky-100, .text-emerald-100, .text-amber-100):not(.bg-emerald-500 *):not(.bg-sky-500 *):not(.bg-red-600 *):not(.bg-rose-600 *):not(.bg-amber-500 *):not(.bg-gradient-to-b *):not(.bg-gradient-to-br *),
 :root[data-app-theme='light'] .gs-app-header .text-white {
-  color: #10261b !important;
+  color: #0f172a !important;
 }
 
-:root[data-app-theme='light'] .gs-app-shell .text-slate-200,
-:root[data-app-theme='light'] .gs-app-shell .text-slate-300,
-:root[data-app-theme='light'] .gs-app-shell .text-slate-400,
-:root[data-app-theme='light'] .gs-app-shell .text-emerald-100\/75 {
-  color: #334e40 !important;
+:root[data-app-theme='light'] .gs-app-shell :is(.text-slate-200, .text-slate-300, .text-slate-400, .text-emerald-100\/75) {
+  color: #475569 !important;
 }
 
-:root[data-app-theme='light'] .gs-app-shell .text-amber-200,
-:root[data-app-theme='light'] .gs-app-shell .text-amber-300,
+:root[data-app-theme='light'] .gs-app-shell :is(.text-amber-200, .text-amber-300),
 :root[data-app-theme='light'] .gs-app-header .text-amber-300\/80 {
-  color: #92400e !important;
+  color: #b45309 !important;
 }
 
-:root[data-app-theme='light'] .gs-app-shell .text-sky-200,
-:root[data-app-theme='light'] .gs-app-shell .text-sky-300 {
-  color: #0369a1 !important;
+:root[data-app-theme='light'] .gs-app-shell :is(.text-sky-200, .text-sky-300) {
+  color: #0284c7 !important;
 }
 
-:root[data-app-theme='light'] .gs-app-shell .text-emerald-200,
-:root[data-app-theme='light'] .gs-app-shell .text-emerald-300 {
-  color: #047857 !important;
+:root[data-app-theme='light'] .gs-app-shell :is(.text-emerald-200, .text-emerald-300) {
+  color: #059669 !important;
 }
 
 :root[data-app-theme='light'] .gs-app-shell input,
 :root[data-app-theme='light'] .gs-app-shell select,
 :root[data-app-theme='light'] .gs-app-shell textarea {
-  background-color: #f1f7f3 !important;
-  border-color: rgba(16, 38, 27, 0.22) !important;
-  color: #10261b !important;
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 :root[data-app-theme='light'] .gs-app-shell input::placeholder,
 :root[data-app-theme='light'] .gs-app-shell textarea::placeholder {
-  color: #526b5e !important;
+  color: #64748b !important;
 }
 
-:root[data-app-theme='light'] .gs-app-shell .bg-gradient-to-b .text-amber-200,
-:root[data-app-theme='light'] .gs-app-shell .bg-sky-500,
-:root[data-app-theme='light'] .gs-app-shell .bg-sky-500.text-white,
-  :root[data-app-theme='light'] .gs-app-shell .bg-emerald-500,
-  :root[data-app-theme='light'] .gs-app-shell .bg-emerald-500.text-white,
-  :root[data-app-theme='light'] .gs-app-header .bg-gradient-to-r.text-white,
-  :root[data-app-theme='light'] .gs-app-header .gs-nav-pill-active,
-  :root[data-app-theme='light'] .gs-app-header .gs-nav-pill-active span,
-  :root[data-app-theme='light'] .gs-app-header .bg-gradient-to-br .text-amber-200 {
-    color: #ffffff !important;
-  }
+:root[data-app-theme='light'] .gs-app-shell :is(.bg-sky-500, .bg-emerald-500, .bg-red-600, .bg-rose-600),
+:root[data-app-theme='light'] .gs-app-shell :is(.bg-sky-500, .bg-emerald-500, .bg-red-600, .bg-rose-600).text-white,
+:root[data-app-theme='light'] .gs-app-header .bg-gradient-to-r.text-white,
+:root[data-app-theme='light'] .gs-app-header .bg-gradient-to-br .text-amber-200 {
+  color: #ffffff !important;
+}
 
-:root[data-app-theme='light'] .gs-app-shell .bg-white\/10,
-:root[data-app-theme='light'] .gs-app-shell .bg-white\/15 {
-  background-color: rgba(16, 38, 27, 0.08) !important;
-  border-color: rgba(16, 38, 27, 0.16) !important;
-  color: #10261b !important;
+:root[data-app-theme='light'] .gs-app-shell :is(.bg-emerald-500, .bg-sky-500).text-slate-950 {
+  color: #020617 !important;
+}
+
+:root[data-app-theme='light'] .gs-app-shell :is(.bg-white\/10, .bg-white\/15) {
+  background-color: #e2e8f0 !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 :root[data-app-theme='light'] .gs-app-shell .gs-surface,
 :root[data-app-theme='light'] .gs-app-shell :is(.backdrop-blur-sm, .backdrop-blur-2xl, .bg-\[\#1b223d\]\/95, .bg-\[\#1b223d\]\/85, .bg-\[\#1b223d\], .bg-\[\#141926\]\/90, .bg-\[\#14192e\], .bg-\[\#11162b\]\/95),
 :root[data-app-theme='light'] .modal {
   background: #ffffff !important;
-  border-color: rgba(16, 38, 27, 0.16) !important;
-  color: #10261b !important;
-  box-shadow: 0 12px 32px rgba(16, 38, 27, 0.12) !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 3px 0 rgba(15, 23, 42, 0.06), 0 10px 26px rgba(15, 23, 42, 0.08) !important;
 }
 
 :root[data-app-theme='light'] .modal :is(.text-white, .text-slate-100, .text-slate-200, .text-emerald-50, .text-emerald-100):not([style*="background-color"]) {
-  color: #10261b !important;
+  color: #0f172a !important;
 }
 
 :root[data-app-theme='light'] .modal :is(.text-slate-300, .text-slate-400) {
-  color: #334e40 !important;
+  color: #475569 !important;
 }
 
 :root[data-app-theme='light'] .modal :is(.text-amber-200, .text-amber-300) {
-  color: #92400e !important;
+  color: #b45309 !important;
 }
 
 :root[data-app-theme='light'] .modal :is(.bg-emerald-500, .bg-emerald-600, .bg-gradient-to-b.from-emerald-400, .bg-gradient-to-b.from-red-500, .bg-gradient-to-b.from-blue-500, .bg-red-600, .bg-rose-600),
@@ -822,35 +812,35 @@
 }
 
 :root[data-app-theme='light'] .modal :is(.bg-white\/5, .bg-white\/10, .bg-white\/15, .bg-black\/20, .bg-black\/25, .bg-black\/30, .bg-black\/35, .bg-slate-950\/65, .bg-slate-950\/75, .bg-slate-950\/80, .bg-slate-950\/90, .bg-slate-950\/95, .bg-slate-900\/80, .bg-slate-900\/95, .bg-\[\#14192e\], .bg-\[\#1b223d\]) {
-  background-color: #eef5f1 !important;
-  border-color: rgba(16, 38, 27, 0.16) !important;
-  color: #10261b !important;
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 :root[data-app-theme='light'] .modal :is(input, select, textarea) {
-  background-color: #f4f9f6 !important;
-  border-color: rgba(16, 38, 27, 0.22) !important;
-  color: #10261b !important;
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 :root[data-app-theme='light'] .gs-app-shell .bg-black\/25,
 :root[data-app-theme='light'] .gs-app-shell .bg-black\/30,
 :root[data-app-theme='light'] .gs-app-shell .bg-black\/35 {
-  background-color: rgba(16, 38, 27, 0.06) !important;
-  border-color: rgba(16, 38, 27, 0.14) !important;
-  color: #10261b !important;
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 :root[data-app-theme='light'] .gs-app-shell .text-rose-200,
 :root[data-app-theme='light'] .gs-app-shell .text-rose-300 {
-  color: #be123c !important;
+  color: #e11d48 !important;
 }
 
 :root[data-app-theme='light'] .gs-app-shell .bg-slate-900,
 :root[data-app-theme='light'] .gs-app-shell .bg-slate-950\/60 {
-  background-color: #e8f3ec !important;
-  color: #10261b !important;
-  border-color: rgba(16, 38, 27, 0.2) !important;
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
 }
 
 :root[data-app-theme='light'] .gs-app-shell .bg-gradient-to-b.from-red-600 .text-amber-200 {
@@ -862,8 +852,8 @@
 }
 
 :root[data-app-theme='light'] .gs-game-shell {
-  background: radial-gradient(ellipse at top, #e2efe7 0%, #cde3d7 60%, #b8d7c6 100%) !important;
-  color: #10261b !important;
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
 }
 
 /* Compact player seat row (adapts to Dark, Light, and AMOLED) */
@@ -876,69 +866,69 @@
 }
 
 :root[data-app-theme='light'] .gs-seat-row {
-  background-color: #f4f9f6;
+  background-color: #f8fafc;
 }
 
 :root[data-app-theme='light'] .gs-mobile-bottom-bar {
-  background-color: #f7fbf8 !important;
-  border-top-color: rgba(16, 38, 27, 0.14) !important;
+  background-color: #ffffff !important;
+  border-top-color: #cbd5e1 !important;
 }
 
 /* Light mode: crisp Tabletop header buttons (no black slabs) */
 :root[data-app-theme='light'] .gs-app-header button:is(.bg-\[\#161f2a\], .bg-white\/10, .bg-white\/15) {
-  background-color: #e6f0ea !important;
-  border-color: rgba(16, 38, 27, 0.18) !important;
-  color: #10261b !important;
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 :root[data-app-theme='light'] .gs-app-header button:is(.bg-\[\#161f2a\], .bg-white\/10, .bg-white\/15):hover {
-  background-color: #d7e7de !important;
+  background-color: #e2e8f0 !important;
 }
 
 /* Light mode: crisp surfaces for Settings, Setup, and In-Game top/side bars */
 :root[data-app-theme='light'] .gs-app-shell :is(.bg-white\/5, .bg-white\/\[0\.03\], .bg-white\/\[0\.045\], .bg-white\/\[0\.05\], .bg-black\/20, .bg-black\/40) {
-  background-color: rgba(16, 38, 27, 0.05) !important;
-  border-color: rgba(16, 38, 27, 0.14) !important;
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
 }
 
 :root[data-app-theme='light'] .gs-game-shell :is(.bg-slate-950\/60, .bg-slate-950\/65, .bg-slate-950\/75, .bg-slate-950\/85, .bg-slate-950\/90, .bg-slate-950\/95, .bg-slate-900\/75, .bg-slate-900\/80, .bg-slate-900\/85, .bg-slate-900\/95, .bg-\[\#14192e\], .bg-\[\#1b223d\], .bg-gradient-to-br.from-indigo-950\/90) {
-  background: rgba(255, 255, 255, 0.94) !important;
+  background: #ffffff !important;
   background-image: none !important;
-  border-color: rgba(16, 38, 27, 0.18) !important;
-  color: #10261b !important;
-  box-shadow: 0 6px 18px rgba(16, 38, 27, 0.08) !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08) !important;
 }
 
 :root[data-app-theme='light'] .gs-game-shell :is(.bg-black\/20, .bg-black\/25, .bg-black\/30, .bg-black\/35, .bg-slate-950\/35, .bg-white\/5, .bg-white\/10, .bg-white\/15) {
-  background-color: rgba(16, 38, 27, 0.07) !important;
-  border-color: rgba(16, 38, 27, 0.16) !important;
-  color: #10261b !important;
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 :root[data-app-theme='light'] .gs-game-shell :is(.text-white, .text-slate-100, .text-slate-200, .text-slate-300, .text-emerald-100, .text-emerald-200):not(.gs-board-frame *):not(.board-event-toast):not(.board-event-toast *) {
-  color: #10261b !important;
+  color: #0f172a !important;
 }
 
 :root[data-app-theme='light'] .gs-game-shell :is(.text-amber-200, .text-amber-300):not(.gs-board-frame *) {
-  color: #92400e !important;
+  color: #b45309 !important;
 }
 
 :root[data-app-theme='light'] .gs-game-shell :is(.text-sky-200, .text-sky-300):not(.gs-board-frame *) {
-  color: #0369a1 !important;
+  color: #0284c7 !important;
 }
 
 :root[data-app-theme='light'] .gs-game-shell :is(.text-emerald-300, .text-emerald-400):not(.gs-board-frame *) {
-  color: #047857 !important;
+  color: #059669 !important;
 }
 
 :root[data-app-theme='light'] .gs-game-shell :is(.text-rose-200, .text-rose-300):not(.gs-board-frame *) {
-  color: #be123c !important;
+  color: #e11d48 !important;
 }
 
 :root[data-app-theme='light'] .gs-game-shell :is(input, select, textarea) {
-  background-color: #f4f9f6 !important;
-  border-color: rgba(16, 38, 27, 0.22) !important;
-  color: #10261b !important;
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 
 :root[data-app-theme='light'] .gs-game-shell :is(.bg-emerald-500, .bg-emerald-600, .bg-red-600, .bg-rose-600, .bg-sky-500, .bg-amber-500, .bg-gradient-to-b.from-emerald-400, .bg-gradient-to-b.from-red-500, .bg-gradient-to-b.from-red-600, .bg-gradient-to-b.from-blue-500) {
