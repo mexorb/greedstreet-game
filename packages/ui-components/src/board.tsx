@@ -796,7 +796,7 @@ export const Board: React.FC<BoardProps> = React.memo(({
                   className={`board-event-toast is-${boardNotification.tone}`}
                   role="status"
                 >
-                  <span className="truncate">{boardNotification.text}</span>
+                  <span className="board-event-toast-text">{boardNotification.text}</span>
                   {onDismissNotification && (
                     <button
                       type="button"

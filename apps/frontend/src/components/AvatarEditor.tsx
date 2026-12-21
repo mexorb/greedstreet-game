@@ -57,20 +57,21 @@ function AvatarPreview({ url, onReady }: { url: string; onReady: (ready: boolean
         className={`h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-white/25 ${status === 'ready' ? '' : 'absolute opacity-0 pointer-events-none'}`}
         onError={() => finish(false)}
         onLoad={async ({ currentTarget: image }) => {
-          if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth > 2048 || image.naturalHeight > 2048) {
+          if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth > 4096 || image.naturalHeight > 4096) {
             finish(false);
             return;
           }
           try {
+            // Some browsers reject decode() on animated GIFs even when they render fine.
             if (typeof image.decode === 'function') await image.decode();
-            if (image.isConnected) finish(true);
           } catch {
-            if (image.isConnected) finish(false);
+            // Fall through and trust onLoad + naturalWidth/naturalHeight.
           }
+          if (image.isConnected) finish(true);
         }}
       />}
       {status === 'loading' && <span role="status" className="text-[11px] text-slate-300">Loading preview…</span>}
-      {status === 'error' && <span role="alert" className="text-[11px] text-rose-300">Use a supported image no larger than 2048 × 2048.</span>}
+      {status === 'error' && <span role="alert" className="text-[11px] text-rose-300">Use a supported image/GIF link (direct file URL, not a webpage).</span>}
     </>
   );
 }

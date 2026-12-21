@@ -1227,12 +1227,22 @@ export function Play() {
           </div>
         )}
 
-        {/* Single Horizontal Mode Switcher */}
+        {/* Single Horizontal Mode Switcher with Smooth Sliding Pill */}
         <div
           role="group"
           aria-label="Game mode"
-          className="gs-tabletop-card grid grid-cols-3 gap-1 p-1 rounded-xl"
+          className="gs-tabletop-card relative grid grid-cols-3 p-1 rounded-xl"
         >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-lg bg-emerald-500 shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform"
+            style={{
+              width: 'calc((100% - 0.5rem) / 3)',
+              transform: `translate3d(${
+                studioMode === 'solo' ? 0 : studioMode === 'friends' ? 100 : 200
+              }%, 0, 0)`,
+            }}
+          />
           {([
             {
               id: 'solo' as const,
@@ -1261,10 +1271,10 @@ export function Play() {
                 aria-pressed={active}
                 disabled={modeItem.disabled}
                 onClick={() => setStudioMode(modeItem.id)}
-                className={`min-w-0 flex items-center justify-center gap-1 px-1.5 sm:px-2.5 py-2 rounded-lg text-center transition-colors ${
+                className={`relative z-10 min-w-0 flex items-center justify-center gap-1 px-1.5 sm:px-2.5 py-2 rounded-lg text-center transition-colors duration-200 ${
                   active
-                    ? 'bg-emerald-500 text-slate-950 font-extrabold shadow-sm'
-                    : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-bold'
+                    ? 'text-slate-950 font-extrabold'
+                    : 'text-slate-300 hover:text-white font-bold'
                 } ${modeItem.disabled ? 'opacity-45 cursor-not-allowed' : ''}`}
               >
                 <span className="font-['Plus_Jakarta_Sans',sans-serif] text-[11px] sm:text-sm leading-tight truncate">
@@ -1278,8 +1288,8 @@ export function Play() {
           })}
         </div>
 
-        {/* Main Content Stack (Full width, compact, zero wasted sidebar) */}
-        <div className="space-y-3 min-w-0">
+        {/* Main Content Stack (Full width, compact, smooth fade on mode switch) */}
+        <div key={studioMode} className="gs-fade-in space-y-3 min-w-0">
           {/* Worldwide Online Multiplayer Queue (Admin-less Quick Match) */}
           {studioMode === 'online' && !roomCode && (
             <section className="order-1 lg:order-none gs-surface gs-tabletop-card border-emerald-400/40 rounded-2xl p-3.5 space-y-2">
