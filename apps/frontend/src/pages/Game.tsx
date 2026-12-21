@@ -2094,8 +2094,8 @@ export function Game() {
 
   return (
     <div className="min-h-screen bg-transparent text-white relative overflow-x-hidden pb-20 lg:pb-1">
-      {/* Main Full-Screen 16:9 3-Column Layout (Board Maximized to Full Viewport Height) */}
-      <main className="relative z-10 max-w-[1640px] mx-auto px-2 sm:px-3 py-2">
+      {/* Main Full-Screen 16:9 3-Column Layout (Board Maximized Edge-to-Edge) */}
+      <main className="relative z-10 max-w-[1640px] mx-auto px-0.5 sm:px-2 py-1">
         {(isSpectator ||
           (!isOnline && Boolean(roomCode)) ||
           (Boolean(roomCode) &&
