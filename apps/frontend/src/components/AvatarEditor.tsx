@@ -113,9 +113,13 @@ export function AvatarEditor({ value, onChange }: Props) {
         <label htmlFor={id} className="sr-only">Avatar image URL</label>
         <input
           id={id}
-          type="url"
+          type="text"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={draft}
-          placeholder="Paste HTTPS image or GIF URL…"
+          placeholder="Paste image or GIF link (with or without https://)…"
           aria-invalid={Boolean(draft.trim() && !candidate)}
           maxLength={MAX_AVATAR_URL_LENGTH}
           className="min-w-[140px] flex-1 rounded-full border border-white/25 bg-black/30 px-3 py-1.5 text-xs text-white placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none"
@@ -145,7 +149,7 @@ export function AvatarEditor({ value, onChange }: Props) {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp"
+            accept="image/png,image/jpeg,image/webp,image/gif"
             aria-label="Upload profile image"
             className="hidden"
             onChange={async (event) => {

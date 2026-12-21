@@ -900,7 +900,29 @@
 }
 
 .gs-fade-in {
-  animation: gsFadeIn 0.18s ease-out;
+  animation: gsFadeIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+/* Lightweight GPU-composited transitions for smooth mode/panel switches */
+.gs-smooth-switch {
+  transition: opacity 0.16s ease-out, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.14s ease, border-color 0.14s ease;
+}
+
+@keyframes gsRouteEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.gs-app-shell main,
+.gs-game-shell {
+  animation: gsRouteEnter 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes gsBidLeadPop {
@@ -971,8 +993,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .gs-fade-in,
-  .gs-bid-lead-pop {
+  .gs-bid-lead-pop,
+  .gs-app-shell main,
+  .gs-game-shell {
     animation: none;
+  }
+  .gs-smooth-switch,
+  .gs-btn-tactile {
+    transition: none;
   }
 }
 

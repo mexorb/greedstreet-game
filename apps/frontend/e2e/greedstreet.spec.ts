@@ -8,7 +8,7 @@ const GAME_STORE = '/src/store/gameStore.ts';
 
 async function checkNetworkedMortgage(owner: Page, viewers: Page[]) {
   for (const page of [owner, ...viewers]) {
-    await page.getByRole('button', { name: /Owned by .* AMRITSAR/i }).click();
+    await page.getByRole('button', { name: /AMRITSAR.*Owned by/i }).click();
   }
   const deed = (page: Page) => page.locator('.title-deed-card');
   await deed(owner).getByRole('button', { name: 'MORTGAGE', exact: true }).click();

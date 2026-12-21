@@ -168,6 +168,16 @@ export function Play() {
   const [freeParkingCollectsTaxes, setFreeParkingCollectsTaxes] = useState(false);
   const [incomeTaxMode, setIncomeTaxMode] = useState<'flat' | 'classic10Percent'>('flat');
   const [bailAmount, setBailAmount] = useState<number>(DEFAULT_RULES_CONFIG.bailAmount);
+  const [goSalary, setGoSalary] = useState<number>(DEFAULT_RULES_CONFIG.goSalary);
+  const [doublesRollAgain, setDoublesRollAgain] = useState<boolean>(
+    Boolean(DEFAULT_RULES_CONFIG.doublesRollAgain)
+  );
+  const [doubleRollGetsOutOfJail, setDoubleRollGetsOutOfJail] = useState<boolean>(
+    DEFAULT_RULES_CONFIG.doubleRollGetsOutOfJail !== false
+  );
+  const [mustBuildEvenly, setMustBuildEvenly] = useState<boolean>(
+    DEFAULT_RULES_CONFIG.mustBuildEvenly
+  );
   const [showRulebook, setShowRulebook] = useState(false);
   const [studioMode, setStudioMode] = useState<'solo' | 'friends' | 'online'>(() => {
     if (initialRoom || initialMode === 'friends') return 'friends';
@@ -206,6 +216,10 @@ export function Play() {
       freeParkingJackpotAmount: overrides?.freeParkingJackpotAmount ?? freeParkingJackpotAmount,
       incomeTaxMode: overrides?.incomeTaxMode ?? incomeTaxMode,
       bailAmount: overrides?.bailAmount ?? bailAmount,
+      goSalary: overrides?.goSalary ?? goSalary,
+      doublesRollAgain: overrides?.doublesRollAgain ?? doublesRollAgain,
+      doubleRollGetsOutOfJail: overrides?.doubleRollGetsOutOfJail ?? doubleRollGetsOutOfJail,
+      mustBuildEvenly: overrides?.mustBuildEvenly ?? mustBuildEvenly,
     };
     saveRoomConfig(roomCode, cfg);
     setRoomConfig(cfg);
@@ -444,6 +458,10 @@ export function Play() {
           if (typeof msg.config.freeParkingJackpotAmount === 'number') setFreeParkingJackpotAmount(msg.config.freeParkingJackpotAmount);
           if (msg.config.incomeTaxMode) setIncomeTaxMode(msg.config.incomeTaxMode);
           if (typeof msg.config.bailAmount === 'number') setBailAmount(msg.config.bailAmount);
+          if (typeof msg.config.goSalary === 'number') setGoSalary(msg.config.goSalary);
+          if (typeof msg.config.doublesRollAgain === 'boolean') setDoublesRollAgain(msg.config.doublesRollAgain);
+          if (typeof msg.config.doubleRollGetsOutOfJail === 'boolean') setDoubleRollGetsOutOfJail(msg.config.doubleRollGetsOutOfJail);
+          if (typeof msg.config.mustBuildEvenly === 'boolean') setMustBuildEvenly(msg.config.mustBuildEvenly);
         } else if (msg.type === 'LOBBY_ROSTER') {
           // Preserve local user's recently edited name/color/avatar so MQTT echoes never overwrite typing backwards
           const draft = selfLocalDraftRef.current;
@@ -1091,12 +1109,16 @@ export function Play() {
 
     const gameId = await startLocalGame(finalPlayers, {
       startingMoney,
+      goSalary,
       freeParkingJackpot,
       freeParkingJackpotAmount,
       auctionOnDecline,
       freeParkingCollectsTaxes,
       incomeTaxMode,
       bailAmount,
+      doublesRollAgain,
+      doubleRollGetsOutOfJail,
+      mustBuildEvenly,
       boardEdition,
     });
 
@@ -1946,6 +1968,70 @@ export function Play() {
                     10% Worth
                   </button>
                 </div>
+              </div>
+
+              <div className={`flex items-center justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5 ${roomCode && !isHost ? 'pointer-events-none' : ''}`}>
+                <span className="text-[11px] font-semibold text-slate-200">GO Pass Salary</span>
+                <div className="flex gap-1">
+                  {[100, 200, 300, 400].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => {
+                        setGoSalary(amt);
+                        publishHostRoomConfig(players, { goSalary: amt });
+                      }}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
+                        goSalary === amt
+                          ? 'bg-emerald-400 text-slate-950 border-emerald-200'
+                          : 'bg-white/10 text-slate-200 border-white/15 hover:bg-white/20'
+                      }`}
+                    >
+                      ${amt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className={`grid grid-cols-1 sm:grid-cols-3 gap-2 ${roomCode && !isHost ? 'pointer-events-none' : ''}`}>
+                <label className="flex items-center justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5 cursor-pointer">
+                  <span className="text-[11px] font-semibold text-slate-200">Doubles Roll Again</span>
+                  <input
+                    type="checkbox"
+                    checked={doublesRollAgain}
+                    onChange={(e) => {
+                      setDoublesRollAgain(e.target.checked);
+                      publishHostRoomConfig(players, { doublesRollAgain: e.target.checked });
+                    }}
+                    className="w-4 h-4 accent-emerald-500 shrink-0"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5 cursor-pointer">
+                  <span className="text-[11px] font-semibold text-slate-200">Doubles Escape Jail</span>
+                  <input
+                    type="checkbox"
+                    checked={doubleRollGetsOutOfJail}
+                    onChange={(e) => {
+                      setDoubleRollGetsOutOfJail(e.target.checked);
+                      publishHostRoomConfig(players, { doubleRollGetsOutOfJail: e.target.checked });
+                    }}
+                    className="w-4 h-4 accent-emerald-500 shrink-0"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 bg-black/25 border border-white/15 rounded-xl px-2.5 py-1.5 cursor-pointer">
+                  <span className="text-[11px] font-semibold text-slate-200">Even Build Rule</span>
+                  <input
+                    type="checkbox"
+                    checked={mustBuildEvenly}
+                    onChange={(e) => {
+                      setMustBuildEvenly(e.target.checked);
+                      publishHostRoomConfig(players, { mustBuildEvenly: e.target.checked });
+                    }}
+                    className="w-4 h-4 accent-emerald-500 shrink-0"
+                  />
+                </label>
               </div>
               </div>
               )}

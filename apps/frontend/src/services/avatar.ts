@@ -3,9 +3,18 @@ const MAX_LOCAL_AVATAR_LENGTH = 64 * 1024;
 
 export function parseAvatarUrl(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > MAX_AVATAR_URL_LENGTH) return null;
-  const trimmed = value.trim();
-  if (!/^https:\/\//i.test(trimmed) || /[\s\\]/.test(trimmed)) return null;
+  let trimmed = value.trim();
+  if (!trimmed || /[\s\\]/.test(trimmed)) return null;
   if (Array.from(trimmed).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return null;
+  // Keep explicit http:// rejected for mixed-content safety; auto-prefix bare mobile links (e.g. media.giphy.com/...) with https://
+  if (/^http:\/\//i.test(trimmed)) return null;
+  if (!/^https:\/\//i.test(trimmed)) {
+    if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)+\/\S+$/i.test(trimmed)) {
+      trimmed = `https://${trimmed}`;
+    } else {
+      return null;
+    }
+  }
   try {
     const url = new URL(trimmed);
     if (url.username || url.password || url.protocol !== 'https:' || url.href.length > MAX_AVATAR_URL_LENGTH) return null;
@@ -95,7 +104,7 @@ export function getStoredAvatarVersion(): number {
 }
 
 export function saveStoredAvatar(url: string | null): number {
-  const validUrl = parseAvatarUrl(url);
+  const validUrl = parseAvatarUrl(url) ?? parseLocalAvatar(url);
   if (url !== null && !validUrl) throw new Error('Invalid avatar image.');
   const nextVersion = getStoredAvatarVersion() + 1;
   if (typeof window === 'undefined') return nextVersion;

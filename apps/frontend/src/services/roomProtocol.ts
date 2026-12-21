@@ -38,12 +38,16 @@ export interface RoomLobbyConfig {
   aiBots: RoomAIBotConfig[];
   boardEdition?: string;
   startingMoney?: number;
+  goSalary?: number;
   auctionOnDecline?: boolean;
   freeParkingJackpot?: boolean;
   freeParkingCollectsTaxes?: boolean;
   freeParkingJackpotAmount?: number;
   incomeTaxMode?: 'flat' | 'classic10Percent';
   bailAmount?: number;
+  doublesRollAgain?: boolean;
+  doubleRollGetsOutOfJail?: boolean;
+  mustBuildEvenly?: boolean;
 }
 
 export interface RoomMeta {

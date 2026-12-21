@@ -410,6 +410,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
           : undefined
       }
       title={ownerName ? `${property.name} — Owned by ${ownerName}` : undefined}
+      aria-label={ownerName ? `${property.name} — Owned by ${ownerName}` : undefined}
     >
       {/* Bold Color Header with Crisp Wobble 2.5D Mini Houses / Hotel */}
       {isStreet && groupColor && (
