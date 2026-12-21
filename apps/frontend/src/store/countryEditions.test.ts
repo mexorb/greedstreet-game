@@ -124,11 +124,16 @@ describe('Country Editions & Data-Driven Landmark Artwork', () => {
     expect(japanState.rulesConfig.boardEdition).toBe('japan');
     expect(japanState.board.some((p) => p.name === 'KYOTO' && p.landmark === 'Kinkaku-ji')).toBe(true);
     expect(japanState.board.some((p) => p.name === 'TOKYO' && p.landmark === 'Tokyo Tower')).toBe(true);
+    // Chance & Community Chest card destinations match the chosen edition (no NEON PLAZA / GREEDSTREET leak)
+    expect(japanState.chanceDeck.find((c) => c.id === 'chance-c3')?.text).toBe(`Advance to ${japanState.board[11].name}`);
+    expect(japanState.chanceDeck.find((c) => c.id === 'chance-c14')?.text).toBe('Take a walk on TOKYO');
+    expect(japanState.chanceDeck.some((c) => /NEON PLAZA|GREEDSTREET/i.test(c.text))).toBe(false);
 
-    // Serialization preserves boardEdition and property landmarks
+    // Serialization preserves boardEdition, property landmarks, and localized card text
     const roundTripped = deserializeGameState(serializeGameState(japanState));
     expect(roundTripped.rulesConfig.boardEdition).toBe('japan');
     expect(roundTripped.board[39].landmark).toBe('Tokyo Tower');
+    expect(roundTripped.chanceDeck.find((c) => c.id === 'chance-c14')?.text).toBe('Take a walk on TOKYO');
 
     // Older saved game without boardEdition field (or explicit 'london') is NOT overwritten to 'indian'
     const legacyLondon = createInitialGameState(

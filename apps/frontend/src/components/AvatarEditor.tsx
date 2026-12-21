@@ -41,6 +41,7 @@ type Props = {
 
 function AvatarPreview({ url, onReady }: { url: string; onReady: (ready: boolean) => void }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [useNoReferrer, setUseNoReferrer] = useState(true);
 
   function finish(ok: boolean) {
     setStatus(ok ? 'ready' : 'error');
@@ -51,11 +52,19 @@ function AvatarPreview({ url, onReady }: { url: string; onReady: (ready: boolean
     <>
       {status !== 'ready' && <PlayerAvatar index={0} size={36} />}
       {status !== 'error' && <img
+        key={useNoReferrer ? 'no-ref' : 'default-ref'}
         src={url}
         alt="Avatar preview"
-        referrerPolicy="no-referrer"
+        referrerPolicy={useNoReferrer ? 'no-referrer' : undefined}
         className={`h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-white/25 ${status === 'ready' ? '' : 'absolute opacity-0 pointer-events-none'}`}
-        onError={() => finish(false)}
+        onError={() => {
+          // Some mobile GIF CDNs block no-referrer; retry once with default referrer before failing.
+          if (useNoReferrer) {
+            setUseNoReferrer(false);
+            return;
+          }
+          finish(false);
+        }}
         onLoad={async ({ currentTarget: image }) => {
           if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth > 4096 || image.naturalHeight > 4096) {
             finish(false);

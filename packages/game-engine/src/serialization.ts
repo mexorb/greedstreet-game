@@ -1,7 +1,7 @@
 // Serialization - Game state serialization for replay, sync, and storage
 
 import type { GameState, Move, Player, Property, Card, TradeOffer, Auction, RulesConfig, DiceRoll, CustomRule } from '@greedstreet/shared';
-import { GamePhase, PlayerAction, PropertyType, PropertyGroup, CardType, AIDifficulty, STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS } from '@greedstreet/shared';
+import { GamePhase, PlayerAction, PropertyType, PropertyGroup, CardType, AIDifficulty, STANDARD_CHANCE_CARDS, STANDARD_COMMUNITY_CHEST_CARDS, localizeCardForBoard } from '@greedstreet/shared';
 
 /**
  * Serialized Game State - Compact format for storage/transfer
@@ -224,7 +224,7 @@ export function serializeGameState(state: GameState): SerializedGameState {
   };
 }
 
-function restoreCards(ids: string[], type: CardType): Card[] {
+function restoreCards(ids: string[], type: CardType, board: ReadonlyArray<{ name: string; type: PropertyType }>): Card[] {
   const chance = type === CardType.CHANCE;
   const catalog = chance ? STANDARD_CHANCE_CARDS : STANDARD_COMMUNITY_CHEST_CARDS;
   const prefix = chance ? 'chance-' : 'cc-';
@@ -232,12 +232,13 @@ function restoreCards(ids: string[], type: CardType): Card[] {
     const key = id.startsWith(prefix) ? id.slice(prefix.length) : id;
     const card = catalog.find((entry) => entry.id === key);
     if (!card) throw new Error(`Unknown ${type} card ID: ${id}`);
-    return { ...card, id, type, action: { ...card.action } };
+    return localizeCardForBoard({ ...card, id, type, action: { ...card.action } }, board);
   });
 }
 
 /** Deserialize GameState from compact format. */
 export function deserializeGameState(data: SerializedGameState): GameState {
+  const board = data.board.map(deserializeProperty);
   return {
     id: data.id,
     lobbyId: data.lobbyId,
@@ -246,7 +247,7 @@ export function deserializeGameState(data: SerializedGameState): GameState {
     stateVersion: data.stateVersion ?? 0,
     phase: Object.values(GamePhase)[data.phase],
     rulesConfig: deserializeRulesConfig(data.rules),
-    board: data.board.map(deserializeProperty),
+    board,
     players: data.players.map(deserializePlayer),
     spectators: data.spectators?.map(s => ({ ...s })) ?? [],
     currentPlayerIndex: data.currentPlayerIndex,
@@ -258,10 +259,10 @@ export function deserializeGameState(data: SerializedGameState): GameState {
     extraRollGrantedThisTurn: data.extraRollGrantedThisTurn,
     declinedPropertyIdThisTurn: data.declinedPropertyIdThisTurn,
     gotOutOfJailWithDoubles: data.gotOutOfJailWithDoubles,
-    chanceDeck: restoreCards(data.chanceDeck, CardType.CHANCE),
-    communityChestDeck: restoreCards(data.communityChestDeck, CardType.COMMUNITY_CHEST),
-    chanceDiscard: restoreCards(data.chanceDiscard, CardType.CHANCE),
-    communityChestDiscard: restoreCards(data.communityChestDiscard, CardType.COMMUNITY_CHEST),
+    chanceDeck: restoreCards(data.chanceDeck, CardType.CHANCE, board),
+    communityChestDeck: restoreCards(data.communityChestDeck, CardType.COMMUNITY_CHEST, board),
+    chanceDiscard: restoreCards(data.chanceDiscard, CardType.CHANCE, board),
+    communityChestDiscard: restoreCards(data.communityChestDiscard, CardType.COMMUNITY_CHEST, board),
     freeParkingJackpot: data.freeParkingJackpot,
     activeDebt: data.activeDebt ? { ...data.activeDebt } : undefined,
     pendingDebts: data.pendingDebts?.map(d => ({ ...d })) ?? [],

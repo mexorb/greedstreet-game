@@ -409,6 +409,8 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
     expect(apply).toBeDisabled();
     fireEvent.change(input, { target: { value: url } });
     fireEvent.error(screen.getByAltText('Avatar preview'));
+    // Second error after retrying without no-referrer shows the alert
+    fireEvent.error(screen.getByAltText('Avatar preview'));
     expect(screen.getByRole('alert')).toHaveTextContent('Use a supported image');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(getStoredAvatar()).toBeNull();

@@ -3,7 +3,8 @@ const MAX_LOCAL_AVATAR_LENGTH = 64 * 1024;
 
 export function parseAvatarUrl(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > MAX_AVATAR_URL_LENGTH) return null;
-  let trimmed = value.trim();
+  // Strip mobile clipboard zero-width characters & trim whitespace
+  let trimmed = value.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
   if (!trimmed || /[\s\\]/.test(trimmed)) return null;
   if (Array.from(trimmed).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return null;
   // Keep explicit http:// rejected for mixed-content safety; auto-prefix bare mobile links (e.g. media.giphy.com/...) with https://
@@ -18,6 +19,13 @@ export function parseAvatarUrl(value: unknown): string | null {
   try {
     const url = new URL(trimmed);
     if (url.username || url.password || url.protocol !== 'https:' || url.href.length > MAX_AVATAR_URL_LENGTH) return null;
+    // Rewrite Giphy share/page links (copied from mobile apps) directly to their GIF CDN URL
+    if (/^(?:www\.)?giphy\.com$/i.test(url.hostname)) {
+      const match = url.pathname.match(/\/(?:gifs|embed|media)\/(?:[^/]+-)?([a-zA-Z0-9]+)\/?$/);
+      if (match?.[1]) {
+        return `https://media.giphy.com/media/${match[1]}/giphy.gif`;
+      }
+    }
     return url.href;
   } catch {
     return null;

@@ -115,6 +115,36 @@ export function didPassGo(fromPosition: number, toPosition: number): boolean {
 /**
  * Create initial game state from rules config
  */
+/** Localizes hardcoded Classic property names on Chance/Community Chest cards to match the active board edition. */
+export function localizeCardForBoard<
+  T extends { id: string; text: string; action: { type: string; target?: number; targetType?: PropertyType } }
+>(card: T, board: ReadonlyArray<{ name: string; type: PropertyType }>): T {
+  const { action } = card;
+  if (action.type === 'advanceTo' && typeof action.target === 'number' && action.target > 0) {
+    const dest = board[action.target]?.name;
+    if (dest) {
+      let text = card.text;
+      if (/^Take a trip to /i.test(text)) {
+        text = `Take a trip to ${dest}`;
+      } else if (/^Take a walk on /i.test(text)) {
+        text = `Take a walk on ${dest}`;
+      } else if (/^Advance to /i.test(text)) {
+        text = `Advance to ${dest}`;
+      } else {
+        text = `Advance to ${dest}`;
+      }
+      return { ...card, text };
+    }
+  }
+  if (action.type === 'advanceToNearest' && action.targetType === PropertyType.UTILITY) {
+    const utilities = board.filter((s) => s.type === PropertyType.UTILITY).map((s) => s.name);
+    if (utilities.length >= 2) {
+      return { ...card, text: `Advance to nearest Utility (${utilities[0]} / ${utilities[1]})` };
+    }
+  }
+  return card;
+}
+
 export function createInitialGameState(
   gameId: UUID,
   lobbyId: UUID | undefined,
@@ -140,18 +170,22 @@ export function createInitialGameState(
     isMortgaged: false,
   }));
 
-  // Create and shuffle decks
-  const chanceDeck = shuffleArray([...STANDARD_CHANCE_CARDS].map(c => ({
-    ...c,
-    id: `chance-${c.id}`,
-    type: 'chance' as const,
-  })));
+  // Create and shuffle decks (localized to the chosen board edition's property names)
+  const chanceDeck = shuffleArray([...STANDARD_CHANCE_CARDS].map(c =>
+    localizeCardForBoard({
+      ...c,
+      id: `chance-${c.id}`,
+      type: 'chance' as const,
+    }, board)
+  ));
 
-  const communityChestDeck = shuffleArray([...STANDARD_COMMUNITY_CHEST_CARDS].map(c => ({
-    ...c,
-    id: `cc-${c.id}`,
-    type: 'communityChest' as const,
-  })));
+  const communityChestDeck = shuffleArray([...STANDARD_COMMUNITY_CHEST_CARDS].map(c =>
+    localizeCardForBoard({
+      ...c,
+      id: `cc-${c.id}`,
+      type: 'communityChest' as const,
+    }, board)
+  ));
 
   return {
     id: gameId,
