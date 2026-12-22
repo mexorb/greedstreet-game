@@ -397,7 +397,7 @@ const BoardTile: React.FC<BoardTileProps> = React.memo(({
 
   const isStreet = property.type === PropertyTypeEnum.STREET;
   const longestWordLen = property.name.split(/\s+/).reduce((max, w) => Math.max(max, w.length), 0);
-  const isLongTileName = longestWordLen >= 10 || property.name.length >= 16;
+  const isLongTileName = longestWordLen >= 10 || property.name.length >= 15;
 
   return (
     <button
