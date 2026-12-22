@@ -580,6 +580,7 @@ export function closeRoomChannel(roomCode?: string): void {
   const session = activeRoomSession;
   activeRoomSession = null;
   clearTimeout(session.disconnectTimer);
+  clearTimeout(session.snapshotTimer);
   clearInterval(session.directoryTimer);
   try {
     session.client?.end(!session.client.connected);
@@ -625,7 +626,7 @@ function scheduleRetainedSnapshot(session: ActiveRoomSession): void {
   session.snapshotTimer = setTimeout(() => {
     session.snapshotTimer = undefined;
     publishRetainedSnapshot(session);
-  }, 120);
+  }, 25);
 }
 
 function publishPublicDirectoryHeartbeat(session: ActiveRoomSession): void {
@@ -769,6 +770,7 @@ export function openRoomChannel(
           if (config) broadcastRoomMessage(roomCode, { type: 'ROOM_CONFIG', config });
           const roster = loadRoomRoster(roomCode);
           if (roster.length) broadcastRoomMessage(roomCode, { type: 'LOBBY_ROSTER', members: roster });
+          if (session.advertise) publishPublicDirectoryHeartbeat(session);
         } else {
           broadcastRoomMessage(roomCode, { type: 'SYNC_REQUEST', senderId: TAB_CLIENT_ID });
         }
@@ -819,10 +821,11 @@ export function openRoomChannel(
           setStatus('ready');
           if (hostMode) {
             publishRetainedSnapshot(session);
+            if (session.advertise) publishPublicDirectoryHeartbeat(session);
             clearInterval(session.directoryTimer);
             session.directoryTimer = setInterval(() => {
               if (session.advertise) publishPublicDirectoryHeartbeat(session);
-            }, 20_000);
+            }, 10_000);
           }
         });
       });

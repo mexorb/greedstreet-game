@@ -785,8 +785,25 @@ export function Game() {
             setRoomTransportStatus(
               amHost ? 'connected' : 'recovering'
             );
-            requestGuestSync();
             const store = useGameStore.getState();
+            if (amHost) {
+              // Immediately announce host presence & latest state after refresh/navigation
+              broadcastRoomMessage(roomCode, {
+                type: 'PEER_HEARTBEAT',
+                senderClientId: TAB_CLIENT_ID,
+                isHost: true,
+                ts: Date.now(),
+              });
+              if (store.gameState && store.gameState.id === gameId) {
+                broadcastRoomMessage(roomCode, {
+                  type: 'STATE_SYNC',
+                  gameState: store.gameState,
+                  senderTabId: TAB_CLIENT_ID,
+                });
+              }
+            } else {
+              requestGuestSync();
+            }
             if (store.isSpectator) {
               broadcastRoomMessage(roomCode, {
                 type: 'SPECTATOR_JOIN',
