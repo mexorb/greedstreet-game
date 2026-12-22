@@ -280,7 +280,7 @@ export function Game() {
   const [boardNotification, setBoardNotification] = useState<{
     id: string;
     text: string;
-    tone: 'chance' | 'chest' | 'tax';
+    tone: 'chance' | 'chest' | 'tax' | 'info';
   } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [flippedDeck, setFlippedDeck] = useState<FlippedBoardCardType | null>(null);
@@ -374,8 +374,8 @@ export function Game() {
 
   const showBoardNotification = useCallback(
     (
-      notification: { id: string; text: string; tone: 'chance' | 'chest' | 'tax' },
-      durationMs = 4200
+      notification: { id: string; text: string; tone: 'chance' | 'chest' | 'tax' | 'info' },
+      durationMs = 4000
     ) => {
       clearBoardNotificationTimer();
       setBoardNotification(notification);
@@ -386,6 +386,16 @@ export function Game() {
     },
     [clearBoardNotificationTimer]
   );
+
+  // Guarantee notification bars never stay stuck if a previous timer was cleared/unmounted
+  useEffect(() => {
+    if (!boardNotification) return;
+    const id = boardNotification.id;
+    const fallback = setTimeout(() => {
+      setBoardNotification((curr) => (curr?.id === id ? null : curr));
+    }, 5200);
+    return () => clearTimeout(fallback);
+  }, [boardNotification]);
 
   const dismissBoardNotification = useCallback(() => {
     clearBoardNotificationTimer();
@@ -945,7 +955,7 @@ export function Game() {
     if (!connectionError) return;
     showBoardNotification({
       id: `err-${Date.now()}`,
-      tone: 'tax',
+      tone: 'info',
       text: connectionError,
     });
     clearError();
@@ -982,7 +992,7 @@ export function Game() {
             playCashChimeSound(mutedRef.current);
             showBoardNotification({
               id: `rent-collected-${ev.id}`,
-              tone: owner.isAI ? 'tax' : 'chance',
+              tone: 'info',
               text: `${owner.name} collected ${formatMoney(ev.amount)} rent from ${ev.visitorName}!`,
             });
           }
@@ -1038,7 +1048,7 @@ export function Game() {
           }
           showBoardNotification({
             id: `rent-${rentEv.id}`,
-            tone: isAI ? 'tax' : 'chance',
+            tone: 'info',
             text: `${rentEv.visitorName} landed on ${rentEv.propertyName} — ${owner?.name ?? 'Owner'} can collect ${formatMoney(rentEv.amount)} rent!`,
           });
         }, baseWaitMs)
@@ -1075,7 +1085,7 @@ export function Game() {
     if (result.status !== 'committed') {
       showBoardNotification({
         id: `rent-err-${alertId}-${Date.now()}`,
-        tone: 'tax',
+        tone: 'info',
         text: result.error || 'Could not collect rent yet. Retry or verify owner status.',
       });
       return;
@@ -1094,7 +1104,7 @@ export function Game() {
     }
     showBoardNotification({
       id: `rent-collected-${alertId}`,
-      tone: 'chance',
+      tone: 'info',
       text: `${targetAlert.ownerName} collected ${formatMoney(targetAlert.amount)} rent from ${targetAlert.visitorName}!`,
     });
     setActiveRentAlerts((prev) => prev.filter((a) => a.id !== alertId));
@@ -1106,7 +1116,7 @@ export function Game() {
     showBoardNotification(
       {
         id: `trade-${Date.now()}`,
-        tone: 'chance',
+        tone: 'info',
         text: aiTradeStatusMsg,
       },
       3600
@@ -1153,7 +1163,7 @@ export function Game() {
       if (nextMissed >= 3) {
         showBoardNotification({
           id: `afk-${Date.now()}`,
-          tone: 'tax',
+          tone: 'info',
           text: `${currentPlayer.name} missed 3 rounds and was disconnected from the match.`,
         });
         void declareBankruptcy(currentPlayer.id, true);
@@ -1161,7 +1171,7 @@ export function Game() {
       }
       showBoardNotification({
         id: `wait-${Date.now()}`,
-        tone: 'tax',
+        tone: 'info',
         text: `${hostRecoveringRemoteTurn ? 'Host timer recovery: ' : ''}Waiting for ${currentPlayer.name} (${nextMissed}/3 missed rounds)...`,
       });
     }
@@ -1334,7 +1344,7 @@ export function Game() {
           playGoToJailSound(muted);
           showBoardNotification({
             id: `jail-${Date.now()}-${p.id}`,
-            tone: 'tax',
+            tone: 'info',
             text: `${p.name} was sent directly to JAIL! (Turn ends, no $200 GO salary)`,
           });
           timers.push(setTimeout(() => setIsPawnMoving(false), 260));
@@ -1563,7 +1573,7 @@ export function Game() {
     showBoardNotification(
       {
         id: `auc-res-${res.id}`,
-        tone: 'chance',
+        tone: 'info',
         text: res.winnerName
           ? `🔨 SOLD! ${res.winnerName} won ${res.propertyName} for ${formatMoney(res.amount)}!`
           : `🔨 Auction closed — ${res.propertyName} remains with the Bank.`,

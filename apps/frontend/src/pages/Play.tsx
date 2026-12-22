@@ -75,7 +75,7 @@ export function Play() {
   const [myReady, setMyReady] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const initialMode = searchParams.get('mode')?.trim().toLowerCase();
-  const [showCreateRoom, setShowCreateRoom] = useState<boolean>(() => Boolean(!initialRoom && initialMode === 'friends'));
+  const [showCreateRoom, setShowCreateRoom] = useState<boolean>(false);
   const [roomVisibility, setRoomVisibility] = useState<'public' | 'private'>('public');
   const [newRoomName, setNewRoomName] = useState<string>('');
   const [newRoomPassword, setNewRoomPassword] = useState<string>('');

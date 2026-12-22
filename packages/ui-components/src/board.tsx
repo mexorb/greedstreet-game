@@ -154,7 +154,7 @@ interface BoardProps {
   inspectPropertyLabel?: string;
   isMyTurn?: boolean;
   isSpectator?: boolean;
-  boardNotification?: { id: string; text: string; tone: 'chance' | 'chest' | 'tax' } | null;
+  boardNotification?: { id: string; text: string; tone: 'chance' | 'chest' | 'tax' | 'info' } | null;
   onDismissNotification?: () => void;
   debtResolutionOverlay?: React.ReactNode;
   activeRentAlert?: BoardRentAlert | null;
