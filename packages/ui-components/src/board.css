@@ -175,39 +175,61 @@
   text-shadow: 0 3px 0 rgba(15, 23, 42, 0.35);
 }
 
-/* Floating +Gain / -Loss Cash Bursts */
+/* Floating +Gain / -Loss Cash Bursts (stacked cleanly above center brand) */
+@keyframes gsFloatingCashLifecycle {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.92);
+  }
+  9% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.96);
+  }
+}
+
 .floating-cash-stack {
   position: absolute;
-  top: -28px;
+  bottom: calc(100% + 8px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
   pointer-events: none;
   z-index: 20;
-  max-width: 92%;
+  width: min(86cqi, 380px);
+  max-width: 96%;
 }
 
 .floating-cash-burst {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  max-width: min(74cqi, 330px);
+  gap: 5px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   background: linear-gradient(135deg, #16a34a, #22c55e);
   color: #ffffff;
   border: 2px solid #fef08a;
-  padding: 3px 10px;
+  padding: 4px 12px;
   border-radius: 999px;
   font-family: 'Fredoka', sans-serif;
   font-size: clamp(0.66rem, 1.15cqi, 0.78rem);
   font-weight: 700;
   white-space: nowrap;
-  box-shadow: 0 8px 20px rgba(22, 163, 74, 0.55);
+  box-shadow: 0 8px 20px rgba(22, 163, 74, 0.48);
   pointer-events: none;
+  will-change: transform, opacity;
+  animation: gsFloatingCashLifecycle 4.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .floating-cash-burst > span {
@@ -218,7 +240,11 @@
 .floating-cash-burst.is-loss {
   background: linear-gradient(135deg, #dc2626, #f43f5e);
   border-color: #fecdd3;
-  box-shadow: 0 8px 20px rgba(225, 29, 72, 0.55);
+  box-shadow: 0 8px 20px rgba(225, 29, 72, 0.48);
+}
+
+:root[data-reduce-motion='true'] .floating-cash-burst {
+  animation: none;
 }
 
 /* In-Place Overturning Card (Chest top-left, Chance bottom-right, Tax top-right) */

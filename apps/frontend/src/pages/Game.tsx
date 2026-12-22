@@ -362,7 +362,7 @@ export function Game() {
   const pawnMoveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>[]>>({});
   const chanceTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const boardNotificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const floatingCashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const floatingCashTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const chatTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const clearBoardNotificationTimer = useCallback(() => {
@@ -1298,16 +1298,41 @@ export function Game() {
     });
 
     if (newEvents.length > 0) {
-      // Show only the latest unique burst so banners never stack/repeat over the board
-      const latestBurst = newEvents.slice(-1);
-      setFloatingCashEvents(latestBurst);
-      if (floatingCashTimerRef.current) clearTimeout(floatingCashTimerRef.current);
-      floatingCashTimerRef.current = setTimeout(() => {
-        floatingCashTimerRef.current = null;
-        setFloatingCashEvents((curr) =>
-          curr.filter((e) => !latestBurst.some((n) => n.id === e.id))
-        );
-      }, 2400);
+      const MAX_FLOATING_EVENTS = 3;
+      const FLOATING_EVENT_DURATION_MS = 4200;
+
+      // Append unique new notifications and arrange up to 3 stacked smoothly above the logo
+      setFloatingCashEvents((curr) => {
+        const existingIds = new Set(curr.map((e) => e.id));
+        const existingTexts = new Set(curr.map((e) => e.text));
+        const toAdd = newEvents.filter((ev) => {
+          if (existingIds.has(ev.id) || existingTexts.has(ev.text)) return false;
+          existingIds.add(ev.id);
+          existingTexts.add(ev.text);
+          return true;
+        });
+        if (toAdd.length === 0) return curr;
+        const merged = [...curr, ...toAdd];
+        if (merged.length <= MAX_FLOATING_EVENTS) return merged;
+        const dropped = merged.slice(0, merged.length - MAX_FLOATING_EVENTS);
+        for (const old of dropped) {
+          const t = floatingCashTimersRef.current.get(old.id);
+          if (t) {
+            clearTimeout(t);
+            floatingCashTimersRef.current.delete(old.id);
+          }
+        }
+        return merged.slice(-MAX_FLOATING_EVENTS);
+      });
+
+      for (const ev of newEvents) {
+        if (floatingCashTimersRef.current.has(ev.id)) continue;
+        const timer = setTimeout(() => {
+          floatingCashTimersRef.current.delete(ev.id);
+          setFloatingCashEvents((curr) => curr.filter((e) => e.id !== ev.id));
+        }, FLOATING_EVENT_DURATION_MS);
+        floatingCashTimersRef.current.set(ev.id, timer);
+      }
     }
   }, [gameState?.id, gameState?.players, gameState?.transactions, gameState?.board, gameState?.chanceDiscard, gameState?.communityChestDiscard, gameState?.lastTaxPaid]);
 
@@ -1321,7 +1346,8 @@ export function Game() {
       rentAlertTimersRef.current = {};
       chatTimersRef.current.forEach(clearTimeout);
       if (boardNotificationTimerRef.current) clearTimeout(boardNotificationTimerRef.current);
-      if (floatingCashTimerRef.current) clearTimeout(floatingCashTimerRef.current);
+      floatingCashTimersRef.current.forEach(clearTimeout);
+      floatingCashTimersRef.current.clear();
     };
   }, []);
 
