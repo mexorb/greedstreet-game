@@ -598,6 +598,7 @@ export function Play() {
         } else if (msg.type === 'ROOM_CLOSED') {
           if (envelope && trustedHostId && envelope.transportSender !== trustedHostId) return;
           closeRoomChannel(roomCode);
+          deleteRoom(roomCode);
           markRoomHost(roomCode, false);
           setRoomCode('');
           setPendingJoin(null);
@@ -607,6 +608,10 @@ export function Play() {
           setJoinedRoom(false);
           setRoomMembers([]);
           setActiveRoomCode(null);
+          setActiveRoomMatchId(null);
+          resetSeatsToLocal();
+          setMyRooms(listMyRooms());
+          setActiveMatches(listActiveRoomMatches());
           setSearchParams({});
           setRoomError('This room was deleted by the host.');
         } else if (msg.type === 'START_GAME') {
@@ -903,6 +908,28 @@ export function Play() {
     setTimeout(() => setCopiedLink(false), 2200);
   };
 
+  const resetSeatsToLocal = () => {
+    const localSeat = players.find((p) => !p.isAI && p.clientId === TAB_CLIENT_ID);
+    const localName =
+      user?.username?.trim() ||
+      (typeof localStorage !== 'undefined' && localStorage.getItem('greedstreet_player_name')?.trim()) ||
+      localSeat?.name ||
+      pickFunnyPlayerName();
+    const localColor = localSeat?.color || DEFAULT_PLAYER_COLORS[0];
+    const used = [localColor.toLowerCase()];
+    const aiNames = pickRandomAINames(3, [localName]);
+    const aiColors = DEFAULT_PLAYER_COLORS.filter((c) => !used.includes(c.toLowerCase()));
+    setPlayers([
+      { name: localName, isAI: false, color: localColor, avatarUrl: getStoredAvatar() || undefined },
+      ...aiNames.map((name, i) => ({
+        name,
+        isAI: true,
+        aiDifficulty: AIDifficulty.MEDIUM,
+        color: aiColors[i % aiColors.length] || DEFAULT_PLAYER_COLORS[(i + 1) % DEFAULT_PLAYER_COLORS.length],
+      })),
+    ]);
+  };
+
   const handleDeleteFriendRoom = () => {
     if (!roomCode) return;
     deleteRoom(roomCode);
@@ -915,6 +942,8 @@ export function Play() {
     setJoinedRoom(false);
     setRoomMembers([]);
     setActiveRoomCode(null);
+    setActiveRoomMatchId(null);
+    resetSeatsToLocal();
     setSearchParams({});
     setMyRooms(listMyRooms());
     setActiveMatches(listActiveRoomMatches());
@@ -933,6 +962,7 @@ export function Play() {
     setLookingUpRoom(false);
     setJoinPasswordInput('');
     setRoomCode('');
+    resetSeatsToLocal();
     setRemoteRoomMeta(null);
     setJoinCodeInput('');
     setIsHost(false);

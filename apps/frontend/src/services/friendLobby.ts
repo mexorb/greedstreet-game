@@ -906,6 +906,7 @@ export function deleteRoom(roomCode: string): void {
   const clean = cleanTopicCode(roomCode);
   markRoomDeleted(roomCode, true);
   markRoomHost(roomCode, false);
+  destroyActiveRoomMatch(roomCode);
   publicDirectoryByCode.delete(clean);
   if (activeRoomSession?.roomCode === roomCode) activeRoomSession.advertise = false;
   sendLobbyCommand({ type: 'REMOVE_ROOM', code: roomCode });
@@ -918,8 +919,8 @@ export function deleteRoom(roomCode: string): void {
 
   for (const client of clientsToTry) {
     try {
-      client.publish(snapshotTopic(roomCode), '', { retain: true, qos: 0 });
-      client.publish(publicRoomTopic(roomCode), '', { retain: true, qos: 0 });
+      client.publish(snapshotTopic(roomCode), '', { retain: true, qos: 1 });
+      client.publish(publicRoomTopic(roomCode), '', { retain: true, qos: 1 });
     } catch {
       // ignore
     }
