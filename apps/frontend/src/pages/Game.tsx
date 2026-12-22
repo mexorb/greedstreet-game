@@ -397,6 +397,46 @@ export function Game() {
     return () => clearTimeout(fallback);
   }, [boardNotification]);
 
+  const pushFloatingCashEvents = useCallback(
+    (incoming: { id: string; text: string; tone?: 'gain' | 'loss' }[], durationMs = 4200) => {
+      if (incoming.length === 0) return;
+      const MAX_FLOATING_EVENTS = 3;
+
+      setFloatingCashEvents((curr) => {
+        const existingIds = new Set(curr.map((e) => e.id));
+        const existingTexts = new Set(curr.map((e) => e.text));
+        const toAdd = incoming.filter((ev) => {
+          if (existingIds.has(ev.id) || existingTexts.has(ev.text)) return false;
+          existingIds.add(ev.id);
+          existingTexts.add(ev.text);
+          return true;
+        });
+        if (toAdd.length === 0) return curr;
+        const merged = [...curr, ...toAdd];
+        if (merged.length <= MAX_FLOATING_EVENTS) return merged;
+        const dropped = merged.slice(0, merged.length - MAX_FLOATING_EVENTS);
+        for (const old of dropped) {
+          const t = floatingCashTimersRef.current.get(old.id);
+          if (t) {
+            clearTimeout(t);
+            floatingCashTimersRef.current.delete(old.id);
+          }
+        }
+        return merged.slice(-MAX_FLOATING_EVENTS);
+      });
+
+      for (const ev of incoming) {
+        if (floatingCashTimersRef.current.has(ev.id)) continue;
+        const timer = setTimeout(() => {
+          floatingCashTimersRef.current.delete(ev.id);
+          setFloatingCashEvents((curr) => curr.filter((e) => e.id !== ev.id));
+        }, durationMs);
+        floatingCashTimersRef.current.set(ev.id, timer);
+      }
+    },
+    []
+  );
+
   const dismissBoardNotification = useCallback(() => {
     clearBoardNotificationTimer();
     setBoardNotification(null);
@@ -990,11 +1030,13 @@ export function Game() {
             );
             rentAlertTimersRef.current[`pop-${ev.id}`] = [popT];
             playCashChimeSound(mutedRef.current);
-            showBoardNotification({
-              id: `rent-collected-${ev.id}`,
-              tone: 'info',
-              text: `${owner.name} collected ${formatMoney(ev.amount)} rent from ${ev.visitorName}!`,
-            });
+            pushFloatingCashEvents([
+              {
+                id: `rent-collected-${ev.id}`,
+                tone: 'gain',
+                text: `${owner.name} collected ${formatMoney(ev.amount)} rent from ${ev.visitorName}!`,
+              },
+            ]);
           }
         }
       }
@@ -1046,11 +1088,13 @@ export function Game() {
             lastCashChimeAtRef.current = Date.now();
             playCashChimeSound(mutedRef.current);
           }
-          showBoardNotification({
-            id: `rent-${rentEv.id}`,
-            tone: 'info',
-            text: `${rentEv.visitorName} landed on ${rentEv.propertyName} — ${owner?.name ?? 'Owner'} can collect ${formatMoney(rentEv.amount)} rent!`,
-          });
+          pushFloatingCashEvents([
+            {
+              id: `rent-${rentEv.id}`,
+              tone: 'gain',
+              text: `${rentEv.visitorName} landed on ${rentEv.propertyName} — ${owner?.name ?? 'Owner'} can collect ${formatMoney(rentEv.amount)} rent!`,
+            },
+          ]);
         }, baseWaitMs)
       );
 
@@ -1072,7 +1116,7 @@ export function Game() {
 
       rentAlertTimersRef.current[rentEv.id] = timers;
     }
-  }, [gameState?.id, gameState?.rentEvents, gameState?.lastRentEvent, roomCode, expireRent, showBoardNotification, clearTimersForRent]);
+  }, [gameState?.id, gameState?.rentEvents, gameState?.lastRentEvent, roomCode, expireRent, pushFloatingCashEvents, clearTimersForRent]);
 
   const handleCollectRent = async (rentId?: string) => {
     const targetAlert = rentId
@@ -1102,11 +1146,13 @@ export function Game() {
       );
       rentAlertTimersRef.current[`pop-${alertId}`] = [popTimer];
     }
-    showBoardNotification({
-      id: `rent-collected-${alertId}`,
-      tone: 'info',
-      text: `${targetAlert.ownerName} collected ${formatMoney(targetAlert.amount)} rent from ${targetAlert.visitorName}!`,
-    });
+    pushFloatingCashEvents([
+      {
+        id: `rent-collected-${alertId}`,
+        tone: 'gain',
+        text: `${targetAlert.ownerName} collected ${formatMoney(targetAlert.amount)} rent from ${targetAlert.visitorName}!`,
+      },
+    ]);
     setActiveRentAlerts((prev) => prev.filter((a) => a.id !== alertId));
   };
 
@@ -1298,41 +1344,7 @@ export function Game() {
     });
 
     if (newEvents.length > 0) {
-      const MAX_FLOATING_EVENTS = 3;
-      const FLOATING_EVENT_DURATION_MS = 4200;
-
-      // Append unique new notifications and arrange up to 3 stacked smoothly above the logo
-      setFloatingCashEvents((curr) => {
-        const existingIds = new Set(curr.map((e) => e.id));
-        const existingTexts = new Set(curr.map((e) => e.text));
-        const toAdd = newEvents.filter((ev) => {
-          if (existingIds.has(ev.id) || existingTexts.has(ev.text)) return false;
-          existingIds.add(ev.id);
-          existingTexts.add(ev.text);
-          return true;
-        });
-        if (toAdd.length === 0) return curr;
-        const merged = [...curr, ...toAdd];
-        if (merged.length <= MAX_FLOATING_EVENTS) return merged;
-        const dropped = merged.slice(0, merged.length - MAX_FLOATING_EVENTS);
-        for (const old of dropped) {
-          const t = floatingCashTimersRef.current.get(old.id);
-          if (t) {
-            clearTimeout(t);
-            floatingCashTimersRef.current.delete(old.id);
-          }
-        }
-        return merged.slice(-MAX_FLOATING_EVENTS);
-      });
-
-      for (const ev of newEvents) {
-        if (floatingCashTimersRef.current.has(ev.id)) continue;
-        const timer = setTimeout(() => {
-          floatingCashTimersRef.current.delete(ev.id);
-          setFloatingCashEvents((curr) => curr.filter((e) => e.id !== ev.id));
-        }, FLOATING_EVENT_DURATION_MS);
-        floatingCashTimersRef.current.set(ev.id, timer);
-      }
+      pushFloatingCashEvents(newEvents, 4200);
     }
   }, [gameState?.id, gameState?.players, gameState?.transactions, gameState?.board, gameState?.chanceDiscard, gameState?.communityChestDiscard, gameState?.lastTaxPaid]);
 
