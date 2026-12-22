@@ -53,14 +53,14 @@ export function buildContextualCashEvents(params: {
         tone = 'loss';
         break;
       case 'rent':
-        if (payer && payer.id === localOwnerId && receiver?.id !== localOwnerId) {
-          text = `${payer.name} paid ${amt} rent${propName ? ` on ${propName}` : ''}`;
-          tone = 'loss';
+        if (payer && receiver) {
+          text = `${payer.name} paid ${amt} rent to ${receiver.name}${propName ? ` (${propName})` : ''}`;
+          tone = payer.id === localOwnerId ? 'loss' : 'gain';
         } else if (receiver) {
-          text = `${receiver.name} collected ${amt} rent${propName ? ` on ${propName}` : ''}`;
+          text = `${receiver.name} collected ${amt} rent${propName ? ` (${propName})` : ''}`;
           tone = 'gain';
         } else {
-          text = `${payer?.name ?? 'Player'} paid ${amt} rent${propName ? ` on ${propName}` : ''}`;
+          text = `${payer?.name ?? 'Player'} paid ${amt} rent${propName ? ` (${propName})` : ''}`;
           tone = 'loss';
         }
         break;
@@ -131,7 +131,10 @@ export function buildContextualCashEvents(params: {
         tone = 'loss';
         break;
       case 'trade':
-        if (receiver && (!payer || receiver.id === localOwnerId)) {
+        if (payer && receiver) {
+          text = `${payer.name} paid ${amt} to ${receiver.name} in trade`;
+          tone = receiver.id === localOwnerId ? 'gain' : 'loss';
+        } else if (receiver) {
           text = `${receiver.name} received ${amt} in trade`;
           tone = 'gain';
         } else if (payer) {
@@ -140,7 +143,10 @@ export function buildContextualCashEvents(params: {
         }
         break;
       case 'debt_settlement':
-        if (receiver && receiver.id === localOwnerId) {
+        if (payer && receiver) {
+          text = `${payer.name} paid ${amt} debt to ${receiver.name}`;
+          tone = receiver.id === localOwnerId ? 'gain' : 'loss';
+        } else if (receiver && receiver.id === localOwnerId) {
           text = `${receiver.name} collected ${amt} debt`;
           tone = 'gain';
         } else {
@@ -149,7 +155,10 @@ export function buildContextualCashEvents(params: {
         }
         break;
       case 'bankruptcy_transfer':
-        if (receiver) {
+        if (payer && receiver) {
+          text = `${receiver.name} seized ${amt} from ${payer.name} (bankruptcy)`;
+          tone = 'gain';
+        } else if (receiver) {
           text = `${receiver.name} seized ${amt} (bankruptcy)`;
           tone = 'gain';
         } else {

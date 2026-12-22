@@ -1254,7 +1254,7 @@ export function Game() {
       );
     }
 
-    const { events: newEvents, playGainChime } = buildContextualCashEvents({
+    const { events: rawEvents, playGainChime } = buildContextualCashEvents({
       newTransactions,
       players: gameState.players,
       board: gameState.board,
@@ -1266,13 +1266,46 @@ export function Game() {
       lastCashChimeAtRef.current = Date.now();
       playCashChimeSound(mutedRef.current);
     }
+
+    // Show clear neutral notification for building, mortgage, and property actions (no duplicate card/tax spam)
+    const propertyTx = [...newTransactions]
+      .reverse()
+      .find((tx) =>
+        tx.actualAmount > 0 &&
+        ['build_house', 'build_hotel', 'sell_building', 'mortgage', 'unmortgage'].includes(tx.reason)
+      );
+    if (propertyTx) {
+      const matching = rawEvents.find((ev) => ev.id === `tx-${propertyTx.id}`);
+      if (matching) {
+        showBoardNotification({ id: `prop-${propertyTx.id}`, tone: 'info', text: matching.text }, 3600);
+      }
+    }
+
+    // Deduplicate & drop tax/card/rent floating bursts already shown in the main board notification bar
+    const duplicateTxIds = new Set(
+      newTransactions
+        .filter((tx) =>
+          ['income_tax', 'luxury_tax', 'card_reward', 'card_penalty', 'card_repairs', 'rent'].includes(tx.reason)
+        )
+        .map((tx) => `tx-${tx.id}`)
+    );
+    const seenTexts = new Set<string>();
+    const newEvents = rawEvents.filter((ev) => {
+      if (duplicateTxIds.has(ev.id)) return false;
+      if (seenTexts.has(ev.text)) return false;
+      seenTexts.add(ev.text);
+      return true;
+    });
+
     if (newEvents.length > 0) {
-      setFloatingCashEvents((curr) => [...curr.slice(-2), ...newEvents]);
+      // Show only the latest unique burst so banners never stack/repeat over the board
+      const latestBurst = newEvents.slice(-1);
+      setFloatingCashEvents(latestBurst);
       if (floatingCashTimerRef.current) clearTimeout(floatingCashTimerRef.current);
       floatingCashTimerRef.current = setTimeout(() => {
         floatingCashTimerRef.current = null;
         setFloatingCashEvents((curr) =>
-          curr.filter((e) => !newEvents.some((n) => n.id === e.id))
+          curr.filter((e) => !latestBurst.some((n) => n.id === e.id))
         );
       }, 2400);
     }

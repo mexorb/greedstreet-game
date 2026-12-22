@@ -291,7 +291,10 @@ function getSpecialIcon(property: Property, edge: BoardEdge) {
     return <SteamTrainSVG className="tile-fluid-icon" />;
   }
   if (property.type === PropertyTypeEnum.UTILITY) {
-    return name.includes('power') || name.includes('electric') ? (
+    const isElectricUtility =
+      property.boardPosition === 12 ||
+      /power|electric|bijli|grid|énergie|energie|edison|tepco|dewa|energy|volt/i.test(name);
+    return isElectricUtility ? (
       <ElectricBulbSVG className="tile-fluid-icon" />
     ) : (
       <WaterFaucetSVG className="tile-fluid-icon" />

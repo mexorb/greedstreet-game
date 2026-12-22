@@ -114,7 +114,7 @@ describe('buildContextualCashEvents', () => {
       localOwnerId: 'p1',
     });
     expect(rentCollected.events[0]).toMatchObject({
-      text: 'Aarav collected $24 rent on SRINAGAR',
+      text: 'Zara paid $24 rent to Aarav (SRINAGAR)',
       tone: 'gain',
     });
     expect(rentCollected.playGainChime).toBe(true);
@@ -127,7 +127,7 @@ describe('buildContextualCashEvents', () => {
       localOwnerId: 'p1',
     });
     expect(rentPaidByLocal.events[0]).toMatchObject({
-      text: 'Aarav paid $24 rent on AMRITSAR',
+      text: 'Aarav paid $24 rent to Zara (AMRITSAR)',
       tone: 'loss',
     });
 
