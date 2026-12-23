@@ -758,20 +758,6 @@ export const Board: React.FC<BoardProps> = React.memo(({
               </div>
             )}
 
-            {/* Floating Cash Effects (green +gain, rose -loss stacked cleanly without hiding each other) */}
-            {floatingCashEvents.length > 0 && (
-              <div className="floating-cash-stack">
-                {floatingCashEvents.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className={`floating-cash-burst ${ev.tone === 'loss' ? 'is-loss' : 'is-gain'}`}
-                  >
-                    <Sparkles size={12} />
-                    <span>{ev.text}</span>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
           {/* Bottom-Right Tilted Orange Chance Card (Logo + Name) */}
@@ -788,6 +774,21 @@ export const Board: React.FC<BoardProps> = React.memo(({
               <span className="center-deck-label">CHANCE</span>
             </div>
           </button>
+
+          {/* Floating Above-Board Notifications (full inner-board width, wraps cleanly) */}
+          {floatingCashEvents.length > 0 && (
+            <div className="floating-cash-stack" aria-live="polite">
+              {floatingCashEvents.map((ev) => (
+                <div
+                  key={ev.id}
+                  className={`floating-cash-burst ${ev.tone === 'loss' ? 'is-loss' : 'is-gain'}`}
+                >
+                  <Sparkles size={12} className="shrink-0" />
+                  <span>{ev.text}</span>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Top Inner Overlay Stack: Debt Resolution + Event Notification Pill Above GREEDSTREET Logo */}
           {(debtResolutionOverlay || boardNotification) && (
