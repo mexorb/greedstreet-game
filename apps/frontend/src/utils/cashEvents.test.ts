@@ -155,4 +155,97 @@ describe('buildContextualCashEvents', () => {
       tone: 'gain',
     });
   });
+
+  it('clearly reports who paid whom for card penalties/rewards, taxes, debt, partial rent, and $0-cash debt creation', () => {
+    const cardPay = buildContextualCashEvents({
+      newTransactions: [
+        makeTx({
+          id: 'tx-c1',
+          reason: 'card_penalty',
+          from: 'p1',
+          to: 'p2',
+          actualAmount: 50,
+          description: 'Chance: Elected Chairman of the Board — pay each player $50',
+          propertyId: undefined,
+        }),
+      ],
+      players,
+      board,
+      moneyDiffs: [],
+      localOwnerId: 'p2',
+    });
+    expect(cardPay.events[0]).toMatchObject({
+      text: 'Aarav paid $50 to Zara (Chance: Elected Chairman of the Board — pay each player $50)',
+      tone: 'gain',
+    });
+    expect(cardPay.playGainChime).toBe(true);
+
+    const taxToParking = buildContextualCashEvents({
+      newTransactions: [
+        makeTx({
+          id: 'tx-tax1',
+          reason: 'income_tax',
+          from: 'p1',
+          to: 'FREE_PARKING',
+          actualAmount: 200,
+          description: 'Income Tax ($200)',
+          propertyId: undefined,
+        }),
+      ],
+      players,
+      board,
+      moneyDiffs: [],
+      localOwnerId: 'p1',
+    });
+    expect(taxToParking.events[0]).toMatchObject({
+      text: 'Aarav paid $200 Income Tax to Free Parking',
+      tone: 'loss',
+    });
+
+    const partialRent = buildContextualCashEvents({
+      newTransactions: [
+        makeTx({
+          id: 'tx-rent-part',
+          reason: 'rent',
+          from: 'p1',
+          to: 'p2',
+          requestedAmount: 100,
+          actualAmount: 40,
+          debtCreated: 60,
+          propertyId: 'prop-2',
+        }),
+      ],
+      players,
+      board,
+      moneyDiffs: [],
+      localOwnerId: 'p1',
+    });
+    expect(partialRent.events[0]).toMatchObject({
+      text: 'Aarav paid $40 rent to Zara (AMRITSAR) ($60 owed)',
+      tone: 'loss',
+    });
+
+    const zeroCashDebt = buildContextualCashEvents({
+      newTransactions: [
+        makeTx({
+          id: 'tx-rent-zero',
+          reason: 'rent',
+          from: 'p1',
+          to: 'p2',
+          requestedAmount: 100,
+          actualAmount: 0,
+          debtCreated: 100,
+          propertyId: 'prop-2',
+        }),
+      ],
+      players,
+      board,
+      moneyDiffs: [],
+      localOwnerId: 'p2',
+    });
+    expect(zeroCashDebt.events[0]).toMatchObject({
+      text: 'Aarav owes $100 rent to Zara (AMRITSAR)',
+      tone: 'gain',
+    });
+  });
 });

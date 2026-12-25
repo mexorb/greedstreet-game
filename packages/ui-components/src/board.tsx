@@ -684,18 +684,19 @@ export const Board: React.FC<BoardProps> = React.memo(({
                   </button>
                 )}
                 {(canRollDice || canEndTurn) && (() => {
-                  const isBonusRoll =
-                    !canRollDice &&
-                    Boolean(
-                      (gameState.rulesConfig.chanceChestBonusRoll !== false &&
-                        gameState.extraRollGrantedThisTurn &&
-                        !currentPlayer.inJail &&
-                        (gameState.rollsUsedThisTurn ?? 1) < 2) ||
-                        (gameState.rulesConfig.doublesRollAgain &&
-                          gameState.diceRoll?.isDouble &&
-                          !currentPlayer.inJail &&
-                          !gameState.gotOutOfJailWithDoubles)
-                    );
+                  const isDoublesBonus = Boolean(
+                    gameState.rulesConfig.doublesRollAgain &&
+                      gameState.diceRoll?.isDouble &&
+                      !currentPlayer.inJail &&
+                      !gameState.gotOutOfJailWithDoubles
+                  );
+                  const isChanceChestBonus = Boolean(
+                    gameState.rulesConfig.chanceChestBonusRoll === true &&
+                      gameState.extraRollGrantedThisTurn &&
+                      !currentPlayer.inJail &&
+                      (gameState.rollsUsedThisTurn ?? 1) < 2
+                  );
+                  const isBonusRoll = !canRollDice && (isDoublesBonus || isChanceChestBonus);
                   return (
                     <button
                       type="button"
@@ -716,7 +717,9 @@ export const Board: React.FC<BoardProps> = React.memo(({
                             ? 'ROLL DOUBLES (JAIL)'
                             : 'ROLL DICE'
                           : isBonusRoll
-                            ? 'ROLL AGAIN (BONUS!)'
+                            ? isDoublesBonus
+                              ? 'ROLL AGAIN (DOUBLES!)'
+                              : 'ROLL AGAIN (BONUS!)'
                             : 'END TURN'}
                     </button>
                   );

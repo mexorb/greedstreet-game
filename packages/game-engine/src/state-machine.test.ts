@@ -349,7 +349,7 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
     expect(afterCollectB.players[2].money).toBe(2);
   });
 
-  it('gives 1 roll normally (even on doubles), max 2 rolls ONLY from Chance/Community Chest, uses player names in errors, and supports out-of-turn trades', () => {
+  it('grants bonus roll on doubles (including when landing on Chance/Community Chest), never on non-doubles Chance/Community Chest, uses player names in errors, and supports out-of-turn trades', () => {
     const base = createTestEngine(2).getState();
     const p1 = { ...base.players[0], name: 'Alice' };
     const p2 = { ...base.players[1], name: 'Bob' };
@@ -422,38 +422,55 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
     expect(fundsErrMsg).toContain('Alice');
     expect(fundsErrMsg).not.toContain(p1.id);
 
-    // 3. Normal doubles on Roll #1 advances turn to Player 2 on END_TURN (no repetitive roll!)
+    // 3. Rolling doubles grants a bonus roll on END_TURN (stays on Player 1), then non-doubles advances to Player 2
     const dblRng = vi.spyOn(Math, 'random').mockReturnValueOnce(0.4).mockReturnValueOnce(0.4); // 3+3=6 (Skyline Rd)
     const afterDbl = engine.applyMove(createRollDiceMove(p1.id));
     dblRng.mockRestore();
     expect(afterDbl.diceRoll?.isDouble).toBe(true);
     engine.applyMove(createPassAuctionMove(p1.id, true, afterDbl.activeAuction!.id));
     const afterEndDbl = engine.applyMove(createEndTurnMove(p1.id));
-    expect(afterEndDbl.currentPlayerIndex).toBe(1);
+    expect(afterEndDbl.currentPlayerIndex).toBe(0);
+    expect(afterEndDbl.diceRoll).toBeUndefined();
 
-    // 4. Landing on Chance (pos 7) grants ONE bonus roll (max 2 rolls total, even if 2nd roll also hits Chance/CC)
-    const chanceSetup = new GameEngine({
+    // 2nd roll (non-double): lands on Chance (pos 7 from 6 + 3 = 9? Use pos 4 -> 7) -> does NOT grant bonus roll!
+    const nonDblChance = new GameEngine({
+      ...afterEndDbl,
+      players: afterEndDbl.players.map((p, i) => (i === 0 ? { ...p, position: 4 } : p)),
+    });
+    const rNonDblChance = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3 -> pos 7 (Chance)
+    const landedChanceNonDbl = nonDblChance.applyMove(createRollDiceMove(p1.id));
+    rNonDblChance.mockRestore();
+    expect(landedChanceNonDbl.extraRollGrantedThisTurn).toBe(false);
+    const endedAfterChance = nonDblChance.applyMove(createEndTurnMove(p1.id));
+    expect(endedAfterChance.currentPlayerIndex).toBe(1);
+
+    // 4. Rolling doubles to land on Community Chest (pos 2) grants a roll again ONLY because of doubles
+    const ccDoublesSetup = new GameEngine({
       ...engine.getState(),
       currentPlayerIndex: 1,
-      players: engine.getState().players.map((p, i) => (i === 1 ? { ...p, position: 4 } : p)),
-      rollsUsedThisTurn: 0,
+      players: engine.getState().players.map((p, i) => (i === 1 ? { ...p, position: 0 } : p)),
+      communityChestDeck: [
+        { id: 'cc2', type: 'communityChest', text: 'Bank error in your favor (Collect $200)', action: { type: 'receiveMoney', amount: 200 } },
+      ],
     });
-    const rChance1 = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3 -> pos 7 (Chance)
-    const landedChance1 = chanceSetup.applyMove(createRollDiceMove(p2.id));
-    rChance1.mockRestore();
-    expect(landedChance1.extraRollGrantedThisTurn).toBe(true);
-    const readySecondRoll = chanceSetup.applyMove(createEndTurnMove(p2.id));
+    const rCcDoubles = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0); // 1+1=2 (double) -> pos 2 (Community Chest)
+    const landedCcDoubles = ccDoublesSetup.applyMove(createRollDiceMove(p2.id));
+    rCcDoubles.mockRestore();
+    expect(landedCcDoubles.players[1].position).toBe(2);
+    expect(landedCcDoubles.extraRollGrantedThisTurn).toBe(false);
+    expect(landedCcDoubles.diceRoll?.isDouble).toBe(true);
+    const readySecondRoll = ccDoublesSetup.applyMove(createEndTurnMove(p2.id));
     expect(readySecondRoll.currentPlayerIndex).toBe(1);
     expect(readySecondRoll.diceRoll).toBeUndefined();
 
-    // 2nd roll from pos 7 + 15 -> pos 22 (another Chance) -> STILL ends turn after 2nd roll!
-    const rChance2 = vi.spyOn(Math, 'random').mockReturnValueOnce(0.99).mockReturnValueOnce(0.99); // 6+6=12 -> pos 19
-    chanceSetup.applyMove(createRollDiceMove(p2.id));
-    rChance2.mockRestore();
-    if (chanceSetup.getState().activeAuction) {
-      chanceSetup.applyMove(createPassAuctionMove(p2.id, true, chanceSetup.getState().activeAuction!.id));
+    // Non-double roll from pos 2 -> pos 5 -> ends turn cleanly
+    const rNonDbl2 = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3 -> pos 5
+    ccDoublesSetup.applyMove(createRollDiceMove(p2.id));
+    rNonDbl2.mockRestore();
+    if (ccDoublesSetup.getState().activeAuction) {
+      ccDoublesSetup.applyMove(createPassAuctionMove(p2.id, true, ccDoublesSetup.getState().activeAuction!.id));
     }
-    const endedAfterTwo = chanceSetup.applyMove(createEndTurnMove(p2.id));
+    const endedAfterTwo = ccDoublesSetup.applyMove(createEndTurnMove(p2.id));
     expect(endedAfterTwo.currentPlayerIndex).toBe(0);
   });
 
@@ -619,8 +636,8 @@ describe('GameEngine Core Financial, Rent, Debt & Rules Audit', () => {
       currentPlayerIndex: 0,
       turn: 3,
       phase: GamePhase.TURN_END,
-      diceRoll: { die1: 1, die2: 2, total: 3, isDouble: false },
-      extraRollGrantedThisTurn: true,
+      diceRoll: { die1: 2, die2: 2, total: 4, isDouble: true },
+      doublesCount: 1,
       rollsUsedThisTurn: 1,
       rollOpportunityId: 'opp-bonus-1',
       spectators: [{ id: 'spec-1', name: 'Watcher', clientId: 'spec-client', joinedAt: Date.now() }],

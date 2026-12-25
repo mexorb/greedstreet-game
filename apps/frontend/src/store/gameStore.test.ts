@@ -1768,14 +1768,14 @@ describe('Local GREEDSTREET GameStore & Board', () => {
     const propB = base.board.find((p) => p.boardPosition === 3)!;
     const propC = base.board.find((p) => p.boardPosition === 6)!;
 
-    // Seed an earned Chance/CC bonus roll and verify Board shows ROLL AGAIN (BONUS!) and fires 'rollBonusDice' in one click
+    // Seed a doubles bonus roll and verify Board shows ROLL AGAIN (DOUBLES!) and fires 'rollBonusDice' in one click
     useGameStore.getState().applyRemoteGameState({
       ...base,
       stateVersion: (base.stateVersion ?? 0) + 1,
       turn: 4,
       phase: GamePhase.TURN_END,
-      diceRoll: { die1: 1, die2: 2, total: 3, isDouble: false },
-      extraRollGrantedThisTurn: true,
+      diceRoll: { die1: 2, die2: 2, total: 4, isDouble: true },
+      doublesCount: 1,
       rollsUsedThisTurn: 1,
       rollOpportunityId: 'opp-ui-1',
       players: [
@@ -1801,9 +1801,26 @@ describe('Local GREEDSTREET GameStore & Board', () => {
         onActionClick: onActionSpy,
       })
     );
-    const bonusBtn = screen.getByText('ROLL AGAIN (BONUS!)');
+    const bonusBtn = screen.getByText('ROLL AGAIN (DOUBLES!)');
     fireEvent.click(bonusBtn);
     expect(onActionSpy).toHaveBeenCalledWith('rollBonusDice');
+
+    // Non-doubles roll does NOT show bonus roll even if extraRollGrantedThisTurn were stale
+    rerender(
+      React.createElement(Board, {
+        gameState: {
+          ...sBonus,
+          diceRoll: { die1: 1, die2: 2, total: 3, isDouble: false },
+          extraRollGrantedThisTurn: false,
+        },
+        currentPlayer: sBonus.players[0],
+        canRollDice: false,
+        canEndTurn: true,
+        isMyTurn: true,
+        onActionClick: onActionSpy,
+      })
+    );
+    expect(screen.getByText('END TURN')).toBeInTheDocument();
 
     // Execute one-step rollDice(true) directly and confirm explicit MoveActionResult
     const rng = vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.2); // 1+2=3

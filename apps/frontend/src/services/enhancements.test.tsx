@@ -6,7 +6,7 @@ vi.mock('lucide-react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('lucide-react')>();
   return actual;
 });
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import {
   AIDifficulty,
   DEFAULT_RULES_CONFIG,
@@ -28,8 +28,10 @@ import {
   PlaceCornerGraphic,
 } from '@greedstreet/ui-components';
 import { Layout } from '../components/shared/Layout';
+import { Game } from '../pages/Game';
 import { Play } from '../pages/Play';
 import { Settings } from '../pages/Settings';
+import { useGameStore } from '../store/gameStore';
 import {
   AIEmoteTracker,
   createAIEmoteTracker,
@@ -427,5 +429,90 @@ describe('GREEDSTREET Complete UI, Emote, Menu, Artwork & GIF Enhancements', () 
     fireEvent.click(screen.getByRole('button', { name: 'Reset to default' }));
     expect(getStoredAvatar()).toBeNull();
     expect(getStoredAvatarVersion()).toBe(version + 1);
+  });
+
+  it('keeps manually opened property & deck cards open when another player plays their turn and updates payment notifications past 150 transactions', async () => {
+    const gameId = await useGameStore.getState().startLocalGame([
+      { name: 'Alice', isAI: false, color: '#10B981' },
+      { name: 'Bob', isAI: false, color: '#F59E0B' },
+    ]);
+    const initial = useGameStore.getState().gameState!;
+    const prop = initial.board.find((p) => p.boardPosition === 1)!;
+    const seededTransactions = Array.from({ length: 150 }, (_, idx) => ({
+      id: `old-tx-${idx}`,
+      from: 'BANK' as const,
+      to: initial.players[0].id,
+      requestedAmount: 10,
+      actualAmount: 10,
+      debtCreated: 0,
+      status: 'completed' as const,
+      reason: 'go_salary' as const,
+      description: 'Seeded',
+      turn: 1,
+      timestamp: 1000 + idx,
+      completedAt: 1000 + idx,
+    }));
+    useGameStore.getState().applyRemoteGameState({
+      ...initial,
+      stateVersion: (initial.stateVersion ?? 0) + 1,
+      transactions: seededTransactions,
+    });
+
+    render(
+      <MemoryRouter initialEntries={[`/game/${gameId}`]}>
+        <Routes>
+          <Route path="/game/:gameId" element={<Game />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    // Manually open a property card and a Chance card
+    fireEvent.click(screen.getByText(prop.name).closest('button')!);
+    expect(screen.getByText('TITLE DEED:')).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('Tap to flip Chance card'));
+    expect(screen.getByRole('region', { name: 'Card description' })).toBeInTheDocument();
+
+    // Another player (Bob) plays their turn, draws a Chance card, and pays Alice $50 (pushing transactions past 150 cap!)
+    const sNow = useGameStore.getState().gameState!;
+    const newTx = {
+      id: 'tx-after-150',
+      from: sNow.players[1].id,
+      to: sNow.players[0].id,
+      requestedAmount: 50,
+      actualAmount: 50,
+      debtCreated: 0,
+      status: 'completed' as const,
+      reason: 'card_penalty' as const,
+      description: 'Chance: Elected Chairman of the Board — pay each player $50',
+      turn: 2,
+      timestamp: Date.now(),
+      completedAt: Date.now(),
+    };
+    useGameStore.getState().applyRemoteGameState({
+      ...sNow,
+      stateVersion: (sNow.stateVersion ?? 0) + 1,
+      turn: 2,
+      currentPlayerIndex: 1,
+      diceRoll: { die1: 1, die2: 2, total: 3, isDouble: false },
+      chanceDiscard: [
+        ...sNow.chanceDiscard,
+        { id: 'c15', type: 'chance', text: 'Elected Chairman of the Board — pay each player $50', action: { type: 'payEachPlayer', amount: 50 } },
+      ],
+      transactions: [...sNow.transactions!.slice(1), newTx],
+      players: sNow.players.map((p, idx) =>
+        idx === 0 ? { ...p, money: p.money + 50 } : { ...p, money: p.money - 50 }
+      ),
+    });
+
+    // Manually opened PropertyDetail & Chance card must NOT close when another player plays
+    expect(screen.getByText('TITLE DEED:')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Card description' })).toBeInTheDocument();
+
+    // Payment notification still updates even when transactions array is capped at 150
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Bob paid \$50 to Alice/i)
+      ).toBeInTheDocument();
+    });
   });
 });

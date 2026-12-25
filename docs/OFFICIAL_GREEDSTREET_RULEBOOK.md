@@ -7,7 +7,7 @@ This is the official GREEDSTREET rules reference for behavior implemented by the
 - Players begin with the configured starting cash and take turns rolling two dice.
 - A forward move that crosses or lands on GO pays the configured salary. Moves that send a player to Jail do not pay it.
 - Rolling doubles can grant another roll when that option is enabled. The consecutive-doubles limit sends the player to Jail.
-- Chance and Community Chest cards resolve as part of the move; some cards can move a player or grant a bonus roll.
+- Chance and Community Chest cards resolve as part of the move; landing on Chance or Community Chest does not grant a bonus roll (only rolling doubles grants another roll when enabled).
 
 ## Property and rent
 

@@ -412,7 +412,7 @@ export class GameEngine {
         !state.gotOutOfJailWithDoubles
     );
     const hasChanceChestBonus = Boolean(
-      state.rulesConfig.chanceChestBonusRoll !== false &&
+      state.rulesConfig.chanceChestBonusRoll === true &&
         state.extraRollGrantedThisTurn &&
         (state.rollsUsedThisTurn ?? 1) < 2
     );
@@ -817,7 +817,7 @@ export class GameEngine {
               to: player.id,
               amount: action.amount,
               reason: 'card_reward',
-              description: `${deckLabel} from ${other.name}`,
+              description: `${deckLabel}: ${card.text}`,
               allowDebt: true,
             });
             this.autoBankruptIfNoAssets(state, other.id, player.id);
@@ -833,7 +833,7 @@ export class GameEngine {
               to: other.id,
               amount: action.amount,
               reason: 'card_penalty',
-              description: `${deckLabel} to ${other.name}`,
+              description: `${deckLabel}: ${card.text}`,
               allowDebt: true,
             });
           }
@@ -918,9 +918,9 @@ export class GameEngine {
       }
     }
 
-    // Grant 1 bonus roll ONLY from Chance / Community Chest (max 2 rolls total in a turn)
+    // Chance / Community Chest bonus roll only applies when explicitly enabled as a house rule
     if (
-      state.rulesConfig.chanceChestBonusRoll !== false &&
+      state.rulesConfig.chanceChestBonusRoll === true &&
       !wasInJail &&
       !player.inJail &&
       action.type !== 'goToJail' &&
@@ -1052,7 +1052,9 @@ export class GameEngine {
     this.moveRelatedPropertyId = auction.propertyId;
     this.moveEvents.push(
       awardedWinner
-        ? `Won Live Auction for ${prop?.name ?? 'property'} at ${formatMoney(auction.currentBid)}`
+        ? awardedWinner.id === move.playerId
+          ? `Won Live Auction for ${prop?.name ?? 'property'} at ${formatMoney(auction.currentBid)}`
+          : `${awardedWinner.name} won Live Auction for ${prop?.name ?? 'property'} at ${formatMoney(auction.currentBid)}`
         : `No bids on ${prop?.name ?? 'property'} — remains unowned`
     );
     auction.status = 'completed';
@@ -1783,7 +1785,7 @@ export class GameEngine {
           ? GamePhaseEnum.TRADING
           : GamePhaseEnum.PLAYING;
     this.moveEvents.push(
-      `${accepted ? 'Accepted' : cancelledBySender ? 'Cancelled' : 'Declined'} trade with ${fromPlayer?.name ?? 'player'}`
+      `${accepted ? 'Accepted' : cancelledBySender ? 'Cancelled' : 'Declined'} trade with ${(cancelledBySender ? toPlayer?.name : fromPlayer?.name) ?? 'player'}`
     );
   }
 

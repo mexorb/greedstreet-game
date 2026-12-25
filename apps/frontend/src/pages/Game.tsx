@@ -339,7 +339,7 @@ export function Game() {
   const [activeRentAlerts, setActiveRentAlerts] = useState<BoardRentAlert[]>([]);
   const rentAlertTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>[]>>({});
   const prevMoneyMapRef = useRef<Record<string, number>>({});
-  const prevTxCountRef = useRef<number | null>(null);
+  const seenTxIdsRef = useRef<Set<string>>(new Set());
   const prevCashGameIdRef = useRef<string | null>(null);
   const prevPosMapRef = useRef<Record<string, number>>({});
   const prevInJailMapRef = useRef<Record<string, boolean>>({});
@@ -400,7 +400,7 @@ export function Game() {
   const pushFloatingCashEvents = useCallback(
     (incoming: { id: string; text: string; tone?: 'gain' | 'loss' }[], durationMs = 4200) => {
       if (incoming.length === 0) return;
-      const MAX_FLOATING_EVENTS = 3;
+      const MAX_FLOATING_EVENTS = 5;
 
       setFloatingCashEvents((curr) => {
         const existingIds = new Set(curr.map((e) => e.id));
@@ -506,6 +506,8 @@ export function Game() {
   }, [showEmoteBar]);
 
   const deckOpenModeRef = useRef<'manual' | 'auto' | null>(null);
+  const flippedDeckRef = useRef<FlippedBoardCardType | null>(flippedDeck);
+  flippedDeckRef.current = flippedDeck;
   const autoDeckRollsLeftRef = useRef<number>(0);
   const prevDiceRollRef = useRef<unknown>(null);
   const lastManualRollAtRef = useRef<number>(0);
@@ -1030,13 +1032,6 @@ export function Game() {
             );
             rentAlertTimersRef.current[`pop-${ev.id}`] = [popT];
             playCashChimeSound(mutedRef.current);
-            pushFloatingCashEvents([
-              {
-                id: `rent-collected-${ev.id}`,
-                tone: 'gain',
-                text: `${owner.name} collected ${formatMoney(ev.amount)} rent from ${ev.visitorName}!`,
-              },
-            ]);
           }
         }
       }
@@ -1069,6 +1064,7 @@ export function Game() {
         ownerId: rentEv.ownerId,
         ownerName: owner?.name ?? 'Owner',
         ownerIsAI: isAI,
+        collected: Boolean(rentEv.collected),
         amount: rentEv.amount,
         canCollect: ownerCanCollect,
         isExpiring: false,
@@ -1146,13 +1142,6 @@ export function Game() {
       );
       rentAlertTimersRef.current[`pop-${alertId}`] = [popTimer];
     }
-    pushFloatingCashEvents([
-      {
-        id: `rent-collected-${alertId}`,
-        tone: 'gain',
-        text: `${targetAlert.ownerName} collected ${formatMoney(targetAlert.amount)} rent from ${targetAlert.visitorName}!`,
-      },
-    ]);
     setActiveRentAlerts((prev) => prev.filter((a) => a.id !== alertId));
   };
 
@@ -1259,7 +1248,7 @@ export function Game() {
     const txList = gameState.transactions ?? [];
     if (prevCashGameIdRef.current !== gameState.id) {
       prevCashGameIdRef.current = gameState.id;
-      prevTxCountRef.current = txList.length;
+      seenTxIdsRef.current = new Set(txList.map((tx) => tx.id));
       const freshMap: Record<string, number> = {};
       for (const p of gameState.players) freshMap[p.id] = p.money;
       prevMoneyMapRef.current = freshMap;
@@ -1279,9 +1268,13 @@ export function Game() {
       prevMap[p.id] = p.money;
     }
 
-    const prevTxCount = prevTxCountRef.current ?? txList.length;
-    const newTransactions = txList.slice(prevTxCount);
-    prevTxCountRef.current = txList.length;
+    const newTransactions = txList.filter((tx) => !seenTxIdsRef.current.has(tx.id));
+    for (const tx of newTransactions) {
+      seenTxIdsRef.current.add(tx.id);
+    }
+    if (seenTxIdsRef.current.size > 400) {
+      seenTxIdsRef.current = new Set(txList.map((tx) => tx.id));
+    }
 
     const recentLogs: string[] = [];
     const lastChance = gameState.chanceDiscard?.[gameState.chanceDiscard.length - 1];
@@ -1313,7 +1306,7 @@ export function Game() {
       playCashChimeSound(mutedRef.current);
     }
 
-    // Show clear neutral notification for building, mortgage, and property actions (no duplicate card/tax spam)
+    // Show clear neutral notification for building, mortgage, and property actions
     const propertyTx = [...newTransactions]
       .reverse()
       .find((tx) =>
@@ -1327,17 +1320,8 @@ export function Game() {
       }
     }
 
-    // Deduplicate & drop tax/card/rent floating bursts already shown in the main board notification bar
-    const duplicateTxIds = new Set(
-      newTransactions
-        .filter((tx) =>
-          ['income_tax', 'luxury_tax', 'card_reward', 'card_penalty', 'card_repairs', 'rent'].includes(tx.reason)
-        )
-        .map((tx) => `tx-${tx.id}`)
-    );
     const seenTexts = new Set<string>();
     const newEvents = rawEvents.filter((ev) => {
-      if (duplicateTxIds.has(ev.id)) return false;
       if (seenTexts.has(ev.text)) return false;
       seenTexts.add(ev.text);
       return true;
@@ -1426,7 +1410,7 @@ export function Game() {
           setIsPawnMoving(false);
           if (isIncomeTax || isLuxuryTax) {
             const deckType: FlippedBoardCardType = isIncomeTax ? 'incomeTax' : 'luxuryTax';
-            if (autoFlipCards) {
+            if (autoFlipCards && !(deckOpenModeRef.current === 'manual' && flippedDeckRef.current !== null)) {
               deckOpenModeRef.current = 'auto';
               autoDeckRollsLeftRef.current = 2;
               setFlippedDeck(deckType);
@@ -1480,7 +1464,7 @@ export function Game() {
 
               if (idx === waypoints.length - 1 && (isIncomeTax || isLuxuryTax)) {
                 const deckType: FlippedBoardCardType = isIncomeTax ? 'incomeTax' : 'luxuryTax';
-                if (autoFlipRef.current) {
+                if (autoFlipRef.current && !(deckOpenModeRef.current === 'manual' && flippedDeckRef.current !== null)) {
                   deckOpenModeRef.current = 'auto';
                   autoDeckRollsLeftRef.current = 2;
                   setFlippedDeck(deckType);
@@ -1551,7 +1535,7 @@ export function Game() {
       const drawn = gameState.chanceDiscard[chanceLen - 1];
       chanceTimersRef.current.push(
         setTimeout(() => {
-          if (autoFlipCards) {
+          if (autoFlipRef.current && !(deckOpenModeRef.current === 'manual' && flippedDeckRef.current !== null)) {
             deckOpenModeRef.current = 'auto';
             autoDeckRollsLeftRef.current = 2;
             setFlippedDeck('chance');
@@ -1572,7 +1556,7 @@ export function Game() {
       const drawn = gameState.communityChestDiscard[chestLen - 1];
       chanceTimersRef.current.push(
         setTimeout(() => {
-          if (autoFlipCards) {
+          if (autoFlipRef.current && !(deckOpenModeRef.current === 'manual' && flippedDeckRef.current !== null)) {
             deckOpenModeRef.current = 'auto';
             autoDeckRollsLeftRef.current = 2;
             setFlippedDeck('communityChest');
@@ -1760,10 +1744,6 @@ export function Game() {
       setShowAuctionModal(false);
     }
   }, [gameState?.phase, possibleActions, setShowAuctionModal]);
-
-  useEffect(() => {
-    setShowPropertyDetail(false);
-  }, [gameState?.turn, gameState?.currentPlayerIndex, setShowPropertyDetail]);
 
   // Allow closing any open popup anytime with Escape key
   useEffect(() => {
